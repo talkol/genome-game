@@ -261,7 +261,7 @@ vec3 neon(vec3 c,vec2 g,float r,float up,float s){float w,w2,fade=smoothstep(3.3
   vec3 hue=mix(uNeonA,uNeonB,smoothstep(.38,.62,fb2(g*.8+31.))),col=mix(hue,vec3(1),.25);
   vec2 k=g*5.,id=floor(k),f=fract(k)-.5;float h=h2(id+71.),dot1=length(f-(vec2(h2(id+3.),h2(id+8.))-.5)*.7),wd=fwidth(k.x)+fwidth(k.y),on=step(h,.3)*(.45+.55*sin(uTime*1.4+h*90.))*smoothstep(.9,.3,wd);
   float spot=on*(smoothstep(.05+wd*.4,.02,dot1)*1.5+.4*exp(-dot1*11.));
-  c=mix(c,c*.5+vec3(.105,.035,.2)*(.75+.5*fb2(g*1.3+5.)),fade*(.35+.65*uEarth)); /* violet earth */return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
+  c=mix(c,c*.4+vec3(.185,.05,.32)*(.72+.56*fb2(g*1.3+5.)),fade*(.35+.65*uEarth)); /* violet earth */return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
 float rim0(vec2 g,float r){return 3.*(.72+.56*fb(vec3(g/max(r,1e-4)*1.6,2.)))*mix(1.,1.5,step(1.5,uWide));} // how far the ground of a place reaches in this direction
 // the ground of an engraving: lines cut across it that swell where it is darker, and a second set across them in the shadow
 vec3 engrave(vec3 paper,vec3 earth,vec2 g,float dk,float sh){float cut=0.;for(int i=0;i<2;i++){float x=i==0?g.y*30.+g.x*7.+2.6*fb2(g*1.6):g.x*30.-g.y*11.+2.2*fb2(g*1.9+7.),fw=max(length(vec2(dFdx(x),dFdy(x))),1e-5)*uDpx*4.6,lod=log2(fw),l0=floor(lod),fr=lod-l0,v=x*exp2(-l0),t0=1.-abs(fract(v)-.5)*2.,t1=1.-abs(fract(v*.5+.25)-.5)*2.,t=mix(t0,max(1.-(1.-t1)*2.,0.),smoothstep(.5,1.,fr)),d=i==0?max(dk,sh*.62):sh*.5;t=1.-t;cut=max(cut,smoothstep(d+.12,d-.12,t)*smoothstep(.02,.08,d));}
