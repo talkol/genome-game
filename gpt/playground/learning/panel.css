@@ -25,8 +25,11 @@ main.learning{
  overflow:hidden
 }
 .learning #tools,.learning #bottom,.learning #rail,.learning #description,.learning #meta{display:none}
-.learning #view,.learning #moveFx{position:absolute;top:0;left:0;width:var(--stageWidth);height:var(--stageHeight)}
-#moveFx{pointer-events:none}
+.learning #view,.learning #moveFx,.learning #habitat{position:absolute;top:0;left:0;width:var(--stageWidth);height:var(--stageHeight)}
+#moveFx,#habitat{pointer-events:none}
+#habitat[hidden]{display:none}
+main.underwater:not(.dark) #info{color:#173942}
+main.underwater:not(.dark) #tag{color:#225859}
 .learning #info{top:24px;left:24px;max-width:calc(var(--stageWidth) - 48px);z-index:1}
 .learning h1{font-size:clamp(27px,2.8vw,46px);margin:7px 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .learning #tag{font-size:11px;letter-spacing:1px}
@@ -83,8 +86,11 @@ main.learning{
 #moveList svg,.media svg{width:17px;height:17px}
 .moveHeading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .moveHeading h2{font:28px/1.15 L;margin:0;letter-spacing:-.7px}
-.media,.media span{display:flex;align-items:center;gap:5px}
-.media{color:var(--accent);font:12px M;gap:11px}
+.media,.media span,.media button{display:flex;align-items:center;gap:5px}
+.media{color:var(--accent);font:12px M;gap:4px}
+#moveCard .media button{font:12px M;gap:4px;padding:7px 6px;border:1px solid var(--line);border-radius:8px}
+#moveCard .media button[aria-pressed=true]{background:var(--pale);border-color:var(--accent)}
+#moveCard .media svg{width:15px;height:15px}
 #moveCard p{font-size:13px;margin:8px 0 16px}
 .values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:0 0 20px}
 .values>div{border-top:1px solid var(--line);padding:10px 0 2px}

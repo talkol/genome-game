@@ -1,3 +1,4 @@
+import {createSceneMotion} from './contacts.mjs?v=1'
 import * as T from '../three.module.min.js'
 
 const PI=Math.PI, TAU=PI*2
@@ -125,17 +126,20 @@ export function createPlayer(body,move) {
 
 // Root displacement stays in the creature's local frame. The surrounding
 // stage remains available for the user's camera orbit and framing.
-export function previewMotion(model, grown, move) {
+export function previewMotion(model, grown, move, options) {
   const sample=createPlayer(grown,move);
-  const length=grown.elements[0].ch.len*model.pivot.scale.x;
+  const scene=createSceneMotion(model,grown,move,options);
   const obj=model.pivot, root=obj.children[0];
   const a=move.animation;
   function pose(progress,bonesOnly=false) {
     const p=sample(progress*a.durationS);
-    obj.position.set(-p.forward*length,p.up*length,p.side*length);
-    obj.rotation.set(p.roll,p.yaw,-p.pitch,'YXZ');
-    model.animate(p,0,0,bonesOnly);
+    scene.prepare(p,progress);
+    model.animate(p,0,0,bonesOnly,scene.place);
+    if(!bonesOnly)scene.settle();
     return p;
+  }
+  if(scene.state.medium==='air'){
+    for(let i=0;i<=16;i++){pose(i/16,true);scene.measureAir()}
   }
   // Include a few transient poses and the contact instant in the camera fit.
   // Update just the skeleton here. Deform the mesh once at the playhead.
@@ -160,12 +164,22 @@ export function previewMotion(model, grown, move) {
         }
       }
     }
+    // Frame both the animal and its floor projection. Keep the texture
+    // completely outside the framing bounds, irrespective of travel distance.
+    if(scene.state.medium!=='water'){
+      const ground=scene.state.ground
+      for(const e of grown.elements){
+        point.copy(e.end).add(root.position).multiplyScalar(obj.scale.x)
+        point.y=ground-.075
+        view.expandByPoint(point.applyMatrix4(stage.matrixWorld))
+      }
+    }
     const box=view.getSize(new T.Vector3());
     stage.position.copy(view.getCenter(new T.Vector3())).negate();
     stage.position.z=0;
     return Math.min(1.68*aspect/box.x,2*heightFraction/box.y,2.55);
   }
-  return {pose,fit};
+  return {pose,fit,scene:scene.state};
 }
 
 // The moving organ supplies the projected origin for secretions.

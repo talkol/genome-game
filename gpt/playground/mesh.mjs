@@ -1,4 +1,4 @@
-import {rig} from './motion.mjs?v=58'
+import {rig} from './motion.mjs?v=59'
 import * as T from './three.module.min.js'
 import {val} from './grow.mjs?v=58'
 const vec=(...v)=>new T.Vector3(...v),pi=Math.PI,at=(p,d,l)=>p.clone().addScaledVector(d,l),hsl=(h,s,l)=>new T.Color().setHSL(h/360,s,l),lerp=T.MathUtils.lerp

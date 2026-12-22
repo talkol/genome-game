@@ -35,14 +35,20 @@ const node=(tag,text,cls)=>{
  return el
 }
 
-function describe(move){
+function describe(move,current,switchMedium){
  const card=byId('moveCard')
  const heading=node('div',null,'moveHeading')
  heading.append(node('h2',move.name))
  const media=node('div',null,'media')
- for(const medium of Object.keys(move.environment)){
-  if(!move.environment[medium])continue
-  const label=node('span')
+ const available=Object.keys(move.environment).filter(k=>move.environment[k])
+ const multiple=available.length>1
+ for(const medium of available){
+  const label=node(multiple?'button':'span')
+  if(multiple){
+   label.setAttribute('aria-pressed',String(medium===current))
+   label.title='Preview in '+medium
+   label.onclick=()=>switchMedium(medium)
+  }
   label.innerHTML=icon(medium+'Icon')
   label.append(title(medium))
   media.append(label)
@@ -125,7 +131,7 @@ function report(result){
   content.append(node('strong','Unavailable moves'))
   for(const r of result.rejected)content.append(node('p',title(r.mode)+' — '+r.reason))
  }
- content.append(node('p','Stats are gameplay estimates. The preview slows very fast cycles for clarity.'))
+ content.append(node('p','Stats are gameplay estimates. Fast cycles and long strides are scaled for visibility. Foot placement is approximate.'))
 }
 
 export function learningPanel(viewer){
@@ -135,7 +141,7 @@ export function learningPanel(viewer){
  const transport=byId('transport'),play=byId('movePlay'),slider=byId('moveTime')
  const run=byId('train'),error=byId('trainError')
  let result=null,active=null,savedId=null,seed=41,request=0,worker=null,timer=null
- let playing=false,progress=0,rate=1,ms=0
+ let playing=false,progress=0,cycles=0,rate=1,ms=0,medium=null
  const calm=matchMedia('(prefers-reduced-motion: reduce)')
 
  function playback(on){
@@ -146,17 +152,23 @@ export function learningPanel(viewer){
  function showFrame(){
   const t=Math.min(progress,1)
   slider.value=Math.round(1000*t)
-  viewer.renderProgress(t)
+  viewer.renderProgress(cycles+t)
  }
  function tick(dt){
   if(!active||!playing)return
   const a=active.animation
   const duration=a.loop?Math.max(.32,a.durationS):a.durationS
-  progress=(progress+dt*rate/duration)%(a.loop?1:1.4)
+  progress+=dt*rate/duration
+  if(a.loop){cycles+=Math.floor(progress);progress%=1}
+  else progress%=1.4
   showFrame()
  }
- play.onclick=()=>{if(progress>=1)progress=0;playback(!playing)}
- slider.oninput=()=>{playback(false);progress=slider.valueAsNumber/1000;showFrame()}
+ play.onclick=()=>{if(!active?.animation.loop&&progress>=1)progress=0;playback(!playing)}
+ slider.oninput=()=>{
+  playback(false)
+  progress=slider.valueAsNumber/1000
+  showFrame()
+ }
  byId('moveRate').onclick=e=>{
   rate=rate===1?.5:rate===.5?.25:1
   e.currentTarget.textContent=rate+'×'
@@ -172,14 +184,20 @@ export function learningPanel(viewer){
   active=m;savedId=m.id
   for(const b of list.children)b.setAttribute('aria-pressed',String(b.dataset.id===m.id))
   for(const b of nav.children)b.setAttribute('aria-pressed',String(b.dataset.kind===m.kind))
-  describe(m)
+  medium=m.medium||(m.environment[medium]?medium:Object.keys(m.environment).find(k=>m.environment[k]))
   body.scrollTop=0
   byId('recordDetails').open=byId('trialDetails').open=false
   transport.hidden=false
-  viewer.select(m)
+  function showIn(next){
+   medium=next
+   describe(m,medium,showIn)
+   viewer.select(m,{moves:result.moves,medium})
+   showFrame()
+  }
+  cycles=0
   progress=calm.matches?(m.animation.loop?.28:m.animation.impactS/m.animation.durationS):0
   playback(!calm.matches)
-  showFrame()
+  showIn(medium)
  }
  function group(kind,preferred){
   const options=result.moves.filter(m=>m.kind===kind)
@@ -235,7 +253,7 @@ export function learningPanel(viewer){
  }
  function changed(){
   cancel()
-  seed=41;result=null;savedId=null
+  seed=41;result=null;savedId=null;medium=null
   if(!pane.hidden){clearPreview();startScreen()}
  }
  function close(){

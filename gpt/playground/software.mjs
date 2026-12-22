@@ -6,7 +6,7 @@ function noise(x,y,z){
  a*=a*(3-2*a);b*=b*(3-2*b);c*=c*(3-2*c)
  return mix(mix(mix(grain(i,j,k),grain(i+1,j,k),a),mix(grain(i,j+1,k),grain(i+1,j+1,k),a),b),mix(mix(grain(i,j,k+1),grain(i+1,j,k+1),a),mix(grain(i,j+1,k+1),grain(i+1,j+1,k+1),a),b),c)
 }
-export function raster(root,zoom,w,h,style,opt,exposure,fast=false,width=1){
+export function raster(root,zoom,w,h,style,opt,exposure,fast=false,width=1,transparent=false){
  let pixels=new Uint8ClampedArray(w*h*4),Z=new Float32Array(w*h).fill(-100),s=h*zoom*.5,point=new Vector3(),normal=new Vector3(),mat=new Matrix3(),bottom=0,lo=w,hi=0
  root.updateMatrixWorld(true)
  root.traverse(o=>{
@@ -60,6 +60,7 @@ export function raster(root,zoom,w,h,style,opt,exposure,fast=false,width=1){
  for(let x=0;x<w;x++){
  let k=y*w+x,i=k*4,z=Z[k],R,G,B,fac=1
  if(z===-100){
+ if(transparent)continue
  let a=sat((((x-w/2)/h)**2+sy)*(dark?2.4:.91))
  R=dark?24-a*18:255-a*25;G=dark?54-a*44:248-a*37;B=dark?66-a*44:230-a*48
  if(shadow>.0001)fac-=shadow*Math.exp(-(((x-cx)/shadowWidth)**2))
