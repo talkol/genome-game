@@ -13,7 +13,23 @@ const Body = (() => {
   const hsl = (h, s, l) => { h = ((h % 360) + 360) % 360 / 30; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
   const STRIDE = 36, KIND = { flesh: 0, hard: 1, blade: 2, web: 3, eye: 4, vessel: 5, organ: 6, bone: 7 };
   const FORMS = { stripe: 1, ring: 2, spot: 3, eyespot: 4, blotch: 5, gradient: 6, edge: 7 }, COVERS = { bare: 0, scale: 1, plate: 2, bristle: 3 };
-  const ORGAN = { brain: [.93, .62, .66], ganglion: [.9, .7, .55], gut: [.78, .55, .36], lung: [.86, .5, .5], gill: [.88, .36, .36], heart: [.78, .16, .2], store: [.95, .82, .45], gland: [.55, .72, .35], sac: [.45, .62, .38], port: [.4, .5, .35], float: [.7, .85, .9], lamp: [1, .92, .5], zap: [.45, .75, .95], mouth: [.75, .3, .35], ear: [.75, .6, .8] };
+  const ORGAN = { brain: [.93, .62, .66], ganglion: [.9, .7, .55], gut: [.88, .58, .52], lung: [.9, .55, .58], gill: [.88, .36, .36], heart: [.78, .16, .2], store: [.95, .82, .45], gland: [.55, .72, .35], sac: [.45, .62, .38], port: [.4, .5, .35], float: [.7, .85, .9], lamp: [1, .92, .5], zap: [.45, .75, .95], mouth: [.75, .3, .35], ear: [.75, .6, .8] };
+  // each kind of organ has a texture of its own (organ in shaders.js), and most have a shape: a point of the unit ball, x along the body, y to the side, z up, is moved
+  const ORGANS = [...Object.keys(ORGAN), 'bowel'], BOWEL = [.88, .66, .48], bell = (x, w) => Math.exp(-x * x / (w * w)), swell = (l, k) => l.map(x => x * k);
+  const MOLD = {
+    gut: ([x, y, z]) => { const k = 1.06 - .34 * smooth(.35, 1, Math.abs(x)) + .06 * z; return [x * 1.06, y * k, z * k + .16 * (1 - 2.2 * x * x)]; }, bowel: ([x, y, z]) => [x * 1.04, y, z],
+    brain: ([x, y, z]) => swell([x, y, z], 1.04 - .24 * bell(y, .16) * smooth(-.35, .35, z) - .13 * bell(x - .62 + .2 * z, .11) * smooth(.3, -.2, z)),
+    ganglion: ([x, y, z]) => [x * 1.05, y * (.62 + .55 * Math.abs(x)), z * (.62 + .55 * Math.abs(x))],
+    lung: ([x, y, z]) => { const k = (.7 + .3 * smooth(-1, .2, x)) * (1.06 - .2 * bell(x * .8 + z * .55 - .12, .09) - .15 * bell(x * .5 - z * .8 + .55, .08)); return [x * 1.12, y * k, z * k]; },
+    heart: ([x, y, z]) => { const t = .42 * x - .907 * z, q = Math.max(t, 0), k = 1.08 - .5 * q ** 1.6 - .1 * bell(y + .25 * x, .12) * smooth(-.6, .1, t), g = t * (t > 0 ? .28 : -.1); return [x * k + .42 * g + .42 * t * (1 - k), y * k, z * k - .907 * g - .907 * t * (1 - k)]; },
+    gill: ([x, y, z]) => [x * 1.05, y * .55, z * 1.05 - .28 * x * x],
+    sac: ([x, y, z]) => { const k = 1 - .5 * smooth(-.1, -1, x); return [x * 1.12, y * k, z * k]; },
+    port: ([x, y, z]) => { const k = 1 - .3 * smooth(-.2, -1, x); return [x > .55 ? .55 + (x - .55) * -.5 : x, y * k * 1.05, z * k * 1.05]; },
+    float: ([x, y, z]) => { const k = .92 - .22 * bell(x - .15, .16); return [x * 1.12, y * k, z * k]; },
+    mouth: ([x, y, z]) => { const k = 1.02 - .12 * smooth(.2, -1, x); return [x > .6 ? .6 + (x - .6) * -.9 : x, y * k, z * k]; },
+    zap: ([x, y, z]) => { const k = Math.min(1.12, .82 / Math.max(Math.hypot(y, z), .6)); return [x * .95, y * k, z * k]; },
+    ear: ([x, y, z]) => [x, y * .7, z]
+  };
 
   function build(dev, opts) {
     const { chains, els, skins, marks } = dev, vb = [], lists = { solid: [], clear: [], inner: [], anatomy: [] };
@@ -190,10 +206,12 @@ const Body = (() => {
       const list = sk.clear >= .3 ? lists.clear : lists.solid; for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const k = base + j * (NU + 1) + i; list.push(k, k + NU + 1, k + 1, k + 1, k + NU + 1, k + NU + 2); }
     }
     // ---- 5. eyes and lids
-    const blob = (list, c, ax, ay, az, col, bone, id, kind, sk, NU = 18, NV = 12, keep) => {
+    const blob = (list, c, ax, ay, az, col, bone, id, kind, sk, NU = 18, NV = 12, keep, mold, long = 0) => {
+      const at = l => { const m = mold(l); return V.add(V.add(V.add(c, ax, m[0]), ay, m[1]), az, m[2]); };
       const base = nv; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const t = j / NV * Math.PI, f = i / NU * Math.PI * 2, l = [Math.cos(t), Math.sin(t) * Math.cos(f), Math.sin(t) * Math.sin(f)];
-        const p = V.add(V.add(V.add(c, ax, l[0]), ay, l[1]), az, l[2]), q = v => V.dot(v, v) || 1; const n = V.norm(V.add(V.add([ax[0] * l[0] / q(ax), ax[1] * l[0] / q(ax), ax[2] * l[0] / q(ax)], ay, l[1] / q(ay)), az, l[2] / q(az)));
-        vert(p, i / NU, n, 0, col, 1, l[0], l[1], V.len(ax), l[2], [bone, bone, bone], [1, 0, 0], 4, 0, id, 0, kind, sk, [-1e3, 0, -1, 0]); }
+        let p = V.add(V.add(V.add(c, ax, l[0]), ay, l[1]), az, l[2]), q = v => V.dot(v, v) || 1, n = V.norm(V.add(V.add([ax[0] * l[0] / q(ax), ax[1] * l[0] / q(ax), ax[2] * l[0] / q(ax)], ay, l[1] / q(ay)), az, l[2] / q(az)));
+        if (mold) { const a = V.norm(V.cross(l, Math.abs(l[0]) < .8 ? [1, 0, 0] : [0, 1, 0])), b = V.cross(l, a), go = (v, k) => at(V.norm(V.add(l, v, k))), m = V.norm(V.cross(V.sub(go(a, .05), go(a, -.05)), V.sub(go(b, .05), go(b, -.05)))); p = at(l); n = V.dot(m, n) < 0 ? scale3(m, -1) : m; }
+        vert(p, i / NU, n, 0, col, 1, l[0], l[1], V.len(ax), l[2], [bone, bone, bone], [1, 0, 0], 4, 0, id, 0, kind, sk, [-1e3, 0, -1, long]); }
       for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { if (keep && !keep((j + .5) / NV * Math.PI, (i + .5) / NU * Math.PI * 2)) continue; const k = base + j * (NU + 1) + i; list.push(k, k + NU + 1, k + 1, k + 1, k + NU + 1, k + NU + 2); }
     };
     const near = (e, x) => { const r = e.ch.rng.get(e.id); return e.ch.smp[clamp(Math.round(r[0] + x * (r[1] - r[0] - 1)), r[0], r[1] - 1)]; };
@@ -231,8 +249,14 @@ const Body = (() => {
     for (const c of chains) if (c.els[0].S.tis.bone > .07 && c.flat < 5 && c.rMax / R > .006) {
       const P = c.smp.map(s => s.p), rs = c.smp.map(s => Math.sqrt(s.w * s.h) * (.1 + .35 * s.e.S.tis.bone) * (1 + .7 * Math.pow(Math.abs(2 * s.u - 1), 5))); tube(lists.anatomy, P, rs, [.96, .92, .82], c.smp.map(s => s.e.id), 901 + c.id % 50, KIND.bone, 8);
     }
-    for (const o of dev.orgs) { const col = ORGAN[o.type]; if (!col) continue; const { S, n, rr } = place(o), e = o.e, r = Math.cbrt(Math.max(o.o.vol, .01) * e.S.tis.cavity * vol(e) * .24) * 1.15, thru = o.o.mode === 'thru', d = clamp(rr * (1 - o.o.depth), 0, Math.max(rr - r, 0));
-      blob(lists.anatomy, V.add(S.p, n, d), scale3(S.x, thru ? e.L * .56 : r * 1.3), scale3(S.y, thru ? Math.min(r, e.L) * .8 : r), scale3(S.z, thru ? Math.min(r, e.L) * .8 : r), col, e.id, eid++, KIND.organ + (o.type === 'lamp' ? .5 : 0), { gloss: .5, clear: 0, grain: 0, relief: 0 }, 16, 10); }
+    const guts = dev.orgs.filter(o => o.type === 'gut' && !o.e.host).sort((a, b) => a.e.k - b.e.k || a.o.along - b.o.along); // the first piece of gut is drawn as the stomach, the others as bowel
+    for (const o of dev.orgs) { const type = o.type === 'gut' && o !== guts[0] ? 'bowel' : o.type, col = type === 'bowel' ? BOWEL : ORGAN[type]; if (!col) continue; const { S, n, rr } = place(o), e = o.e, r = Math.cbrt(Math.max(o.o.vol, .01) * e.S.tis.cavity * vol(e) * .24) * 1.15, thru = o.o.mode === 'thru', d = clamp(rr * (1 - o.o.depth), 0, Math.max(rr - r, 0));
+      const hearts = o.type === 'gut' && dev.orgs.some(x => x.type === 'heart' && x.e === e) ? .2 * e.L : 0; // makes room for a heart in the same segment
+      const C = V.add(V.add(S.p, n, d), S.x, hearts), front = o.type === 'mouth' && !e.host ? -1 : 1, out = o.type === 'port', X = out ? n : scale3(S.x, front), long = thru ? e.L * .56 : r * 1.3, wide = thru ? Math.min(r, e.L) * .8 : r; let Z = out ? S.x : S.z, Y = out ? V.cross(Z, X) : S.y;
+      if (o.type === 'heart') { const w = V.sub(S.p, C); if (V.len(w) > .15 * r) { Z = V.norm(w); Y = V.norm(V.cross(Z, X)); } // its broad end, where the vessels leave, faces the middle of the body
+        const Q = (l, w, c, id) => tube(lists.anatomy, l.map(q => V.add(V.add(V.add(C, X, q[0] * r), Y, q[1] * r), Z, q[2] * r)), l.map((_, i) => r * w * (i === l.length - 1 ? .7 : 1)), c, l.map(() => e.id), id, KIND.vessel, 9);
+        Q([[-.1, .05, .55], [-.18, .05, 1.0], [.02, .04, 1.32], [.4, 0, 1.4], [.8, -.05, 1.22], [1.3, -.05, 1.12]], .2, [.86, .2, .18], 902); Q([[-.5, .3, .35], [-.62, .34, .8], [-.72, .36, 1.25]], .16, [.32, .42, .78], 903); Q([[.12, -.12, .6], [.26, -.3, .95], [.5, -.62, 1.1]], .15, [.42, .5, .82], 904); }
+      blob(lists.anatomy, C, scale3(X, long), scale3(Y, wide), scale3(Z, wide), col, e.id, eid++, KIND.organ + (o.type === 'lamp' ? .5 : 0), { gloss: .5, clear: 0, grain: ORGANS.indexOf(type) + 1, relief: o.type === 'mouth' ? toothed(o) : 0 }, 30, 20, null, MOLD[type] || (l => l), long / wide); }
 
     // what lies inside the trunk remembers its place in it, so that it can fit into the bean a body starts as
     for (const L of [lists.inner, lists.anatomy]) for (const v of new Set(L)) { const o = v * STRIDE, e = els[vb[o + 16]]; if (e.host) continue; vb[o + 19] = 3; [vb[o + 32], vb[o + 33], vb[o + 34]] = inTrunk(e, vb.slice(o, o + 3)); }

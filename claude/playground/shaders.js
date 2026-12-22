@@ -49,6 +49,27 @@ float ln(float d,float w){float a=max(fwidth(d),1e-6),n=min(lu(),uDpx)*.6;return
 float lw(float x,float w){float a=max(fwidth(x),1e-6),n=min(lu(),uDpx)*.6;return (1.-smoothstep(w*lu()-n,w*lu()+n,abs(fract(x)-.5)/a))*(1.-smoothstep(.16,.42,a*vu()));}
 float inside(float d){float a=max(fwidth(d),1e-6);return smoothstep(-a,a,d);}
 vec4 voro(vec3 p){vec3 n=floor(p),f=fract(p);float a=9.,b=9.;vec3 id=vec3(0);for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec3 g=vec3(i,j,k),o=h3(n+g)*.85;vec3 r=g+o-f;float d=dot(r,r);if(d<a){b=a;a=d;id=n+g;}else if(d<b)b=d;}return vec4(sqrt(a),sqrt(b),h1(id+3.1),h1(id+9.7));}
+float tub(float f){f=2.*f-1.;return sqrt(max(0.,1.-f*f));} // the round back of a tube, f across it from 0 to 1
+float vein(vec3 p,float w){return smoothstep(w,w*.3,abs(vn(p)*.7+vn(p*2.1+5.)*.3-.5));}
+// the texture of an organ. l: place on the unit ball, x along it. Changes colour and gloss, and returns the height in parts of its size, from which the light finds bumps and hollows
+float organ(float id,vec3 l,float asp,float seed,inout vec3 a,inout float gl){vec3 p=l*vec3(asp,1,1),w=p+seed*1.71;float h=0.,dark=0.,r=length(l.yz),th=atan(l.z,l.y),wd=length(fwidth(p));vec4 v;
+  if(id>15.5){float t=th*.4775+.12*sin(p.x*2.+seed),n=floor(t),x=p.x*2.1+.37*n+.12*sin(th*3.),f=fract(x),k=smoothstep(.5,.2,fwidth(x)),e=smoothstep(.10,.03,abs(fract(t)-.5));h=.15*tub(f)*(1.-.75*e)*k+.012*vn(w*9.);dark=smoothstep(.55,1.,abs(f-.5)*2.)*k*(1.-e);a=mix(a*(.86+.2*tub(f)),a*vec3(.6,.4,.36),dark);a=mix(a,vec3(.95,.84,.72),.6*e);a=mix(a,vec3(.74,.24,.22),.4*vein(w*2.4,.018)*(1.-e));gl=.55;} // bowel: rows of pouches between pale bands
+  else if(id<1.5){vec3 m=vec3(p.x,abs(p.y),p.z);float q=m.z*3.3+.9*m.y+.8*sin(m.x*3.9+seed)+1.7*(vn(m*2.2+seed*1.71)-.5),f=fract(q),k=smoothstep(.5,.2,fwidth(q)),g=tub(fract(m.x*4.6-m.z*1.1+m.y*1.5+.9*vn(m*2.6+seed)+.5*floor(q)));h=(.13*tub(f)+.028*g*tub(f))*k;dark=smoothstep(.5,1.,abs(f-.5)*2.)*k;a=mix(a*(.94+.18*g),a*vec3(.62,.34,.42),dark);a=mix(a,vec3(.78,.22,.28),.3*vein(w*2.6+3.,.018)*(1.-dark));gl=.45;} // brain: winding folds, the same on both halves
+  else if(id<2.5){float f=vn(vec3(p.x*1.6,w.yz*11.));v=voro(w*2.2);h=.05*f+.12*(1.-v.x*v.x);a*=.72+.5*f;a=mix(a,vec3(1.,.95,.8),.55*smoothstep(.62,.8,f));gl=.3;} // ganglion: knots and nerve fibres
+  else if(id<3.5){float q=th*1.75+.55*sin(p.x*1.6+seed)+.5*(vn(w*1.6)-.5),f=vn(vec3(p.x*2.2,cos(th)*13.,sin(th)*13.)),c=vein(vec3(p.x*1.25,p.y*1.6,l.z*1.1)+seed,.034),b=vein(w*2.9+4.,.02),e=.5+.5*cos(q*6.2831853);h=.05*e*e+.014*f+.035*c;a*=.84+.16*e+.16*f;a=mix(a,a*vec3(1.08,.78,.76),smoothstep(.1,-.9,l.z)*.6);a=mix(a,vec3(.72,.16,.2),.8*c+.35*b*(1.-c));gl=.75;} // stomach: a smooth bag of muscle with long folds and vessels
+  else if(id<4.5){v=voro(w*8.);float e=v.y-v.x,k=smoothstep(.5,.2,wd*8.);h=(.032*smoothstep(.0,.5,e)+.008*v.z)*k;a*=mix(1.,.74+.34*smoothstep(0.,.25,e)+.16*(v.w-.5),k);a=mix(a,vec3(.97,.82,.8),.55*vein(w*1.5,.035));a=mix(a,a*vec3(.62,.4,.46),.75*max(exp(-pow((l.x*.8+l.z*.55-.12)/.05,2.)),exp(-pow((l.x*.5-l.z*.8+.55)/.045,2.))));gl=.13;} // lung: sponge of air cells, lobes
+  else if(id<5.5){float x=p.x*5.5+l.z*l.z*1.2,f=fract(x),k=smoothstep(.6,.25,fwidth(x)),c=smoothstep(.5,.62,l.z),b=fract(p.z*19.+f*2.);h=mix((.12*tub(f)+.018*tub(b))*k,.1,c);dark=smoothstep(.6,1.,abs(f-.5)*2.)*k*(1.-c);a=mix(a*(1.02+.14*tub(b)*k),a*vec3(.38,.18,.2),dark);a=mix(a,vec3(.93,.84,.76),c*.85);gl=.6;} // gill: a comb hanging from an arch
+  else if(id<6.5){vec3 u=normalize(vec3(.42,0,-.907)),q=vec3(dot(p,u),p.y,dot(p,cross(u,vec3(0,1,0))));float t=atan(q.z,q.y)+q.x*1.3,f=vn(vec3(cos(t)*9.,sin(t)*9.,q.x*1.5+seed)),c=vein(vec3(w*1.6),.05),g=exp(-pow((l.y+.25*l.x)/.1,2.))*smoothstep(-.6,.1,q.x);h=.045*f+.055*c;a*=.78+.42*f;a=mix(a,vec3(.96,.74,.42),.6*g*(1.-c));a=mix(a,vec3(.5,.07,.14),.85*c);a=mix(a,a*vec3(.72,.55,.8),smoothstep(-.35,-.6,q.x)*.6);gl=.75;} // heart: twisted muscle, a groove with fat, its own vessels
+  else if(id<7.5){v=voro(w*2.3);float e=v.y-v.x;h=.24*(1.-v.x*v.x)-.03*smoothstep(.15,0.,e);a*=(.86+.26*v.z)*mix(.66,1.,smoothstep(0.,.14,e));a=mix(a,vec3(.86,.4,.24),.6*vein(w*2.4+7.,.018));gl=.5;} // store: soft lobes of fat
+  else if(id<8.5){v=voro(w*4.1);float e=v.y-v.x;h=.17*(1.-v.x*v.x*1.25);a*=(.8+.4*v.z)*mix(.4,1.,smoothstep(0.,.16,e));a=mix(a,vec3(.92,.98,.66),.5*smoothstep(.3,.05,v.x));gl=.95;} // gland: a bunch of grapes
+  else if(id<9.5){float y=l.z-.12-.03*sin(p.x*6.+uTime*1.4),f=vein(w*1.8,.03)+.6*vein(w*3.7,.02),n=smoothstep(-.35,-.9,l.x)*sin(th*9.);h=.03*f+.05*n;a=mix(mix(a,vec3(.86,.9,.74),.62),a*vec3(.62,.8,.42),smoothstep(.02,-.02,y));a=mix(a,vec3(.93,1.,.7),.8*smoothstep(.035,.0,abs(y)));a=mix(a,vec3(.7,.3,.26),.55*min(f,1.));gl=1.;} // sac: a taut skin, half full
+  else if(id<10.5){float f=fract(r*4.6),o=step(0.,l.x)*smoothstep(.34,.26,r);h=.09*tub(f)+.05*sin(th*12.)*smoothstep(.75,.3,r);a=mix(a*(.7+.5*tub(f)),a*.12,o);gl=.7;} // port: rings of muscle round an opening
+  else if(id<11.5){float f=fract(p.x*3.4),c=vein(w*2.6,.03)*smoothstep(.1,-.4,l.z);h=.03*tub(f)+.03*c;a*=.9+.14*tub(f);a=mix(a,vec3(.86,.3,.3),.75*c);a=mix(a,vec3(1),.25*smoothstep(.2,.9,l.z));gl=1.;} // float: a silver bladder of gas
+  else if(id<12.5){v=voro(w*3.4);float e=v.y-v.x;h=.14*smoothstep(0.,.3,e);a*=mix(.55,1.1,smoothstep(.02,.16,e));gl=.8;} // lamp: facets
+  else if(id<13.5){float x=p.x*4.2,f=fract(x),k=smoothstep(.6,.25,fwidth(x)),s=smoothstep(.0,.16,f)*smoothstep(1.,.84,f),c=abs(fract(th*1.75)-.5)*2.;h=(.11*s-.03*smoothstep(.9,1.,c))*k;a=mix(vec3(.8,.98,1.)*(.9+.35*sin(uTime*3.+floor(x)*1.7)),a*(.62+.3*mod(floor(x),2.)),mix(.75,s,k));a*=1.-.35*smoothstep(.86,1.,c)*k;gl=.8;} // zap: a pile of plates
+  else if(id<14.5){float f=fract(r*4.2),o=step(.3,l.x)*smoothstep(.46,.4,r),t=abs(fract(th*2.23)-.5)*2.,b=vK.w*step(.3,l.x)*smoothstep(.02,-.02,abs(r-.42)-.17*(1.-t));h=.06*tub(f)+.02*vn(w*16.)+.1*b;a=mix(a*(.76+.4*tub(f)),a*.14,o);a=mix(a,vec3(.97,.94,.84),b);gl=.7;} // mouth: a throat of muscle, and teeth if it has any
+  else {float q=length(p.xz),s=atan(p.z,p.x)/6.2831853+log2(q+.12)*1.15,f=fract(s);h=.17*tub(f);dark=smoothstep(.65,1.,abs(f-.5)*2.);a=mix(a*1.08,a*vec3(.42,.32,.46),dark);gl=.6;} // ear: a snail shell
+  return h;}
 void main(){
   float kind=floor(vI.w+.01),glow=step(.25,fract(vI.w+.01)),ang=vA.x,k=vA.y,s=vA.z,rad=max(vA.w,1e-6),u=fract(k),part=vB.x;
   bool web=kind==3.,blade=kind==2.,flesh=kind<.5,hard=kind==1.,skinny=kind<3.5;
@@ -122,6 +143,7 @@ void main(){
     vec3 base=hunter?vec3(.2,.12,.12):vec3(.11,.08,.1);alb=mix(base,vC*ray*(1.15-.5*smoothstep(.4,.92,r)),iris);alb=mix(alb,vec3(.05,.035,.06),pu*step(0.,c));gloss=vK.x;ink=0.;}
   vec3 N=normalize(vN);if(dot(N,-vP)<0.)N=-N;
   if(uRelief>.01&&skinny&&!web){float bh=hgt+(vK.w*.5+.12)*fb(q*(flesh?22.:14.))*uR*.012;vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2);N=normalize(abs(det)*N-uRelief*clamp(gr/max(abs(det),1e-20),-1.2,1.2)*abs(det));}
+  if(kind==6.){float bh=organ(vK.z,normalize(vec3(k,s,part)),max(vE.w,.5),vI.y,alb,gloss)*rad/max(vE.w,.5);vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2);N=normalize(N-min(uRelief*2.,1.6)*clamp(gr/max(abs(det),1e-20),-1.1,1.1));}
   float fres=1.-max(dot(N,normalize(-vP)),0.);
   if(uXray<.01&&skinny&&!web&&!blade&&vK.y>=.3)alpha=mix(alpha,1.-.25*vK.y,smoothstep(.35,1.,fres));
   if(uXray>.01&&skinny){alpha=mix(alpha,(kind==4.?.5:.10+.6*fres*fres),uXray);}
@@ -148,19 +170,24 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uTintAmt,uDpx,uNight,uXray;
-uniform vec2 uGo;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr;uniform int uBg;
+uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uNeon,uTintAmt,uDpx,uNight,uXray;
+uniform vec2 uGo,uSun;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
 float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}vec2 e=abs(c.xy-.5)*2.;return mix(s/8.,1.,uEdge>0.?smoothstep(uEdge,1.,length(e)):0.);}
 vec3 bg(vec2 u){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
-  if(uBg==1){float x=p.x+uYaw*.35,y=u.y-.5-uPitch*.32;vec3 c=mix(uBgB,uBgA,smoothstep(-.18,.62,y+.03*(fb2(vec2(x*2.,y*9.))-.5)));
-    vec2 m=vec2(p.x+uYaw*.12-.24,y-.26);float md=length(m)-.17;c=mix(c,mix(uBgB*1.12+.05,vec3(1.,.93,.82),.55),smoothstep(.003,-.003,md));c=mix(c,c*vec3(.94,.88,.9),smoothstep(.003,-.003,md)*smoothstep(.5,.55,fb2(m*14.)));c=mix(c,mix(uBgB,vec3(1,.95,.9),.35),smoothstep(.002,-.002,length(m-vec2(-.33,.07))-.035));
-    float cl=smoothstep(.56,.6,fb2(vec2(x*1.6+uTime*.004,y*7.)))*smoothstep(-.05,.2,y);c=mix(c,mix(c,vec3(1.,.9,.84),.45),cl*.7);
-    for(int i=0;i<4;i++){float f=float(i),h=-.03-f*.045+(fb2(vec2(x*(1.4+f*.5)+f*9.,f))-.5)*(.34-.05*f)+(i==1?.12*smoothstep(.09,.0,abs(x-.35-f*.1))+.1*smoothstep(.05,.0,abs(x+.42)):0.);vec3 hc=mix(mix(uBgA,uBgB,.55),uGroundCol,.22+.24*f);hc=mix(hc,hc*.93,step(.52,fb2(vec2(x*7.,y*26.+f*4.))));c=mix(c,hc,smoothstep(.002,-.002,y-h));}
-    return mix(c,uGroundCol,smoothstep(-.2,-.24,y));}
+  if(uBg==1){ // a desert at dusk that stands still while the camera turns: everything lies in a fixed direction. y: height above the skyline in heights of the picture, D: the way out to there, seen from above
+    float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);vec2 t=(u*2.-1.)*uTan;vec3 d=vec3(cy,sy,0)*t.x+vec3(-sp*sy,sp*cy,cp)*t.y-vec3(sy*cp,-cy*cp,sp);float len=max(length(d.xy),1e-4),y=atan(d.z,len)*2.166+.258,sun=dot(d.xy/len,uSun);vec2 D=d.xy/len;
+    #define SIDE(v) (atan(D.x*v.y-D.y*v.x,dot(D,v))*2.166)
+    vec3 c=mix(uBgB,uBgA,smoothstep(-.18,.62,y+.03*(fb(vec3(D*4.3,y*9.))-.5)));c=mix(c,uBgB*vec3(1.1,1.04,.92),.6*pow(max(sun,0.),2.)*smoothstep(1.1,-.1,y));c*=mix(vec3(1),vec3(.93,.9,1.),.5*smoothstep(.3,-1.,sun));
+    vec2 m=vec2(SIDE(vec2(.596,.803)),y-.26);float md=length(m)-.17,e=.0028;c=mix(c,mix(uBgB*1.12+.05,vec3(1.,.93,.82),.55),smoothstep(e,-e,md)*uEarth);c=mix(c,c*vec3(.94,.88,.9),smoothstep(e,-e,md)*smoothstep(.5,.55,fb2(m*14.))*uEarth);c=mix(c,mix(uBgB,vec3(1,.95,.9),.35),smoothstep(e,-e,length(m-vec2(-.33,.07))-.035)*uEarth);
+    vec2 n=vec2(SIDE(uSun),y-.2);float nd=length(n);c+=uBgB*.3*exp(-nd*3.2);c=mix(c,vec3(1.,.97,.86),smoothstep(e,-e,nd-.1)*uEarth); // no sun, moon or clouds under water
+    float cl=smoothstep(.56,.6,fb(vec3(D*3.4,y*7.+uTime*.004)))*smoothstep(-.05,.2,y)*smoothstep(1.6,.7,y)*uEarth;c=mix(c,mix(c,vec3(1.,.9,.84),.45),cl*.7);
+    float ang=atan(D.y,D.x)*11./6.2831853,id=floor(ang),h7=h2(vec2(mod(id+22.,11.),7.)),h8=h2(vec2(mod(id+22.,11.),8.)),far=abs(ang-id-.3-.4*h8)*1.237,wd=.05+.07*h7,butte=(.09+.1*h7)*smoothstep(wd,wd*.25,far)*step(.25,h7); // eleven places round the circle where a butte can stand
+    for(int i=0;i<4;i++){float f=float(i),h=.0-f*.042+(fb(vec3(D*(3.+f),f*9.+3.))-.5)*(.42-.06*f)+(i==1?butte:0.);vec3 hc=mix(mix(uBgA,uBgB,.55),uGroundCol,.22+.24*f);hc=mix(hc,hc*.93,step(.52,fb(vec3(D*15.,y*26.+f*4.))));hc*=1.+.06*sun;c=mix(c,hc,smoothstep(e,-e,y-h));}
+    return mix(c,uGroundCol,smoothstep(-.2,-.26,y));}
   if(uBg==2){float r=length(p-vec2(-.12,.18));vec3 c=mix(uBgA,uBgB,smoothstep(0.,.95,r));float a=atan(p.x+.25,.95-p.y);float ray=smoothstep(.45,.8,vn2(vec2(a*13.+uTime*.05,1.)))*smoothstep(-.6,.6,p.y);c+=uBgA*.35*ray;
     for(int i=0;i<3;i++){float f=float(i)+2.;vec2 g=p*f*5.+vec2(uYaw*f,uTime*.04*f);vec2 id=floor(g);float h=h2(id+f*7.);vec2 q=fract(g)-.5-(vec2(h2(id+3.),h2(id+5.))-.5)*.7;c+=uRimCol*.5*step(.72,h)*smoothstep(.05*(h+.2),.0,length(q))*(.5+.5*sin(uTime*1.3+h*40.));}return c;}
   if(uBg==3){float y=u.y-uPitch*.12;vec3 c=mix(uBgB,uBgA,smoothstep(.05,.75,y));return c*(1.08-.35*dot(p,p));}
@@ -174,7 +201,7 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));vec3 c=mix(dk,lit,tone);
   c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
-  float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*smoothstep(.55,.85,fr)*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:1.);
+  float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*smoothstep(.55,.85,fr)*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
   vec3 H=normalize((transpose(mat3(uInvV))*uL)+V);float sp=max(dot(N,H),0.),gl=c2.x;
   if(kind==4.){vec3 h2v=normalize(vec3(-.42,.52,.74));c+=vec3(1.,.98,.94)*smoothstep(.955,.97,dot(N,h2v))*1.0;c+=vec3(.5,.5,.55)*smoothstep(.985,.992,dot(N,normalize(vec3(.4,-.38,.8))))*.7;}
   else if(uGloss>.01&&gl>.12){float e=mix(.995,.955,gl);float w=uBands<.5?pow(sp,mix(20.,130.,gl))*gl*.6:smoothstep(e,e+.012,sp+ww*.02)*.55*min(gl*1.5,1.);c+=vec3(1.,.97,.9)*w*uGloss*sh;}
@@ -188,21 +215,33 @@ vec3 grass(vec3 c,vec2 g,vec3 rd,float a,float deep){float px=max(fwidth(g.x),fw
   if(a*near>.01)for(int i=15;i>=0;i--){if(left<.03)break;float z=(float(i)+.5)/16.;vec2 k=(g+back*z*.12)*14.;k=mat2(.82,.57,-.57,.82)*k;k.x+=.5*mod(floor(k.y),2.);vec2 id=floor(k),f=fract(k)-.5;float h=(.25+.75*h2(id+61.))*(.5+.5*a);
     vec2 o=(vec2(h2(id+5.),h2(id+13.))-.5)*.55,bend=(vec2(h2(id+23.),h2(id+37.))-.5)*1.1*z*z;float w=.24*(1.-z/h),v=step(z,h)*smoothstep(px*.5,-px*.5,length(f-o-bend)-w)*left;lit+=v*(.15+.9*z/h)*(.75+.5*h2(id+71.));left-=v;}
   vec3 green=mix(vec3(.82,.92,.6),vec3(.73,.87,.5),deep);green*=mix(1.,mix(.84,.76+.6*lit/max(1.-left,.01),1.-left),near);return c*mix(vec3(1),green,a);}
+// neon: the ground of the night. Rings of light like the lines of a map, a paler net between them and points that breathe, on the dark. Shadow puts the light out
+vec2 rings(vec2 g,out float w){float lift=fb2(g*vec2(1.15,1.25)+11.)*9.+.35*fb2(g*5.);w=max(fwidth(lift),1e-4);float d=abs(fract(lift)-.5),major=step(2.5,mod(floor(lift),3.));return vec2(smoothstep(w*1.6+.012+.012*major,0.,d)*(.75+.55*major),exp(-d*(11.-3.*major)));} // the line, and the light round it
+vec3 neon(vec3 c,vec2 g,float r,float up,float s){float w,w2,fade=smoothstep(3.3*mix(1.,2.4,step(1.5,uWide)),.7,r)*up;if(fade<.004)return c;
+  vec2 a=rings(g,w),b=rings(g*.3+4.,w2),l=mix(b*smoothstep(.55,.2,w2),a,smoothstep(.42,.16,w));float wave=.72+.28*sin(uTime*.9-r*3.2); // from far away a map with fewer lines takes over
+  vec3 hue=mix(uNeonA,uNeonB,smoothstep(.38,.62,fb2(g*.8+31.))),col=mix(hue,vec3(1),.25);
+  vec2 k=g*5.,id=floor(k),f=fract(k)-.5;float h=h2(id+71.),dot1=length(f-(vec2(h2(id+3.),h2(id+8.))-.5)*.7),wd=fwidth(k.x)+fwidth(k.y),on=step(h,.3)*(.45+.55*sin(uTime*1.4+h*90.))*smoothstep(.9,.3,wd);
+  float spot=on*(smoothstep(.05+wd*.4,.02,dot1)*1.5+.4*exp(-dot1*11.));
+  c=mix(c,c*.62+uNeonA*.045+uNeonB*.03,fade);return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
 void main(){
   vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;
   vec3 c=bg(uv);float tone=1.;
   // ground: cast shadow, pebbles and scratches. On land (uEarth) there is more of it and it reaches further, on patches of darker earth with fine grit
   vec3 rd=normalize(mat3(uInvV)*vec3((uv*2.-1.)*uTan,-1.));
-  if(uGround>.01&&rd.z<-.01){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
+  if(uGround>.01&&rd.z<-.01&&uEye.z>uGz){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
+    vec3 beyond=c;float land=1.; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
+    if(uBg==1){float rim=3.*(.72+.56*fb(vec3(g/max(r,1e-4)*1.6,2.)))*mix(1.,1.5,step(1.5,uWide)),q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uGroundCol*mix(1.,1.07,smoothstep(rim-.9,rim,q));}
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(bg(uv),c,1.-uDeferTone);
+    if(uNeon>.01)c=mix(c,neon(c,g+uGo/uR,r,up,s),uNeon*uGround);
     if(uMarksGround>.01){float E=uEarth,r1=r/mix(1.,uWide,E),out1=smoothstep(1.35+.95*E,.6+.2*E,r1)*up,M=uMarksGround;g+=uGo/uR;
-      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;if(uBg==1)a*=smoothstep(-.02,-.14,uv.y-.5); /* not over the painted sky */vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q))*(1.-uGrass));
+      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q))*(1.-uGrass));
         if(uGrass>.01)c=grass(c,g,rd,a*uGrass*smoothstep(.43,.47,q),smoothstep(.53,.6,q));
         vec2 k3=g*vec2(24.,30.),i3=floor(k3),f3=fract(k3)-.5;float hg=h2(i3+53.);vec2 o3=(vec2(h2(i3+3.),h2(i3+11.))-.5)*.6;float d3=length((f3-o3)*vec2(1.,1.4))-(.07+.1*h2(i3+7.)),w3=fwidth(d3)+1e-4;c=mix(c,vec3(.42,.33,.31),step(hg,.24)*smoothstep(w3,-w3,d3)*smoothstep(1.2,.3,w3*4.)*.6*out1*E*M);}
       vec2 k=g*7.,id=floor(k),f=fract(k)-.5;float h=h2(id+2.),h0=h2(id+17.);vec2 o=(vec2(h2(id+5.),h2(id+9.))-.5)*.5;vec2 e=(f-o)*vec2(1.,1.5);float sz=.022+.075*h0*h0*h0+.02*E;float d=length(e)+.02*sin(atan(e.y,e.x)*3.+h*20.)-sz;float aa=fwidth(d)+1e-4;float keep=step(h,.15+.1*E)*out1*mix(1.,smoothstep(.3,.12,aa),E);
       vec3 stone=mix(c,uShTint*uBgA,.28+.27*E);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*(.55+.3*E)*uMarksGround*uLines);
       vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07+.07*E)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*out1;c=mix(c,vec3(.45,.36,.34),da*(.4+.3*E)*uMarksGround*uLines);}
+    c=mix(beyond,c,land);
   }
   if(a1.z<5.){vec4 r=shade(texture(uA0,uv),a1,texture(uA2,uv),ao);c=r.rgb;tone=r.a;}
   if(uClear>.5&&b1.z<a1.z&&b1.z<5.){vec4 b2=texture(uB2,uv);vec4 r=shade(texture(uB0,uv),b1,b2,ao);if(uXray>.01){vec3 n=vec3(b1.xy,sqrt(max(0.,1.-dot(b1.xy,b1.xy))));float f=1.-n.z;r.rgb=mix(r.rgb*.9,uRimCol,.35+.5*f);c+=uRimCol*(.035+.5*pow(f,3.));}c=mix(c*mix(vec3(1),r.rgb*.3+.75,.5),r.rgb,b2.y);tone=mix(tone,r.a,b2.y);}
@@ -272,7 +311,7 @@ void main(){vec2 px=1./uRes;vec4 c0=textureLod(uS,uv,0.);o=c0;
 
   const blurFS = HEAD + `
 in vec2 uv;out vec4 o;uniform sampler2D uS;uniform vec2 uDir;uniform float uCut;
-void main(){vec4 c=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 s=texture(uS,uv+uDir*float(i));if(uCut>.5){float l=max(s.r,max(s.g,s.b));s.a=l>1.02?1.:0.;s.rgb=max(s.rgb-1.02,0.)*2.2+s.rgb*.35*s.a;}c+=s*w;t+=w;}o=c/t;}`;
+void main(){vec4 c=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 s=texture(uS,uv+uDir*float(i));if(uCut>.01){float l=max(s.r,max(s.g,s.b));s.a=smoothstep(uCut,uCut+(1.021-uCut)*1.6+.001,l);s.rgb=max(s.rgb-1.02,0.)*2.2+s.rgb*(uCut<1.?1.1:.35)*s.a;} /* uCut: how bright a thing has to be to shine */c+=s*w;t+=w;}o=c/t;}`;
 
   const finalFS = HEAD + NOISE + `
 in vec2 uv;out vec4 o;uniform sampler2D uS,uBlur,uSoftT,uA1,uB1;uniform vec2 uRes,uOut;uniform float uBloom,uDof,uVig,uGrain,uPaperAmt,uCa,uMis,uPixel,uDpr,uSS,uClear,uTime,uContrast;
