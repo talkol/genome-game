@@ -9,7 +9,7 @@ const Fight = (() => {
   // what lasts beyond the hit: its name, for how many more turns, health lost at the end of each, and what it does in a few words
   const MARKS = {
     poison: ['Poisoned', 3, 5, 'loses health every turn'], bleeding: ['Bleeding', 3, 4, 'loses health every turn'], burning: ['Burning', 2, 6, 'loses health every turn'],
-    held: ['Held', 1, 0, 'cannot dodge'], stuck: ['Stuck', 1, 0, 'cannot dodge'], 'off balance': ['Off balance', 1, 0, 'misses more often'], stunned: ['Stunned', 1, 0, 'cannot attack'], dazzled: ['Dazzled', 1, 0, 'misses far more often']
+    held: ['Held', 1, 0, 'cannot dodge'], stuck: ['Stuck', 1, 0, 'cannot dodge'], 'off balance': ['Off balance', 1, 0, 'misses more often'], reeling: ['Reeling', 2, 0, 'sick from the smell, misses more often'], stunned: ['Stunned', 1, 0, 'cannot attack'], dazzled: ['Dazzled', 1, 0, 'misses far more often']
   };
   const STUFF = { silk: 'Silk', acid: 'Acid', venom: 'Venom', ink: 'Ink', glue: 'Slime', scent: 'Scent' };
   const gland = c => { const f = c.fx; return !f ? null : f.type === 'poison' ? 'Venom' : f.type === 'zap' ? 'Charge' : f.type === 'flash' ? 'Light' : f.type === 'spray' || f.type === 'cloud' ? STUFF[f.stuff] || 'Venom' : null; };
@@ -34,7 +34,7 @@ const Fight = (() => {
   // health lost to a blow of so many joules, in hundredths of what the other has when unhurt. Between equals, 10 J for every kilogram of body costs about a fifth. How hard a creature hits for its weight counts for less than how much it weighs next to the other
   const share = (J, me, foe, type) => clamp(20 * Math.pow(10, .26 * lg(J / (10 * me.mass)) + .36 * lg(me.mass / foe.mass)) * (1 - foe.armour * (type === 'pierce' ? .25 : type === 'poison' || type === 'shock' || type === 'acid' ? .1 : .5)), 0, 400), harm = (J, me, foe, type) => share(J, me, foe, type) / 100 * foe.full.health;
   // the chance to land: the learned accuracy, better against something larger or slower, worse when dazzled or off balance
-  const chance = (me, a, foe) => clamp(a.aim * clamp(1 + .07 * Math.log2(foe.size / me.size), .6, 1.12) * (1 + .2 * (me.agility - foe.agility) / 100) * (me.marks.dazzled ? .45 : 1) * (me.marks['off balance'] ? .75 : 1), .05, .97);
+  const chance = (me, a, foe) => clamp(a.aim * clamp(1 + .07 * Math.log2(foe.size / me.size), .6, 1.12) * (1 + .2 * (me.agility - foe.agility) / 100) * (me.marks.dazzled ? .45 : 1) * (me.marks['off balance'] || me.marks.reeling ? .75 : 1), .05, .97);
   const slowed = f => !!(f.marks.held || f.marks.stuck), usable = (f, o) => o.cost <= f.energy && !(o.gland && f.glands[o.gland] < f.dose) && !(o.move.kind === 'attack' ? f.marks.stunned : o.evade > .3 && slowed(f));
   const why = (f, o) => usable(f, o) ? '' : o.move.kind === 'attack' && f.marks.stunned ? 'Stunned' : o.evade > .3 && slowed(f) ? `${f.marks.held ? 'Held' : 'Stuck'}, cannot dodge` : o.gland && f.glands[o.gland] < f.dose ? `Not enough ${o.gland.toLowerCase()}` : 'Too tired';
   // a hit can be critical: it finds the brain or the heart. How likely that is depends on the precision of the attack and on how well the other's weak spot is covered, by its body and by its block. It then does twice the damage, and at least a fifth of the other's full health more
@@ -43,7 +43,7 @@ const Fight = (() => {
   const expect = (st, i, a, d) => { const me = st.side[i], foe = st.side[1 - i]; return { damage: Math.min(foe.health, Math.max(1, Math.round(harm(a.force, me, foe, a.type) * (1 - (d ? d.block : 0))))), chance: chance(me, a, foe) * (1 - (d ? d.evade : 0)), critical: critical(a, foe, d) }; };
 
   // each side throws for the first strike: agility and some luck
-  function order(st, rnd) { const s = st.side.map(f => (f.marks['off balance'] ? .6 : 1) * f.agility + 40 * rnd()); for (const f of st.side) { f.acted = false; f.rested = true; } st.first = s[0] >= s[1] ? 0 : 1; return st.first; }
+  function order(st, rnd) { const s = st.side.map(f => (f.marks['off balance'] || f.marks.reeling ? .6 : 1) * f.agility + 40 * rnd()); for (const f of st.side) { f.acted = false; f.rested = true; } st.first = s[0] >= s[1] ? 0 : 1; return st.first; }
   function wound(f, n) { n = Math.min(f.health, n); f.health -= n; return n; }
   function mark(f, k, turns) { f.marks[k] = Math.max(f.marks[k] || 0, turns + (f.acted ? 1 : 0)); } // the end of the turn takes one away, so a creature that has already struck feels it in its next turn
   // one creature plays its attack and the other the defence it has chosen. picks: [{ attack, defence }, { attack, defence }]
