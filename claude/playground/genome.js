@@ -141,7 +141,7 @@ const Genome = (() => {
       const swap = Object.fromEntries(extra.flatMap(v => v.swap)), N = b.parts.reduce((s, p) => s + p.n, 0);
       const own = vs.filter(v => v.args[0] === b.id && v.mode === 'own'), ch = { id: chains.length, els: [], host, bud: b, side, fan, median, sk, depth };
       const curl = !host && opts.curl && N >= 16;
-      let k = 0, F = F0, prev = null, along = 0;
+      let k = 0, F = F0, prev = null, along = 0, cv = 0;
       outer: for (const p of b.parts) for (let i = 0; i < p.n; i++) {
         let m = swap[p.seg] || p.seg, l = 1, g = 1, fl = 1, bend = 0;
         for (const v of own) if ((v.side === 'any' || v.side === side) && pick(v.sel, N).has(k)) { l *= v.len; g *= v.girth; fl *= v.flat; bend += v.bend; const s = v.swap.find(x => x[0] === m); if (s) m = s[1]; }
@@ -153,10 +153,10 @@ const Genome = (() => {
           F = mul(F, median ? mul(rot(a[0], 0, 0), rot(r[0] + bend, 0, 0)) : mul(rot(...a), rot(r[0] + bend, r[1], r[2])));
           if (curl) {
             const w = Math.min(S.swing[1], -S.swing[0]), ramp = clamp((k - 5) / 5, 0, 1), sweep = 300 / N * 1.35;
-            F = mul(F, rot(0, clamp(Math.sin((k - 4) / (N - 4) * Math.PI * 2 * 1.12 + .5) * sweep * ramp, -w * .8, w * .8), 0));
+            cv = clamp(Math.sin((k - 4) / (N - 4) * Math.PI * 2 * 1.12 + .5) * sweep * ramp, -w * .8, w * .8); F = mul(F, rot(0, cv, 0)); // kept, so that a moving body can straighten out first
           }
         }
-        const e = { id: els.length, S, mod: m, bud: b, side, host, prev, k, i, n: p.n, ch, gk, tau, F, median, depth, unit: unit * gk };
+        const e = { id: els.length, S, mod: m, bud: b, side, host, prev, k, i, n: p.n, ch, gk, tau, F, median, depth, unit: unit * gk, curl: cv };
         e.L = e.unit * S.len * (1 + (p.taper[0] - 1) * q) * l * sz.len;
         const gg = (1 + (p.taper[1] - 1) * q) * (1 + p.bulge * Math.sin(Math.PI * q)) * g * sz.girth * e.unit;
         e.w = S.w.map(x => x * gg); e.h = S.h.map(x => x * gg * fl * sz.flat);

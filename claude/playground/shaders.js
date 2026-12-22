@@ -135,7 +135,7 @@ in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
 uniform float uR,uCam,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uTintAmt,uDpx,uNight,uXray;
-uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr;uniform int uBg;
+uniform vec2 uGo;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
@@ -177,7 +177,7 @@ void main(){
   if(uGround>.01&&rd.z<-.01){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(bg(uv),c,1.-uDeferTone);
-    if(uMarksGround>.01){vec2 k=g*7.,id=floor(k),f=fract(k)-.5;float h=h2(id+2.),h0=h2(id+17.);vec2 o=(vec2(h2(id+5.),h2(id+9.))-.5)*.5;vec2 e=(f-o)*vec2(1.,1.5);float sz=.022+.075*h0*h0*h0;float d=length(e)+.02*sin(atan(e.y,e.x)*3.+h*20.)-sz;float aa=fwidth(d)+1e-4;float keep=step(h,.15)*smoothstep(1.35,.6,r)*up;
+    if(uMarksGround>.01){g+=uGo/uR;vec2 k=g*7.,id=floor(k),f=fract(k)-.5;float h=h2(id+2.),h0=h2(id+17.);vec2 o=(vec2(h2(id+5.),h2(id+9.))-.5)*.5;vec2 e=(f-o)*vec2(1.,1.5);float sz=.022+.075*h0*h0*h0;float d=length(e)+.02*sin(atan(e.y,e.x)*3.+h*20.)-sz;float aa=fwidth(d)+1e-4;float keep=step(h,.15)*smoothstep(1.35,.6,r)*up;
       vec3 stone=mix(c,uShTint*uBgA,.28);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*.55*uMarksGround);
       vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*smoothstep(1.2,.6,r)*up;c=mix(c,vec3(.45,.36,.34),da*.4*uMarksGround);}
   }

@@ -2,10 +2,10 @@
 (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
-  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, right: false };
-  let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, still = calm.matches;
+  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, right: false };
+  let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
-  const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; if (cur && cur.float) v.ground = v.pebbles = 0; return v; };
+  const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; v.ground *= floor; v.pebbles *= floor; return v; };
 
   // ---- settings: [key, label, max] is a switch with a strength; other shapes are named
   const GROUPS = [
@@ -72,7 +72,7 @@
   async function show(id, keep) {
     const rec = find(id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
-    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); // only library creatures can be linked to
+    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); // only library creatures can be linked to
     if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
     try { grow(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
     if (!$('cmp').hidden) compare();
@@ -83,14 +83,40 @@
     try { R.setBody(Body.build(Genome.develop(Genome.parse(rec.text), { curl: L.pose > .5 && !plain(rec) }), L)); c.width = W; c.height = H; const f = R.fit({ yaw, pitch }, W / H, 1.12); R.draw({ yaw, pitch, dist: f.dist, pan: f.pan }, L, { time: 0, dpr: 1, ss: 2 }); out.getContext('2d').drawImage(c, 0, 0); return out.toDataURL('image/jpeg', .86); }
     finally { [c.width, c.height] = was; if (cur) grow(); }
   }
-  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); touch(); }
+  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); if (act) frameMove(); touch(); }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
   const defView = () => cur && cur.view || [-.5, .14];
   function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
-  function refit() { if (!R || !R.body) return; const [y, p] = defView(), c = $('view'), asp = c.width / c.height; fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1); }
+  function refit() { if (!R || !R.body) return; const [y, p] = defView(), c = $('view'), asp = c.width / c.height; fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1); if (act) frameMove(); else eye = null; }
   function camNow() { // keep the body clear of the caption
+    const f = eye || fit;
     const c = $('view'), h = c.clientHeight || 1, asp = c.width / c.height, foot = $('foot').offsetHeight, top = 64, free = Math.max(.35, (h - foot - top) / h), ty = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1) / asp, tx = ty * asp;
-    const wide = fit.w / tx, tall = fit.h / ty / free, d = Math.max(wide, tall) + fit.z, dist = d * cam.zoom, un = 2 * dist * ty; return { yaw: cam.yaw, pitch: cam.pitch, dist, full: d, pan: [fit.pan[0] + cam.px * dist * ty, fit.pan[1] + un * (foot - top) / h / 2 + cam.py * dist * ty] };
+    const wide = f.w / tx, tall = f.h / ty / free, d = Math.max(wide, tall) + f.z, dist = d * cam.zoom, un = 2 * dist * ty; return { yaw: cam.yaw, pitch: cam.pitch, dist, full: d, pan: [f.pan[0] + cam.px * dist * ty, f.pan[1] + un * (foot - top) / h / 2 + cam.py * dist * ty] };
+  }
+  // ---- a learned move on the stage. The clip says what the body does; this fades it in and out, and keeps all of it in view
+  let act = null, eye = null, wall = 0, gone = [0, 0];
+  const near = (a, b, dt, k = 7) => a + (b - a) * (1 - Math.exp(-dt * k)), mid = (a, b, f) => ({ dist: a.dist + (b.dist - a.dist) * f, w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f, z: a.z + (b.z - a.z) * f, pan: [0, 1].map(i => a.pan[i] + (b.pan[i] - a.pan[i]) * f) });
+  function rested() { act = null; eye = null; wall = 0; gone = [0, 0]; floor = cur && cur.float ? 0 : 1; const g = $('fx').getContext('2d'); g.clearRect(0, 0, $('fx').width, $('fx').height); }
+  function tilt(f) { // climbing is walking on a floor that has been turned upright, with its back away from the camera
+    if (f < .002) return null; const y = defView()[0], a0 = Math.atan2(-Math.cos(y), Math.sin(y)), a = [a0 + .95, a0 - .95].sort((p, q) => Math.cos(q) - Math.cos(p))[0], n = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, X = n([1 - f, 0, -f]), z = [Math.cos(a) * f, Math.sin(a) * f, 1 - f], d = X[0] * z[0] + X[1] * z[1] + X[2] * z[2], Z = n(z.map((v, i) => v - d * X[i])), Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]]; return [0, 1, 2].map(i => [X[i], Y[i], Z[i]]);
+  }
+  const posed = (c, s, w) => ({ ...s, w, size: c.size, shell: c.tuck });
+  function frameMove() { // look through the whole move once to see how much room it takes
+    const c = act.clip, rig = R.body.rig, n = dev.els.length, P = [], len = Player.length(c), N = c.loop ? 6 : 12; for (let i = 0; i < N; i++) { rig.pose(0, 0, posed(c, Player.at(c, len * i / N, n), 1)); P.push(...rig.points()); }
+    if (c.fx) { rig.pose(0, 0, posed(c, Player.at(c, len * (c.hit || .5), n), 1)); P.push(...Player.around(c, rig.tip)); }
+    const o = R.body.center; act.reach = Math.sqrt(P.reduce((m, p) => Math.max(m, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 + (p[2] - o[2]) ** 2), 0)); const [y, p] = defView(), v = $('view'), asp = v.width / v.height, was = act.fit; act.fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1, P, c.place === 'wall' ? tilt(1) : null);
+    if (act.live && was && act.fit.w < was.w * 1.04 && act.fit.h < was.h * 1.04) act.fit = was; // attempts come and go quickly: do not let the camera follow each one
+  }
+  function play(clip, o = {}) { const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; frameMove(); touch(); }
+  function stop() { if (act) { act.on = false; act.paused = false; touch(); } }
+  function advance(dt) { // dt in seconds
+    const c = act.clip, n = dev.els.length; if (!act.paused) act.t += dt; act.w = Math.min(1, Math.max(0, act.w + (act.on ? dt : -dt) / .32)); const s = Player.at(c, act.t, n), m = act.from; if (m) { m.f = Math.min(1, m.f + dt / .3); const f = m.f * m.f * (3 - 2 * m.f), b = m.s, L = (x, y) => x + (y - x) * f; for (let i = 0; i < 3 * n; i++) s.angles[i] = L(b.angles[i], s.angles[i]); s.root = s.root.map((v, i) => L(b.root[i], v)); s.off = s.off.map((v, i) => L(b.off[i], v)); for (const k of ['yaw', 'pitch', 'roll']) s[k] = L(b[k], s[k]); if (m.f >= 1) act.from = null; }
+    act.now = s; const rests = cur.float ? 0 : 1, land = c.place === 'land' || c.place === 'wall'; floor = near(floor, act.on ? (land ? 1 : 0) : rests, dt); wall = near(wall, act.on && c.place === 'wall' ? 1 : 0, dt); eye = mid(eye || fit, act.on ? act.fit : fit, 1 - Math.exp(-dt * 6));
+    if (!act.on && act.w <= 0 && Math.abs(floor - rests) < .01 && wall < .004) { rested(); touch(); }
+  }
+  function effects(L) { // bubbles, streaks, impacts, sprays: a flat layer over the picture
+    const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (!act || !act.now) return;
+    const rig = R.body.rig, c = R.body.center, P = p => R.project(p, W, H), a = P(c), k = act.clip.size, far = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(q => { const b = P([c[0] + q[0] / 4, c[1] + q[1] / 4, c[2] + q[2] / 4]); return Math.hypot(b[0] - a[0], b[1] - a[1]) * 4 / k; }); Player.draw(g, W, H, { clip: act.clip, state: act.now, t: act.t, project: P, tip: rig.tip, count: rig.count, centre: [c[0] + act.now.off[0] * .6, c[1] + act.now.off[1] * .6, c[2] + act.now.off[2] * .6], unit: Math.max(...far), w: act.w, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth });
   }
   const step = d => { const L = Breeding.find(S.id) ? Breeding.list : DATA, i = L.findIndex(x => x.id === S.id); show(L[(i + d + L.length) % L.length].id); }; // arrows walk the library, or the creatures bred so far
 
@@ -116,7 +142,7 @@
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
-    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2; last = t;
+    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || !!act; last = t;
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
       if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
@@ -126,11 +152,11 @@
       if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
       if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
     }
-    clock += Math.min(dt, 60) / 1000; dirty = false; paint(L, -1);
+    clock += Math.min(dt, 60) / 1000; dirty = false; if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
   }
   function paint(L, sample) { // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
     const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)), ss = Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality]));
-    const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3 });
+    const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w)), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
   }
 
   // ---- compare styles
@@ -145,8 +171,8 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['right', 'Rendering', 'Drawing style, line, light and colour']], other = { left: ['breed'], breed: ['left'], right: [] };
-  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); touch(); }
+  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['right', 'Rendering', 'Drawing style, line, light and colour']], other = { left: ['breed', 'learn'], breed: ['left', 'learn'], learn: ['left', 'breed'], right: [] };
+  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); touch(); }
   function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
   function buildMenu() {
     for (const [k, name, note] of MENU) { const b = el('button', {}, el('strong', { textContent: name }), el('span', { textContent: note })); b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', 'false'); b.tabIndex = -1; b.onclick = () => { menu(false); panel(k, $(k).hidden); $('b-menu').focus(); }; $('menu').append(b); }
@@ -177,7 +203,7 @@
   }
 
   // ---- nothing is stored: a refresh starts over. This state is only handed across when the page itself is updated while open
-  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, right: S.right, cam: { ...cam } });
+  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, learn: S.learn, right: S.right, cam: { ...cam } });
   async function start(kept) {
     const s = kept && kept.id ? kept : null; try { localStorage.removeItem('genome-viewer-1'); } catch { } // left by earlier versions
     const nav = performance.getEntriesByType('navigation')[0]; if (!s && nav && nav.type === 'reload') history.replaceState(null, '', location.pathname + location.search); // a link opens its creature, a refresh does not
@@ -187,13 +213,14 @@
     const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; buildMenu();
     Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker';
-    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
+    Learning.init({ current: () => cur, thumb, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
+    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
   }
-  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch };
+  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch, play, stop, get act() { return act; } };
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), draft: $('text').value }));
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 })();

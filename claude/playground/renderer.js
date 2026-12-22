@@ -64,22 +64,23 @@ class Renderer {
 
   // cam: { yaw, pitch, dist, pan:[x,y] }  L: look values  opt: { time, dpr, ss, sample }
   // sample 0, 1, 2 ... of a still picture: each is shifted by part of a pixel and averaged with the ones before
+  // a move adds play (see rig in body.js), go: how far the ground has slid, reach: how far the body stretches from its centre, tilt: turns the scene so that the ground becomes a wall
   draw(cam, L, opt) {
     const gl = this.gl, b = this.body; if (!b) return; const cw = this.cv.width, ch = this.cv.height, ss = opt.ss; this.size(Math.max(2, Math.round(cw * ss)), Math.max(2, Math.round(ch * ss)));
-    const W = this.W, H = this.H, T = this.T, R = b.radius, D = Math.PI / 180, tan = Math.tan(13 * D), asp = W / H, dist = cam.dist, dpx = opt.dpr * ss;
+    const W = this.W, H = this.H, T = this.T, R = b.radius, R2 = Math.max(R, opt.reach || 0), D = Math.PI / 180, tan = Math.tan(13 * D), asp = W / H, dist = cam.dist, dpx = opt.dpr * ss;
     // line weight follows the size of the drawing: zoom relative to the fitted view, and (gently) how large that view is
     const full = opt.full || dist, fitPx = R / (full * tan * Math.max(1 / asp, 1)) * H / dpx / 2, zoomBy = full / dist, room = Math.min(1.25, Math.max(.5, fitPx / 300));
     const line = dpx * Math.min(3.2, Math.max(.12, Math.pow(zoomBy, L.lineZoom * (zoomBy > 1 ? .75 : 1)) * Math.pow(room, .5 * L.lineZoom)));
-    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), turn = v => opt.tilt ? this.turn(opt.tilt, v) : v, back = turn([sy * cp, -cy * cp, sp]), right = turn([cy, sy, 0]), up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
     const c = b.center, tg = [0, 1, 2].map(i => c[i] - right[i] * cam.pan[0] - up[i] * cam.pan[1]), eye = [0, 1, 2].map(i => tg[i] + back[i] * dist), dt = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     const V = [right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, -dt(right, eye), -dt(up, eye), -dt(back, eye), 1], IV = [...right, 0, ...up, 0, ...back, 0, ...eye, 1];
-    const n = Math.max(dist - R * 1.7, dist * .02), f = dist + R * 1.8, tx = tan * Math.max(asp, 1) / (asp < 1 ? 1 / 1 : 1), ty = tx / asp, Pm = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0], still = opt.sample >= 0 && L.aa > 0, halton = (i, q) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / q)) { f /= q; r += f * (i % q); } return r - .5; }, mm = (a, q) => { const o = Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[i * 4 + j] += a[k * 4 + j] * q[i * 4 + k]; return o; };
+    const n = Math.max(dist - R2 * 1.7, dist * .02), f = dist + R2 * 1.8, tx = tan * Math.max(asp, 1) / (asp < 1 ? 1 / 1 : 1), ty = tx / asp, Pm = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0], still = opt.sample >= 0 && L.aa > 0, halton = (i, q) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / q)) { f /= q; r += f * (i % q); } return r - .5; }, mm = (a, q) => { const o = Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[i * 4 + j] += a[k * 4 + j] * q[i * 4 + k]; return o; };
     if (still) { Pm[8] = halton(opt.sample + 1, 2) * 2 / W; Pm[9] = halton(opt.sample + 1, 3) * 2 / H; }
     const VP = mm(Pm, V), la = cam.yaw + L.lightAngle * D, le = L.lightHeight * D, l = [Math.cos(la) * Math.cos(le) * -1, Math.sin(la) * Math.cos(le) * -1, Math.sin(le)];
-    { const k = Math.cos(le); const az = cam.yaw + L.lightAngle * D; l[0] = Math.sin(az) * k; l[1] = -Math.cos(az) * k; l[2] = Math.sin(le); }
-    const lx = [-l[1], l[0], 0], ll = Math.hypot(...lx) || 1; lx[0] /= ll; lx[1] /= ll; const ly = [l[1] * lx[2] - l[2] * lx[1], l[2] * lx[0] - l[0] * lx[2], l[0] * lx[1] - l[1] * lx[0]], lr = R * 1.12;
+    { const k = Math.cos(le); const az = cam.yaw + L.lightAngle * D; l[0] = Math.sin(az) * k; l[1] = -Math.cos(az) * k; l[2] = Math.sin(le); if (opt.tilt) { const q = turn(l); q[2] = Math.max(q[2], .85); const m = Math.hypot(...q); l.splice(0, 3, ...q.map(x => x / m)); } } this.last = { VP, w: cw, h: ch };
+    const lx = [-l[1], l[0], 0], ll = Math.hypot(...lx) || 1; lx[0] /= ll; lx[1] /= ll; const ly = [l[1] * lx[2] - l[2] * lx[1], l[2] * lx[0] - l[0] * lx[2], l[0] * lx[1] - l[1] * lx[0]], lr = R2 * 1.12;
     const LVP = [lx[0] / lr, ly[0] / lr, -l[0] / (lr * 3), 0, lx[1] / lr, ly[1] / lr, -l[1] / (lr * 3), 0, lx[2] / lr, ly[2] / lr, -l[2] / (lr * 3), 0, -dt(lx, c) / lr, -dt(ly, c) / lr, dt(l, c) / (lr * 3), 1];
-    const bones = b.rig.pose(opt.time, L.motion); gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 768, 1, gl.RGBA, gl.FLOAT, bones);
+    const bones = b.rig.pose(opt.time, L.motion, opt.play); gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 768, 1, gl.RGBA, gl.FLOAT, bones);
     const xray = L.xray > .01, hasClear = b.lists.clear.length > 0 || xray ? 1 : 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     // shadow map
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shN, this.shN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); this.use(this.p.shadow, { uVP: LVP }, { uBones: this.boneTex }); gl.bindVertexArray(this.vao); this.elems('solid'); this.elems('clear'); gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -89,7 +90,7 @@ class Renderer {
     layer(T.a, xray ? ['anatomy', 'inner'] : ['solid', 'inner'], 0); if (hasClear) layer(T.b, xray ? ['solid', 'clear'] : ['clear'], xray ? L.xray : 0);
     const [a0, a1, a2] = T.a.t, [b0, b1, b2] = T.b.t, G = { uA0: a0, uA1: a1, uA2: a2, uB0: b0, uB1: b1, uB2: b2 }, tn = [tx, ty], base = { uRes: [W, H], uTan: tn, uR: R, uCam: dist, uClear: hasClear, uTime: opt.time, uDpx: dpx, uLine: line };
     if (L.ao > .01) this.quad(T.ao, this.p.ao, base, G); else { gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fb); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
-    this.quad(T.s, this.p.shade, { ...base, uInvV: IV, uLVP: LVP, uL: l, uEye: eye, uBands: Math.round(L.bands), uSoft: L.soft, uShadowAmt: L.shadow, uAoAmt: L.ao, uRim: L.rim, uSss: L.sss, uGloss: L.gloss, uMute: L.mute, uSat: L.sat, uBright: L.bright, uGround: L.ground, uMarksGround: L.pebbles, uGz: b.ground - R * .002, uDeferTone: Math.min(1, Math.max(L.hatch, L.halftone)), uYaw: cam.yaw, uPitch: cam.pitch, uShTint: L.shTint, uLight: L.light, uRimCol: L.rimCol, uBgA: L.bgA, uBgB: L.bgB, uGroundCol: L.groundCol, uTint: L.tint, uTintAmt: L.tintAmt, uBg: L.bg, uCtr: c, uNight: L.night, uXray: L.xray }, { ...G, uAO: T.ao.t[0], uShadow: this.shTex });
+    this.quad(T.s, this.p.shade, { ...base, uInvV: IV, uLVP: LVP, uL: l, uEye: eye, uBands: Math.round(L.bands), uSoft: L.soft, uShadowAmt: L.shadow, uAoAmt: L.ao, uRim: L.rim, uSss: L.sss, uGloss: L.gloss, uMute: L.mute, uSat: L.sat, uBright: L.bright, uGround: L.ground, uMarksGround: L.pebbles, uGz: b.ground - R * .002, uDeferTone: Math.min(1, Math.max(L.hatch, L.halftone)), uYaw: cam.yaw, uPitch: cam.pitch, uShTint: L.shTint, uLight: L.light, uRimCol: L.rimCol, uBgA: L.bgA, uBgB: L.bgB, uGroundCol: L.groundCol, uTint: L.tint, uTintAmt: L.tintAmt, uBg: L.bg, uCtr: c, uGo: opt.go || [0, 0], uNight: L.night, uXray: L.xray }, { ...G, uAO: T.ao.t[0], uShadow: this.shTex });
     let src = T.s, dst = T.s2; const swap = () => { [src, dst] = [dst, src]; };
     if (L.paint > .01) { this.quad(dst, this.p.paint, { uRes: [W, H], uAmt: L.paint * 3.4 * dpx, uDpx: dpx }, { uS: src.t[0], uA1: a1 }); swap(); }
     this.quad(dst, this.p.ink, { ...base, uInk: L.ink, uW: L.inkWidth, uCrease: L.creases, uInkMix: L.inkColour, uWob: L.wobble, uHatch: L.hatch, uHalf: L.halftone, uWash: L.wash, uDetInk: L.detail > .01 ? L.detailInk : 0, uInkCol: L.inkCol, uShTint: L.shTint, uPaper: L.bgA, uBoil: L.boil > .01 ? Math.floor(opt.time * 7) % 4 : 0 }, { uS: src.t[0], ...G }); swap();
@@ -101,10 +102,13 @@ class Renderer {
     if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });
   }
-  // distance that frames the whole body from this angle
-  fit(cam, asp, pad = 1.12) {
-    const b = this.body, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), bk = [sy * cp, -cy * cp, sp], rt = [cy, sy, 0], up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], tx = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1), ty = tx / asp;
-    const q = b.hull.map(p => { const d = [p[0] - b.center[0], p[1] - b.center[1], p[2] - b.center[2]], f = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return [f(rt), f(up), f(bk)]; });
+  turn(M, v) { return [0, 1, 2].map(i => M[0][i] * v[0] + M[1][i] * v[1] + M[2][i] * v[2]); } // from the tilted scene back to the body's own axes
+  // from a place in the scene to CSS pixels of a canvas w by h
+  project(p, w, h) { const m = this.last.VP, q = [0, 1, 3].map(i => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]); return [(q[0] / q[2] + 1) / 2 * w, (1 - q[1] / q[2]) / 2 * h, q[2]]; }
+  // distance that frames the whole body from this angle, or the given points of a body in motion
+  fit(cam, asp, pad = 1.12, pts = null, tilt = null) {
+    const b = this.body, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), turn = v => tilt ? this.turn(tilt, v) : v, bk = turn([sy * cp, -cy * cp, sp]), rt = turn([cy, sy, 0]), up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], tx = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1), ty = tx / asp;
+    const q = (pts || b.hull).map(p => { const d = [p[0] - b.center[0], p[1] - b.center[1], p[2] - b.center[2]], f = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return [f(rt), f(up), f(bk)]; });
     const mm = i => [Math.min(...q.map(v => v[i])), Math.max(...q.map(v => v[i]))], X = mm(0), Y = mm(1), ox = -(X[0] + X[1]) / 2, oy = -(Y[0] + Y[1]) / 2; let d = 0; for (const [x, y, z] of q) d = Math.max(d, Math.abs(x + ox) * pad / tx + z, Math.abs(y + oy) * pad / ty + z); return { dist: d, pan: [ox, oy], w: (X[1] - X[0]) / 2 * pad, h: (Y[1] - Y[0]) / 2 * pad, z: Math.max(...q.map(v => v[2])) * .55 };
   }
 }

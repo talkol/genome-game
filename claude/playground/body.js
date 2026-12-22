@@ -244,12 +244,15 @@ const Body = (() => {
     const { els, chains } = dev, H = hi[2] - lo[2] || 1, planted = new Set();
     for (const c of chains) if (c.host && c.els.some(e => Math.min(e.q[2], e.p[2]) - lo[2] < H * .08) && c.depth <= 3) { for (let h = c; h && h.host; h = h.host.ch) planted.add(h.id); }
     const hosts = chains.filter(c => planted.has(c.id) && !c.host.host).map(c => c.host.k), a0 = hosts.length ? Math.min(...hosts) : -1, a1 = hosts.length ? Math.max(...hosts) : -1;
-    const R = [0]; const rel = els.map(e => { const P = e.prev || e.host; if (!P) return null; const f = P.F, d = [e.p[0] - P.p[0], e.p[1] - P.p[1], e.p[2] - P.p[2]], t = [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]]; return { P: P.id, F: Genome.mul(t, e.F), p: Genome.app(t, d) }; });
+    const R = [0]; const rel = els.map(e => { const P = e.prev || e.host; if (!P) return null; const f = P.F, d = [e.p[0] - P.p[0], e.p[1] - P.p[1], e.p[2] - P.p[2]], t = [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]]; return { P: P.id, F: Genome.mul(t, e.F), p: Genome.app(t, d) }; }), straight = rel.map((r, i) => r && els[i].curl ? Genome.mul(r.F, Genome.rot(0, -els[i].curl, 0)) : r && r.F); // learned moves start from the uncurled body
     const flap = chains.map(c => c.host && !planted.has(c.id) && c.side !== 'mid' && !c.host.host && c.bud.around < 85 && c.len > (hi[0] - lo[0]) * .28);
     const anchor = a0 >= 0 ? a0 : Math.floor(chains[0].els.length * .4), root = chains[0].els, out = new Float32Array(256 * 12), F = [], P = [], det = els.map(e => e);
-    return { planted: planted.size > 1, pose(time, amt) {
+    const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+    // play: { w: how far a learned move has taken over, 0 to 1, angles: flex, swing and twist of every segment, root: place and turn of the first segment, size, off, yaw, pitch, roll }
+    const self = { planted: planted.size > 1, pose(time, amt, play) {
+      const pw = play ? play.w : 0; amt *= 1 - pw;
       for (const e of els) {
-        const c = e.ch, r = rel[e.id]; let f = 0, s = 0; const j = e.S;
+        const c = e.ch, r = rel[e.id]; let f = 0, s = 0, tw = 0; const j = e.S;
         if (amt && !planted.has(c.id) && (c.host || a0 < 0 || e.k <= a0 || e.k > a1)) {
           const n = c.els.length, q = e.k / n, lim = (v, g) => Math.max(-g[1], Math.min(g[1], v)) * .8, sw = Math.min(j.swing[1], -j.swing[0]), fl = Math.min(j.flex[1], -j.flex[0]);
           if (n > 3 && !flap[c.id]) { s = lim(Math.sin(time * 1.1 - e.k * Math.min(.7, 7 / n) + c.id) * 26 / n * (.4 + q), [0, sw]); f = lim(Math.sin(time * .8 - e.k * Math.min(.6, 6 / n) + c.id * 2) * 14 / n, [0, fl]); if (!c.host && e.k <= 1) { s *= .5; f = lim(Math.sin(time * .7) * 2.2, [0, fl]); } if (c.median && c.host) s *= .8; if (c.median && !c.host && e.k === 0) s = f = 0; }
@@ -257,18 +260,33 @@ const Body = (() => {
           else if (n <= 3 && c.host && !c.hard && e.k === 0) { s = lim(Math.sin(time * .9 + c.id * 1.7) * 2.5, [0, sw]); f = lim(Math.sin(time * 1.2 + c.id) * 2, [0, fl]); }
           f *= amt; s *= amt;
         }
-        const dl = f || s ? Genome.rot(f, s, 0) : null;
-        if (!r) { F[e.id] = e.F; P[e.id] = e.p; } else { let m = Genome.mul(F[r.P], r.F); if (dl) m = Genome.mul(m, dl); const d = Genome.app(F[r.P], r.p); F[e.id] = m; P[e.id] = [P[r.P][0] + d[0], P[r.P][1] + d[1], P[r.P][2] + d[2]]; }
+        if (pw) { const i = 3 * e.id; f += play.angles[i] * pw; s += play.angles[i + 1] * pw + (e.curl || 0) * (1 - pw); tw = play.angles[i + 2] * pw; }
+        const dl = f || s || tw ? Genome.rot(f, s, tw) : null;
+        if (!r) { F[e.id] = e.F; P[e.id] = e.p; } else { let m = Genome.mul(F[r.P], pw ? straight[e.id] : r.F); if (dl) m = Genome.mul(m, dl); const d = Genome.app(F[r.P], r.p); F[e.id] = m; P[e.id] = [P[r.P][0] + d[0], P[r.P][1] + d[1], P[r.P][2] + d[2]]; }
       }
       // hold the shoulders still so planted feet stay planted
-      const A = root[anchor], T = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], C = Genome.mul(A.F, T(F[A.id])), cp = Genome.app(C, P[A.id]), co = [A.p[0] - cp[0], A.p[1] - cp[1], A.p[2] - cp[2]];
+      const A = root[anchor], T = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], still = Genome.mul(A.F, T(F[A.id])), cp = Genome.app(still, P[A.id]), rest = [A.p[0] - cp[0], A.p[1] - cp[1], A.p[2] - cp[2]]; let C = still, co = rest;
+      if (pw) { // a move places the head end instead
+        const q = play.root, D = Math.PI / 180, a = (q[3] + play.roll) * D, b = (q[4] + play.pitch) * D, g = (q[5] + play.yaw) * D, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g), M = [cg * cb, sg * cb, -sb, cg * sb * sa - sg * ca, sg * sb * sa + cg * ca, cb * sa, cg * sb * ca + sg * sa, sg * sb * ca - cg * sa, cb * ca], p0 = root[0].p, L = M.map((x, i) => still[i] * (1 - pw) + x * pw);
+        const X = unit(L.slice(0, 3)), y = L.slice(3, 6), d = X[0] * y[0] + X[1] * y[1] + X[2] * y[2], Y = unit([y[0] - d * X[0], y[1] - d * X[1], y[2] - d * X[2]]); C = [...X, ...Y, X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
+        const h = Genome.app(still, p0), k = Genome.app(C, p0), to = [0, 1, 2].map(i => (h[i] + rest[i]) * (1 - pw) + (p0[i] + q[i] * play.size + play.off[i]) * pw); co = [to[0] - k[0], to[1] - k[1], to[2] - k[2]];
+      }
       const br = amt * (.5 + .5 * Math.sin(time * 1.9)) * .022;
       for (const e of els) {
         const f = Genome.mul(C, F[e.id]), pp = Genome.app(C, P[e.id]), p = [pp[0] + co[0], pp[1] + co[1], pp[2] + co[2]], b = !e.host && e.S.tis.cavity > .25 ? 1 + br : 1, g = [f[0], f[1], f[2], f[3] * b, f[4] * b, f[5] * b, f[6] * b, f[7] * b, f[8] * b];
         const m = Genome.mul(g, T(e.F)), q = Genome.app(m, e.p), o = e.id * 12; out.set([m[0], m[3], m[6], p[0] - q[0], m[1], m[4], m[7], p[1] - q[1], m[2], m[5], m[8], p[2] - q[2]], o);
       }
+      if (pw && play.tuck > .001) { // the soft body shrinks into its shell, and the shell settles on the ground
+        const c0 = els[play.shell].ch, inside = e => { for (let c = e.ch; c; c = c.host && c.host.ch) if (c === c0) return true; return false; }, w = play.tuck * pw, k = 1 - .86 * w, at = self.tip(play.shell, .6), low = (f, rest) => els.reduce((m, e) => f(e) ? Math.min(m, (rest ? Math.min(e.p[2], e.q[2]) : Math.min(self.tip(e.id, 0)[2], self.tip(e.id, 1)[2])) - .8 * Math.max(e.w[1], e.h[1])) : m, 1e9), fall = (low(inside) - low(() => true, true)) * w;
+        for (const e of els) { const o = e.id * 12; if (!inside(e)) for (let i = 0; i < 3; i++) { for (let j = 0; j < 4; j++) out[o + 4 * i + j] *= k; out[o + 4 * i + 3] += at[i] * (1 - k); } out[o + 11] -= fall; }
+      }
       return out;
-    } };
+    },
+    // where a point of a segment is in the last pose: f runs from its start to its end
+    tip(i, f) { const e = els[i] || els[0], o = e.id * 12, x = [0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * f); return [0, 1, 2].map(k => out[o + 4 * k] * x[0] + out[o + 4 * k + 1] * x[1] + out[o + 4 * k + 2] * x[2] + out[o + 4 * k + 3]); },
+    // points around the whole body in the last pose, for framing
+    points() { const P = []; for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length };
+    return self;
   }
   return { build };
 })();
