@@ -52,7 +52,7 @@ const Battle = (() => {
   function enter(R, known, where) {
     app.enter({ frame, restore }); const L = app.base(), name = R.map(r => r.name); if (name[0] === name[1]) { name[0] += ', left'; name[1] += ', right'; }
     const actors = R.map((r, i) => Arena.actor(r, known[i], Body.build(Genome.develop(Genome.parse(r.text), { curl: L.pose > .5 && !app.plain(r) }), L), i));
-    B = { R, known, where, name, actors, who: cast.map(c => c.who), now: 0, T: 0, clock: 0, waits: [], tweens: [], dark: 1, dim: null, show: [], plan: [{}, {}], open: false, shot: null, out: null, room: null, spot: [null, null], cards: [], phase: '' }; restore();
+    B = { R, known, where, name, actors, who: cast.map(c => c.who), now: 0, T: 0, clock: 0, waits: [], tweens: [], dark: 1, dim: null, show: [], plan: [{}, {}], open: false, shot: null, out: null, room: null, spot: [null, null], words: [], cards: [], phase: '' }; restore();
     $('bt').hidden = false; $('stage').dataset.mode = 'battle'; play(B);
   }
   function restore() { const R = app.renderer; for (const a of B.actors) { a.slot = R.slot(); R.load(a.slot, a.body); } }
@@ -60,7 +60,7 @@ const Battle = (() => {
 
   // ---- the course of a battle
   async function play(b) {
-    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand(); say(`${b.name[0]} meets ${b.name[1]}`); turn(); await fade(0, .8); await pass(.7);
+    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand(); say(`${b.name[0]} meets ${b.name[1]}`); turn(); await fade(0, .8); await pass(.7);
     while (alive()) {
       turn(); b.plan = [{}, {}]; b.open = false; const picks = []; say('');
       for (const i of [0, 1]) { if (b.who[i] === 'player') { picks[i] = await ask(i); if (!alive()) return; } } for (const i of [0, 1]) if (b.who[i] === 'computer') picks[i] = Fight.choose(st, i, rnd);
@@ -70,7 +70,7 @@ const Battle = (() => {
         await strike(b, i, out, guess); if (!alive()) return; if (end) return over(end);
       }
       await calmly(); if (!alive()) return; b.plan = [{}, {}]; cards(); say(''); // the turn ends: poison and wounds first, then rest
-      const hurt = Fight.finish(st); if (hurt.length) { const seen = {}; for (const [i, k, n] of hurt) { seen[i] = (seen[i] || 0) + n; pop(i, `−${n}, ${Fight.MARKS[k][0].toLowerCase()}`); } for (const i in seen) tween(+i, 'health', st.side[i].health, .6); await pass(1.1); if (!alive()) return; }
+      const hurt = Fight.finish(st); if (hurt.length) { const seen = {}; for (const [i, k, n] of hurt) { const s = seen[i] ||= { n: 0, why: [] }; s.n += n; s.why.push(Fight.MARKS[k][0]); } for (const i in seen) { cry(+i, [[`−${seen[i].n}`, 'n'], [seen[i].why.join(', '), 'm']], { hurt: true }); tween(+i, 'health', st.side[i].health, .6); } await pass(1.1); if (!alive()) return; }
       marks(); const end = Fight.over(st); if (end) { st.side.forEach((s, i) => { if (s.health <= 0) b.actors[i].fall = b.T; }); await pass(1.6); if (alive()) over(end); return; }
       Fight.recover(st); say('Catching their breath'); $('bt').dataset.rest = 'on'; st.side.forEach((s, i) => { tween(i, 'energy', s.energy, 1.8); for (const g in s.glands) tween(i, g, s.glands[g], 1.8); }); await pass(2.1); if (!alive()) return; delete $('bt').dataset.rest;
     }
@@ -82,8 +82,8 @@ const Battle = (() => {
     const me = b.actors[i], foe = b.actors[1 - i], st = b.st, a = out.attack, d = out.defence; if (st.side[1 - i].health <= 0) out.down = 1 - i; else if (st.side[i].health <= 0) out.down = i; await fade(1, .3); if (B !== b) return; say(''); await app.wait(); if (B !== b) return;
     b.shot = Arena.stage(me, foe, out, b.where); b.out = out; b.phase = 'shot'; b.T = 0; b.cut = true; say(`${b.name[i]}: ${a.name}${d ? `. ${b.name[1 - i]}: ${d.name}` : ''}`); fade(0, .5); await until(b.shot.t0); if (B !== b) return;
     const pay = k => { const f = st.side[k]; tween(k, 'energy', f.energy, .5); for (const g in f.glands) tween(k, g, f.glands[g], .5); }; b.plan[i].attack = null; b.aim = { on: 1 - i, damage: guess }; pay(i); if (d) { b.plan[1 - i].defence = null; pay(1 - i); } cards(); await until(b.shot.hit); if (B !== b) return; b.aim = null;
-    const foeName = b.name[1 - i]; if (out.landed) { pop(1 - i, `−${out.damage}`, true); tween(1 - i, 'health', st.side[1 - i].health, .45); say(out.down === 1 - i ? `${a.name} ${out.critical ? `strikes the ${out.critical} and ` : ''}brings ${foeName} down` : `${a.name} hits ${out.critical ? `the ${out.critical} ` : ''}for ${out.damage}${out.blocked ? `, ${out.blocked}% blocked` : ''}${out.scared ? ', held back in fright' : ''}`); } else { pop(1 - i, out.end === 'evaded' ? 'Dodged' : 'Missed'); say(out.end === 'evaded' ? `${foeName} gets out of the way` : `${a.name} misses`); }
-    if (out.back) { tween(i, 'health', st.side[i].health, .45); pop(i, `−${out.back}`, true); } for (const [k, m] of out.marks) pop(k, Fight.MARKS[m][0]); marks(); await until(b.shot.end);
+    const foeName = b.name[1 - i], left = k => out.marks.filter(m => m[0] === k).map(m => [Fight.MARKS[m[1]][0], 'm']); if (out.landed) { cry(1 - i, [out.critical && [`${out.critical} hit`, 'c'], [`−${out.damage}`, 'n'], ...left(1 - i)], { hurt: true, at: b.shot.at }); tween(1 - i, 'health', st.side[1 - i].health, .45); say(out.down === 1 - i ? `${a.name} ${out.critical ? `strikes the ${out.critical} and ` : ''}brings ${foeName} down` : `${a.name} hits ${out.critical ? `the ${out.critical} ` : ''}for ${out.damage}${out.blocked ? `, ${out.blocked}% blocked` : ''}${out.scared ? ', held back in fright' : ''}`); } else { cry(1 - i, [[out.end === 'evaded' ? 'Dodged' : 'Missed', 'n'], ...left(1 - i)]); say(out.end === 'evaded' ? `${foeName} gets out of the way` : `${a.name} misses`); }
+    if (out.back) tween(i, 'health', st.side[i].health, .45); cry(i, [out.back && [`−${out.back}`, 'n'], ...left(i)], { hurt: !!out.back }); marks(); await until(b.shot.end);
   }
   function over(end) { const b = B, w = end.winner, h = w < 0 ? 0 : b.st.side[w].health; say(''); b.phase = 'end'; $('bt-end').hidden = false; $('bt-won').textContent = w < 0 ? 'Nobody is left standing' : `${b.name[w]} wins`; $('bt-how').textContent = `After ${b.st.turn} turn${b.st.turn > 1 ? 's' : ''}${w < 0 ? '' : `, with ${Math.round(h)} of ${b.st.side[w].full.health} health left`}.`; $('bt-again').focus({ preventScroll: true }); }
 
@@ -104,10 +104,9 @@ const Battle = (() => {
 
   // ---- the bars
   const say = t => { $('bt-say').textContent = t; $('bt-say').hidden = !t; };
-  function pop(i, t, big) { const e = el('b', { className: 'pop' + (big ? ' big' : ''), textContent: t }), box = $('bc-' + i).querySelector('.pops'); box.append(e); setTimeout(() => e.remove(), 1700 / Math.sqrt(speed)); }
   function cards() { // the parts that change now and then; the bars themselves move in frame()
     const b = B; if (!b || !b.st) return; b.st.side.forEach((f, i) => {
-      const c = $('bc-' + i), G = Object.keys(f.glands).slice(0, 2), key = b.name[i] + G + f.full.health; if (c.dataset.key !== key) { c.dataset.key = key; c.textContent = ''; c.append(el('strong', { textContent: b.name[i] }), ...[['health', 'Health'], ['energy', 'Energy'], ...G.map(g => [g, g])].map(([k, t], n) => { const r = el('div', { className: 'bar b' + n }, el('span', { textContent: t }), el('i', {}, el('u'), el('s')), el('output')); r.dataset.k = k; r.setAttribute('role', 'meter'); r.setAttribute('aria-label', `${b.name[i]}, ${t.toLowerCase()}`); r.setAttribute('aria-valuemin', 0); r.setAttribute('aria-valuemax', f.full[k]); return r; }), el('p', { className: 'tags' }), el('div', { className: 'pops' })); }
+      const c = $('bc-' + i), G = Object.keys(f.glands).slice(0, 2), key = b.name[i] + G + f.full.health; if (c.dataset.key !== key) { c.dataset.key = key; c.textContent = ''; c.append(el('strong', { textContent: b.name[i] }), ...[['health', 'Health'], ['energy', 'Energy'], ...G.map(g => [g, g])].map(([k, t], n) => { const r = el('div', { className: 'bar b' + n }, el('span', { textContent: t }), el('i', {}, el('u'), el('s')), el('output')); r.dataset.k = k; r.setAttribute('role', 'meter'); r.setAttribute('aria-label', `${b.name[i]}, ${t.toLowerCase()}`); r.setAttribute('aria-valuemin', 0); r.setAttribute('aria-valuemax', f.full[k]); return r; }), el('p', { className: 'tags' })); }
       const p = b.plan[i], foe = b.plan[1 - i], T = c.querySelector('.tags'), tags = [...Object.keys(b.marks[i]).map(k => [Fight.MARKS[k][0], 'mark', Fight.MARKS[k][3]]), ...(b.open ? [p.attack, p.defence].filter(Boolean).map(o => [o.name, '']) : [])]; T.textContent = ''; T.append(...tags.map(([t, k, h]) => el('em', { textContent: t, className: k, title: h || '' })));
       const hit = b.aim && b.aim.on === i ? b.aim : foe.attack ? Fight.expect(b.st, 1 - i, foe.attack, b.open ? p.defence : null) : null; b.cost ||= [{}, {}]; const o = b.cost[i] = { health: hit ? hit.damage : 0, energy: 0 }; for (const m of [p.attack, p.defence]) if (m) { o.energy += m.cost; if (m.gland) o[m.gland] = (o[m.gland] || 0) + f.dose; }
     });
@@ -116,7 +115,7 @@ const Battle = (() => {
 
   // ---- every frame. dt in seconds
   function frame(dt, dirty) {
-    const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.tweens.length || b.dim || b.cut || b.moving || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2; if (!alive && !dirty) return;
+    const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.words.length || b.tweens.length || b.dim || b.cut || b.moving || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2; if (!alive && !dirty) return;
     b.now += d; b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.part / 45) + (b.out.critical ? .04 : 0) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
     if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * soft(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : soft(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
     for (const a of b.actors) Arena.pose(a, b.T, b.clock, L.motion, step);
@@ -130,12 +129,19 @@ const Battle = (() => {
     const b = B, w = $('bc-0').offsetWidth, c = Math.cos(app.cam.yaw + b.shot.yaw), at = line(); if (Math.abs(c) > .15) b.flip = c < 0; if (b.edge !== at.right - w) { b.edge = at.right - w; b.spot = [null, null]; } // another screen: straight to the new place
     [0, 1].forEach(i => { const x = (i === 1) !== !!b.flip ? at.right - w : at.left, o = b.spot[i], s = b.spot[i] = o === null || Math.abs(x - o) < 1 ? x : o + (x - o) * k; if (s !== x) b.moving = true; $('bc-' + i).style.transform = `translate(${s.toFixed(1)}px,${at.y}px)`; });
   }
-  const CRY = 1.5; // how long the words of a critical hit stay, in seconds
-  function shout(W, H, top, foot, P, quiet) { // BRAIN HIT or HEART HIT, in the colour of blood. It leaves the wound towards the side with more room, up or down, and fades on the way. It covers neither the bars nor the line of text
-    const b = B, s = b.shot, e = $('bt-cry'), t = b.phase === 'shot' && b.out && b.out.critical ? b.T - s.hit : -1, on = t > 0 && t < CRY; if (e.hidden === on) { e.hidden = !on; if (on) { e.textContent = `${b.out.critical} hit`; b.cry = null; } } if (!on) return;
-    const p = P(s.at), w = e.offsetWidth, h = e.offsetHeight, r = 34 * clamp(Math.min(W, H) / 640, .62, 1.25), low = H - foot - 8, way = b.cry ||= p[1] - top > low - p[1] ? -1 : 1, u = quiet ? .3 : t / CRY, far = r + h * (.5 + 2 * u + 1.4 * u * u), f = Math.min(1, t / .12);
-    const x = clamp(p[0] + s.dir * .5 * h * u, w / 2 + 12, W - w / 2 - 12), y = clamp(p[1] + way * far, top + h / 2, low - h / 2);
-    e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - w / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
+  // ---- words that leave a creature: BRAIN HIT, the points it loses, Dodged, Missed, Poisoned. What happens to one creature at one moment stays together
+  const CRY = 1.5; // how long they stay, in seconds
+  function cry(i, lines, { hurt, at } = {}) { // lines: [text, size: c large, n a number or a word, m small]. at: where in the world they come from, else the upper part of the body
+    lines = lines.filter(Boolean); if (!lines.length) return; const b = B, e = el('div', { className: 'cry' + (hurt ? ' hurt' : '') }, ...lines.map(([t, c]) => el('b', { className: c, textContent: t }))); $('bt-words').append(e);
+    if (!at) { const Q = Arena.points(b.actors[i]), [x, y, z] = [0, 1, 2].map(k => Arena.span(Q, k)); at = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0] + .7 * (z[1] - z[0])]; e.dataset.from = 'body'; } e.dataset.side = i; b.words.push({ e, at, far: e.dataset.from ? 0 : 1, shot: b.shot, t0: b.T, way: 0 });
+  }
+  function shout(W, H, top, foot, P, quiet) { // They set out towards the side with more room, up or down, and fade on the way. They cover neither the bars nor the line of text, and two creatures send theirs opposite ways
+    const b = B, s = b.shot; b.words = b.words.filter(w => { if (w.shot === s && b.T - w.t0 < CRY) return true; w.e.remove(); return false; });
+    for (const o of b.words) {
+      const e = o.e, t = b.T - o.t0, p = P(o.at), w = e.offsetWidth, h = e.offsetHeight, em = parseFloat(getComputedStyle(e).fontSize), r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, other = b.words.find(q => q !== o && q.way), way = o.way ||= other ? -other.way : p[1] - top > low - p[1] ? -1 : 1, u = quiet ? .3 : t / CRY, far = r + em * (2 * u + 1.4 * u * u), f = Math.min(1, t / .12);
+      const x = clamp(p[0] + (o.far ? s.dir * .5 * em * u : 0), w / 2 + 12, W - w / 2 - 12), y = clamp(p[1] + way * far, top + h / 2, low - h / 2);
+      e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - w / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
+    }
   }
 
   return {

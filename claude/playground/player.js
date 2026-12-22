@@ -125,7 +125,7 @@ const Player = (() => {
     for (let i = 0; i < 9; i++) { const a = (i + .5 * rnd(i + n * 9)) / 9 * TAU, r1 = unit * (2.7 - 1.1 * k + .3 * rnd(i + 5)); pen(g, [at(a, r1), at(a + .04, r1 - unit * (.4 + .3 * rnd(i + n)))], w, i + n * 9, COL.squeeze[0], { ends: [.15, .9], bend: .09 }); } g.globalAlpha = 1;
   }
 
-  // g: 2D context in CSS pixels, w and h its size. s: { clip, state, t, project(point) -> [x, y, depth], tip(segment, end) -> point, centre, unit: pixels per metre, w: how far the move has faded in, dark, weight }
+  // g: 2D context in CSS pixels, w and h its size. s: { clip, state, t, project(point) -> [x, y, depth], tip(segment, end) -> point, centre, unit: pixels per metre, w: how far the move has faded in, mark: { tip, centre } at the moment of the hit, dark, weight }
   function draw(g, W, H, s) {
     const c = s.clip, o = s.state, S = c.size, ink = s.dark ? '#eef4f6' : '#34262f', px = s.unit * S, lw = Math.max(1, Math.min(2.2, px * .006)) * (s.weight || 1), P = s.project, beat = Math.floor(s.t * 8), far = (x, y, a, r) => [x + Math.cos(a) * r, y + Math.sin(a) * r]; // beat: held marks are redrawn a few times a second, like a cartoon
     // the medium: bubbles for water, streaks of wind for air
@@ -141,7 +141,7 @@ const Player = (() => {
     const hard = f.power ?? .5, view = clamp(Math.min(W, H) / 640, .62, 1.25), T = o.total * o.u + o.after * REST, hit = (f.at ?? c.hit ?? .5) * o.total, d = T - hit, src = P(s.tip(f.from, f.end ?? 1)), unit = clamp(px * .16, 16, 70) * mix(.62, 1.25, hard), thick = lw * mix(.8, 2, hard);
     if (f.type === 'hit' || f.type === 'poison') {
       const q = d + .05; if (q > 0 && q < LIFE) {
-        const r = Math.min(mix(14, 72, Math.pow(hard, 1.25)) * view, .25 * px + 8), w = mix(1.3, 5.2, Math.pow(hard, 1.3)) * view * (s.weight || 1), mid = P(s.centre), a = Math.atan2(src[1] - mid[1], src[0] - mid[0]), out = r * (f.bite ? .95 : .4); impact(g, src[0] + Math.cos(a) * out, src[1] + Math.sin(a) * out, r, w, q, 11 * o.round + 3 + f.from, f.type === 'poison', ink);
+        const hold = s.mark, src = P(hold ? hold.tip : s.tip(f.from, f.end ?? 1)), r = Math.min(mix(14, 72, Math.pow(hard, 1.25)) * view, .25 * px + 8), w = mix(1.3, 5.2, Math.pow(hard, 1.3)) * view * (s.weight || 1), mid = P(hold ? hold.centre : s.centre), a = Math.atan2(src[1] - mid[1], src[0] - mid[0]), out = r * (f.bite ? .95 : .4); impact(g, src[0] + Math.cos(a) * out, src[1] + Math.sin(a) * out, r, w, q, 11 * o.round + 3 + f.from, f.type === 'poison', ink);
       }
     }
     else if (f.type === 'spray') {

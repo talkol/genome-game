@@ -7,7 +7,7 @@ const Looks = (() => {
     lightAngle: -38, lightHeight: 52, bands: 3, soft: .12, shadow: .85, ao: .75, rim: .1, gloss: 1, sss: .35, night: 0, hatch: 0, halftone: 0,
     marks: 1, mottle: .8, veins: 1, relief: .5, emblem: 1, xray: 0,
     mute: .85, sat: 1, bright: 1, tintAmt: 0, contrast: 0,
-    ground: 1, pebbles: 1, bg: 0,
+    ground: 1, pebbles: 1, earth: 1 /* solid land under the feet, 0 for the bottom of the sea */, bg: 0,
     paper: .7, wash: 0, paint: 0, bloom: 0, dof: 0, misprint: 0, fringe: 0, grain: 0, vignette: .08, pixel: 0,
     light: hex('#fffaf0'), shTint: hex('#8d7a98'), rimCol: hex('#fff2dc'), inkCol: hex('#3a2c38'), bgA: hex('#f8ead6'), bgB: hex('#f0dcc4'), groundCol: hex('#e8d3b8'), tint: hex('#ffffff'),
     ui: 'light'
@@ -34,7 +34,7 @@ const Looks = (() => {
   }, NIGHT = { land: ['#43351f', '#191208', '#43351f'], water: ['#1a3a50', '#0a1723', '#1a3a50'], air: ['#48687c', '#1d3140', '#48687c'] };
   const tones = Object.fromEntries(Object.keys(PLACE).map(k => [k, [...PLACE[k], NIGHT[k]].map(a => a.map(hex))]));
   function scene(v, at) { // at: { land, water, air }, how far each has taken over, 0 to 1. Returns the values with their backdrop changed
-    const o = { ...v }, set = v.ui === 'dark' && v.bg !== 2 ? 4 : v.bg; for (const k in tones) { const w = at[k] || 0; if (w > .001) ['bgA', 'bgB', 'groundCol'].forEach((c, i) => { o[c] = o[c].map((x, j) => x + (tones[k][set][i][j] - x) * w); }); } return o;
+    const o = { ...v }, set = v.ui === 'dark' && v.bg !== 2 ? 4 : v.bg; for (const k in tones) { const w = at[k] || 0; if (w > .001) ['bgA', 'bgB', 'groundCol'].forEach((c, i) => { o[c] = o[c].map((x, j) => x + (tones[k][set][i][j] - x) * w); }); } o.earth = v.earth * (1 - (at.water || 0)); return o;
   }
   const place = c => c.place === 'water' || c.place === 'air' ? c.place : 'land';
   return { base, list, scene, place, get: id => list.find(l => l.id === id) || list[0] };

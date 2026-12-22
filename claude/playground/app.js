@@ -13,7 +13,7 @@
     ['Line', [['ink', 'Outline', 1], ['inkWidth', 'Line width', 'range', .6, 4, .1], ['lineZoom', 'Line width follows zoom', 1], ['creases', 'Fold lines', 1], ['detailInk', 'Scales, folds and barbs', 1], ['inkColour', 'Tinted ink', 1], ['wobble', 'Hand wobble', 2], ['boil', 'Redrawn line', 'switch']]],
     ['Light', [['bands', 'Shadow steps', 'range', 0, 6, 1], ['soft', 'Step softness', 'range', 0, .6, .01], ['lightAngle', 'Light direction', 'range', -180, 180, 1], ['lightHeight', 'Light height', 'range', 12, 85, 1], ['shadow', 'Cast shadow on body', 1], ['ao', 'Contact shading', 1], ['rim', 'Rim light', 1.5], ['gloss', 'Wet highlights', 1.5], ['sss', 'Light through skin', 1.5], ['hatch', 'Engraved hatching', 1], ['halftone', 'Halftone dots', 1]]],
     ['Skin', [['marks', 'Markings', 1], ['mottle', 'Pigment mottling', 2], ['veins', 'Wing veins', 1], ['relief', 'Surface relief', 2], ['emblem', 'Lineage crescents', 1], ['xray', 'See-through skin', 1]]],
-    ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio']], ['ground', 'Ground shadow', 1], ['pebbles', 'Pebbles', 1], ['paper', 'Paper grain', 2]]],
+    ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio']], ['ground', 'Ground shadow', 1], ['pebbles', 'Ground texture', 1], ['paper', 'Paper grain', 2]]],
     ['Post effects', [['aa', 'Smooth edges', 'switch'], ['wash', 'Watercolour bleed', 1], ['paint', 'Brush strokes', 2], ['bloom', 'Bloom', 1.5], ['dof', 'Shallow focus', 1], ['misprint', 'Plate misregister', 2], ['fringe', 'Colour fringe', 1], ['pixel', 'Pixel grid', 1], ['grain', 'Film grain', 1], ['vignette', 'Vignette', 1]]],
     ['Colour', [['mute', 'Muted palette', 1], ['sat', 'Saturation', 'range', 0, 2, .05], ['bright', 'Brightness', 'range', .6, 1.5, .01], ['contrast', 'Contrast', 1]]]
   ];
@@ -120,7 +120,7 @@
   const posed = (c, s, w, loose) => ({ ...s, w, size: c.size, shell: c.tuck, loose });
   function frameMove() { // look through the whole move once to see how much room it takes
     const c = act.clip, rig = R.body.rig, n = dev.els.length, P = [], len = Player.length(c), N = c.loop ? 6 : 12, sim = act.live ? null : Player.loose(rig).use(c), M = c.loop ? Math.max(30, 3 * N) : 3 * N; for (let i = 0; i < M; i++) { const t = c.loop ? i / 15 : len * i / M, s = Player.at(c, t, n); if (sim) sim.step(s, c.loop ? 1 / 15 : len / M); else if (i % 3) continue; rig.pose(0, 0, posed(c, s, 1, sim)); if (i % 3 === 0) P.push(...rig.points()); }
-    if (c.fx) { rig.pose(0, 0, posed(c, Player.at(c, len * (c.hit || .5), n), 1)); P.push(...Player.around(c, rig.tip, R.body.center)); }
+    if (c.fx) { const s = Player.at(c, len * (c.fx.at ?? c.hit ?? .5), n); rig.pose(0, 0, posed(c, s, 1)); P.push(...Player.around(c, rig.tip, R.body.center)); act.mark = { tip: rig.tip(c.fx.from, c.fx.end ?? 1), centre: R.body.center.map((v, i) => v + s.off[i] * .6) }; } // where the strike lands: its mark stays there while the body moves on
     const o = R.body.center; act.reach = Math.sqrt(P.reduce((m, p) => Math.max(m, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 + (p[2] - o[2]) ** 2), 0)); const [y, p] = defView(), v = $('view'), asp = v.width / v.height, was = act.fit; act.fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1, P, c.place === 'wall' ? tilt(1) : null);
     if (act.live && was && act.fit.w < was.w * 1.04 && act.fit.h < was.h * 1.04) act.fit = was; // attempts come and go quickly: do not let the camera follow each one
   }
@@ -133,7 +133,7 @@
   }
   function effects(L) { // bubbles, streaks, impacts, sprays: a flat layer over the picture
     const [g, W, H] = layer(); if (!act || !act.now) return;
-    const rig = R.body.rig, c = R.body.center, P = p => R.project(p, W, H), a = P(c), k = act.clip.size, far = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(q => { const b = P([c[0] + q[0] / 4, c[1] + q[1] / 4, c[2] + q[2] / 4]); return Math.hypot(b[0] - a[0], b[1] - a[1]) * 4 / k; }); Player.draw(g, W, H, { clip: act.clip, state: act.now, t: act.t, project: P, tip: rig.tip, count: rig.count, centre: [c[0] + act.now.off[0] * .6, c[1] + act.now.off[1] * .6, c[2] + act.now.off[2] * .6], unit: Math.max(...far), w: act.w, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth });
+    const rig = R.body.rig, c = R.body.center, P = p => R.project(p, W, H), a = P(c), k = act.clip.size, far = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(q => { const b = P([c[0] + q[0] / 4, c[1] + q[1] / 4, c[2] + q[2] / 4]); return Math.hypot(b[0] - a[0], b[1] - a[1]) * 4 / k; }); Player.draw(g, W, H, { clip: act.clip, state: act.now, t: act.t, project: P, tip: rig.tip, count: rig.count, centre: [c[0] + act.now.off[0] * .6, c[1] + act.now.off[1] * .6, c[2] + act.now.off[2] * .6], unit: Math.max(...far), w: act.w, mark: act.mark, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth });
   }
   const step = d => { const L = Breeding.find(S.id) ? Breeding.list : DATA, i = L.findIndex(x => x.id === S.id); show(L[(i + d + L.length) % L.length].id); }; // arrows walk the library, or the creatures bred so far
 
