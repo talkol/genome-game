@@ -1,6 +1,6 @@
 import {rig} from './motion.mjs'
 import * as T from './three.module.min.js'
-import {val} from './grow.mjs'
+import {val} from './grow.mjs?v=57'
 const vec=(...v)=>new T.Vector3(...v),pi=Math.PI,at=(p,d,l)=>p.clone().addScaledVector(d,l),hsl=(h,s,l)=>new T.Color().setHSL(h/360,s,l),lerp=T.MathUtils.lerp
 export function body(g,smooth=true,blend=.55){
  smooth=smooth&&blend>0;let anchor=null
@@ -79,7 +79,7 @@ export function body(g,smooth=true,blend=.55){
  for(let {w,mode,a,b,skin} of g.panels){
  let from=val(w.spanF,'from'),end=val(w.spanF,'upto',1),reach=val(w.spanF,'reach',.5)*a.line.getLength(),sag=val(w.spanF,'slack',.3)
  let webMesh=grid(24,28,(u,v)=>{
- let t=T.MathUtils.clamp(lerp(from,end,v),0,1),p=a.line.getPointAt(t),q=b?b.line.getPointAt(t):mode==='host'?at(a.es[0].p,a.h.x,reach):at(p,a.h.x,reach*Math.pow(Math.sin(pi*v),.52))
+ let t=T.MathUtils.clamp(lerp(from,end,v),0,1),p=a.line.getPointAt(t),q=b?b.line.getPointAt(t):mode==='host'?at(a.es[0].p,a.h.x,reach*t):at(p,a.es[Math.min(a.es.length-1,Math.floor(t*a.es.length))].y,reach*Math.cos(val(w.spanF,'around')*pi/180)).addScaledVector(a.es[Math.min(a.es.length-1,Math.floor(t*a.es.length))].z,-reach*Math.sin(val(w.spanF,'around')*pi/180))
  return p.lerp(q,u).addScaledVector(a.h.y,-sag*.32*Math.sin(pi*u)*Math.sin(pi*v)*a.line.getLength())
  },material(skin,0,null,w.id,true))
  const rail=(c,t)=>c.es[Math.min(c.es.length-1,Math.floor(c.line.getUtoTmapping(t)*c.es.length))]

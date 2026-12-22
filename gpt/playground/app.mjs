@@ -1,10 +1,10 @@
 import {raster} from './software.mjs'
 import * as T from './three.module.min.js'
-import {grow} from './grow.mjs'
-import {body} from './mesh.mjs'
+import {grow} from './grow.mjs?v=57'
+import {body} from './mesh.mjs?v=57'
 const $=s=>document.querySelector(s),view=$('#view'),main=$('main'),panel=$('#panel'),editor=$('dialog'),dna=$('#dna'),warning=$('#warning')
-const lib=await (await fetch('library.json')).json(),options={'Smooth joints':true,'Illustrative pose':true,'Ink outlines':true,'Surface texture':true,'Rim light':true,'Contact shading':true,'Soft bloom':true,'Paper grain':true,'Ground shadow':true}
-let index=11,text=lib[11][1],style=0,filter=0,model,g,renderer,scale=1,angle=.7,tilt=.39,spin=false,base=1,dirty=true
+const lib=await (await fetch('library.json?v=claude57')).json(),options={'Smooth joints':true,'Illustrative pose':true,'Ink outlines':true,'Surface texture':true,'Rim light':true,'Contact shading':true,'Soft bloom':true,'Paper grain':true,'Ground shadow':true}
+let index=lib.findIndex(d=>d.id==='c-reedwalker'),text=lib[index].text,style=0,filter='',model,g,renderer,scale=1,angle=.7,tilt=.39,spin=false,base=1,dirty=true
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,20),screen=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
 cam.position.z=5
 const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:0})
@@ -101,7 +101,7 @@ function update(){
 function reset(){
  angle=g.chains.some(c=>c.f>=4&&c.depth===1)?1.07:.66;tilt=.42
  if(g.panels.length>0&&!g.chains.some(c=>c.f>=4)){tilt=.82;angle=.42}
- if(g.D.name==='axolotl'){angle=.92;tilt=.48}
+ if(lib[index]?.view){angle=-lib[index].view[0];tilt=lib[index].view[1]}
  scale=1;spin=false;$('#orbit').classList.remove('active');model.pivot.rotation.set(tilt,angle,0);fit()
 }
 function rebuild(src,idx,initial=true){
@@ -109,8 +109,9 @@ function rebuild(src,idx,initial=true){
  if(!isFinite(obj.size.length()))throw Error('Invalid body dimensions')
  if(model){scene.remove(model.pivot);model.pivot.traverse(o=>o.geometry?.dispose());model.cache.forEach(m=>m.dispose())}
  model=obj;scene.add(obj.pivot);g=next;text=src;index=idx
- $('#tag').textContent=idx<0?'Custom genome':(idx<35?'Earth':'Original')+'  /  Specimen '+String(idx+1).padStart(2,'0')
- $('h1').textContent=idx<0?g.D.name.replaceAll('-',' '):lib[idx][0]
+ $('#tag').textContent=idx<0?'Custom genome':lib[idx].group+'  /  Specimen '+String(idx+1).padStart(2,'0')
+ $('h1').textContent=idx<0?g.D.name.replaceAll('-',' '):lib[idx].name
+ $('#description').textContent=lib[idx]?.blurb||''
  $('#meta').innerHTML=g.elements.length+' segments<i></i>'+g.organs.length+' organs<i></i>'+g.panels.length+' membranes'
  if(initial){clock=0;reset()}
  else {obj.pivot.rotation.set(tilt,angle,0);fit()}
@@ -120,21 +121,31 @@ function rebuild(src,idx,initial=true){
 }
 function showList(){
  let list=$('#list');list.replaceChildren()
- lib.forEach(([name],i)=>{
- if((filter===1&&i>=35)||(filter===2&&i<35)||!name.toLowerCase().includes($('#query').value.toLowerCase().trim()))return
- let b=document.createElement('button');b.dataset.i=i;b.classList.toggle('active',index===i)
- b.innerHTML='<img alt="" src="thumbs/'+i+'.png"><span>'+name+'</span><small>'+String(i+1).padStart(2,'0')+'</small>'
- b.onclick=()=>{rebuild(lib[i][1],i);closeLib()}
- list.append(b)
+ let previous=null,visible=0
+ const query=$('#query').value.trim().toLowerCase()
+ lib.forEach(({name,group,blurb,text:source},i)=>{
+  if((filter&&group!==filter)||![name,group,blurb].join(' ').toLowerCase().includes(query))return
+  if(group!==previous){
+   const heading=document.createElement('h2')
+   heading.textContent=group;list.append(heading);previous=group
+  }
+  const b=document.createElement('button'),thumb=document.createElement('span'),label=document.createElement('span'),num=document.createElement('small')
+  b.dataset.i=i;b.title=blurb;b.classList.toggle('active',index===i)
+  thumb.className='preview';thumb.style.backgroundPosition=(i%8)*100/7+'% '+Math.floor(i/8)*100/7+'%'
+  label.textContent=name;num.textContent=String(i+1).padStart(2,'0')
+  b.append(thumb,label,num)
+  b.onclick=()=>{rebuild(source,i);closeLib()}
+  list.append(b);visible++
  })
- $('#count').textContent=list.children.length
- if(!list.children.length)list.textContent='No matching specimens'
+ $('#count').textContent=visible
+ if(!visible)list.textContent='No matching specimens'
 }
 function closeLib(){document.body.classList.remove('open')}
 $('#menu').onclick=()=>{document.body.classList.add('open');panel.hidden=true}
 $('#shut').onclick=$('#shade').onclick=closeLib
 $('#query').oninput=showList
-document.querySelectorAll('#filters button').forEach((b,i)=>b.onclick=()=>{filter=i;$('#filters .active').classList.remove('active');b.classList.add('active');showList()})
+for(const group of new Set(lib.map(x=>x.group)))$('#filters').add(new Option(group,group))
+$('#filters').onchange=e=>{filter=e.target.value;showList()}
 $('#paste').onclick=()=>{closeLib();panel.hidden=true;dna.value=text;$('#error').textContent='';editor.showModal();dna.focus();dna.select()}
 $('#clear').onclick=()=>{dna.value='';dna.focus()}
 $('#copy').onclick=async()=>{dna.select();try{await navigator.clipboard.writeText(dna.value)}catch{if(!document.execCommand('copy'))return}$('#copy').textContent='Copied';setTimeout(()=>$('#copy').textContent='Copy',1400)}
@@ -211,9 +222,13 @@ view.onpointermove=e=>{
 }
 view.onlostpointercapture=view.onpointerup=view.onpointercancel=e=>pointers.delete(e.pointerId)
 view.ondblclick=reset
-window.onkeydown=e=>{if(editor.open||e.target.tagName==='INPUT')return
+window.onkeydown=e=>{if(editor.open||['INPUT','SELECT'].includes(e.target.tagName))return
  if(e.key==='Escape'){panel.hidden=true;closeLib();document.body.classList.remove('focus')}
- if(e.key==='ArrowRight'||e.key==='ArrowLeft'){let i=(index+(e.key==='ArrowRight'?1:49)+50)%50;rebuild(lib[i][1],i);$('#list .active')?.scrollIntoView({block:'nearest'})}}
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const buttons=[...document.querySelectorAll('#list button')]
+ const j=buttons.findIndex(b=>+b.dataset.i===index),dir=e.key==='ArrowRight'?1:-1
+ if(!buttons.length)return
+ const next=buttons[j<0?(dir>0?0:buttons.length-1):(j+dir+buttons.length)%buttons.length]
+ next.click();next.scrollIntoView({block:'nearest'})}}
 if(matchMedia("(pointer:coarse)").matches||innerWidth<=900)$("#hint").innerHTML="Drag to rotate <i></i> Pinch to zoom";showList();rebuild(text,index);resize();new ResizeObserver(resize).observe(view)
 $('#list .active').scrollIntoView({block:'center'})
 let last=0

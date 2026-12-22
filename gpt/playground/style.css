@@ -39,3 +39,8 @@ main{position:relative;min-width:0;flex:1;isolation:isolate;background:#f5ecda;-
  main:has(#panel:not([hidden])){background:#f6eddd}
  main.dark:has(#panel:not([hidden])){background:#0b1725}
 }
+#filters{width:100%;appearance:none;font:14px M;color:inherit;padding:10px 35px 10px 13px;border:1px solid var(--line);border-radius:10px;background:#f2ecdf url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23534238' stroke-width='1.5'/%3E%3C/svg%3E") right 12px center no-repeat}
+#list h2{font:12px I;letter-spacing:1.3px;color:#796d61;text-transform:uppercase;margin:15px 10px 9px}
+#list .preview{background:url(thumbs.jpg) no-repeat;background-size:800% 800%;width:64px;height:48px;border-radius:7px;flex:none}
+#description{color:var(--muted);font:14px/1.45 M;max-width:430px;margin:9px 0 0}
+@media(max-height:810px),(max-width:900px){#description{display:none}}
