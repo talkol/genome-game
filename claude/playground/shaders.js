@@ -15,13 +15,21 @@ float fb2(vec2 p){return vn2(p)*.5+vn2(p*2.03+7.1)*.28+vn2(p*4.1+3.7)*.15+vn2(p*
   const SKINVS = `
 layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; layout(location=3) in vec4 a3;
 layout(location=4) in vec4 a4; layout(location=5) in vec4 a5; layout(location=6) in vec4 a6; layout(location=7) in vec4 a7; layout(location=8) in vec4 a8;
-uniform sampler2D uBones; uniform mat4 uVP; uniform vec2 uMouth; uniform vec3 uHinge,uLipX,uLipZ; // how far which mouth is open, where its corner is, and the ways inward and up there
+uniform sampler2D uBones; uniform mat4 uVP; uniform vec2 uMouth; uniform vec3 uHinge,uLipX,uLipZ; uniform float uGrow; uniform mat4 uBean; uniform vec3 uEnds; // how far which mouth is open, where its corner is, and the ways inward and up there
 vec3 lips=vec3(0); // 1 on the lower jaw and 0 above it; how far the two have parted here; how far in from the lips
+// onBean in body.js is the same shape
+vec3 onBean(float s,float a,float r){float u=clamp((s-uEnds.x)/(uEnds.y-uEnds.x),0.,1.),k=uEnds.z,q=k*(u-.5)*uBean[1].w,c=cos(q),n=sin(q),v=sqrt(max(0.,1.-pow(abs(2.*u-1.),2.3)))*(1.1-.2*u)*r,y=sin(a)*uBean[2].w*v,z=cos(a)*uBean[3].w*v;
+  return uBean[0].xyz+uBean[1].xyz*(n/k+n*z)+uBean[2].xyz*y+uBean[3].xyz*(c*z-(1.-c)/k);}
 void skin(out vec3 P,out vec3 N){vec3 b0=a0.xyz,n0=a1.xyz;
   if(a8.z>0.&&a6.w<1.6){float who=floor(a8.w*.5);lips.z=(who>0.?a8.y-a3.y:a3.y)/a8.z;if(uMouth.x>.002&&who==uMouth.y){float my=.18+.035*sin(lips.z*2.6+.4);lips.xy=vec2(clamp(.5+(my-abs(a0.w-.5))/.07,0.,1.),uMouth.x*smoothstep(.9,.62,lips.z));
     float t=lips.x*lips.y,c=cos(t)-1.,s=sin(t);vec3 D=b0-uHinge;vec2 d=vec2(dot(D,uLipX),dot(D,uLipZ)),m=vec2(dot(n0,uLipX),dot(n0,uLipZ));b0+=uLipX*(d.x*c-d.y*s)+uLipZ*(d.x*s+d.y*c);n0+=uLipX*(m.x*c-m.y*s)+uLipZ*(m.x*s+m.y*c);}}vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
-  for(int i=0;i<3;i++){int b=int(a4[i]+.5)*3;float w=a5[i];r0+=w*texelFetch(uBones,ivec2(b,0),0);r1+=w*texelFetch(uBones,ivec2(b+1,0),0);r2+=w*texelFetch(uBones,ivec2(b+2,0),0);}
-  vec4 p=vec4(b0,1);P=vec3(dot(r0,p),dot(r1,p),dot(r2,p));N=vec3(dot(r0.xyz,n0),dot(r1.xyz,n0),dot(r2.xyz,n0));}
+  vec3 W=a5.xyz;if(uGrow>.5){float n[3];for(int i=0;i<3;i++){int b=int(a4[i]+.5)*3;n[i]=0.;for(int j=0;j<3;j++){vec3 r=texelFetch(uBones,ivec2(b+j,0),0).xyz;n[i]+=dot(r,r);}} // a bud and its host keep to themselves while their sizes differ
+    vec2 q=sqrt(vec2(n[0])/max(vec2(n[1],n[2]),1e-12));q=min(q,1./max(q,1e-6));vec2 k=W.yz*vec2(min(q.x*3.,1.),q.y);W.x+=W.y+W.z-k.x-k.y;W.yz=k;}
+  for(int i=0;i<3;i++){int b=int(a4[i]+.5)*3;float w=W[i];r0+=w*texelFetch(uBones,ivec2(b,0),0);r1+=w*texelFetch(uBones,ivec2(b+1,0),0);r2+=w*texelFetch(uBones,ivec2(b+2,0),0);}
+  if(uGrow>.5&&a4.w>1.5&&a4.w<2.5){int b=int(a4.y+.5)*3;r0=texelFetch(uBones,ivec2(b,0),0);r1=texelFetch(uBones,ivec2(b+1,0),0);r2=texelFetch(uBones,ivec2(b+2,0),0);}
+  vec4 p=vec4(b0,1);P=vec3(dot(r0,p),dot(r1,p),dot(r2,p));N=vec3(dot(r0.xyz,n0),dot(r1.xyz,n0),dot(r2.xyz,n0));
+  if(uGrow>.5){vec3 a=r0.xyz,b=r1.xyz,c=r2.xyz;float k=1./max(max(length(a),max(length(b),length(c))),1e-6);a*=k;b*=k;c*=k;vec3 n=vec3(dot(cross(b,c),n0),dot(cross(c,a),n0),dot(cross(a,b),n0));float l=length(n);N=l>1e-9?n/l:n0;
+    float w=uBean[0].w;if(w>0.&&a4.w>2.5)P=mix(P,onBean(a8.x,a8.y,a8.z),w);else if(w>0.&&a4.w>.5&&a4.w<1.5){float s=a3.y,g=a0.w*6.2831853,d=(uEnds.y-uEnds.x)*.004,m=clamp(s,uEnds.x+d*3.,uEnds.y-d*3.);vec3 B=onBean(s,g,1.),t=cross(onBean(m,g+.02,1.)-onBean(m,g-.02,1.),onBean(m+d,g,1.)-onBean(m-d,g,1.)),x=onBean(m,g,1.)-onBean(m,g,0.);if(dot(t,x)<0.)t=-t;P=mix(P,B,w);N=normalize(mix(N,t/max(length(t),1e-12),w));}}} // a growing body is stretched unevenly
 `;
   const shadowVS = HEAD + SKINVS + `void main(){vec3 P,N;skin(P,N);gl_Position=uVP*vec4(P,1);}`;
   const shadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
@@ -32,7 +40,7 @@ void main(){vec3 P,N;skin(P,N);vLips=lips;vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat
 
   const surfFS = HEAD + NOISE + `
 in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap; in vec3 vLips;
-uniform sampler2D uMarkTex; uniform float uR,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil;
+uniform sampler2D uMarkTex; uniform float uR,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 // lines below one pixel stop shrinking and fade instead, so they never break into dots
 float lu(){return max(uLine,.8);}
@@ -108,6 +116,7 @@ void main(){
   // lineage crescents on both shoulders
   if(uEmblem>.01&&vE.x>-900.&&kind<1.5){float a=abs(ang<.5?ang:1.-ang),L=vE.y;vec2 d=vec2(s-vE.x,(a-.135)*6.28318*rad)/L;d.x=-d.x;d.y+=d.x*.18;float m=0.;for(int i=0;i<2;i++){vec2 p=d-vec2(float(i)*.7-.35,0);float r1=length(p*vec2(1.,.92))-.5,r2=length((p-vec2(.27,0))*vec2(1.,.86))-.47;m=max(m,inside(min(-r1,r2)));}
     alb=mix(alb,vec3(.82,.30,.26)*(.9+.25*g1),m*uEmblem*.92*seam);ink*=1.-m*.8;}
+  if(kind<3.5&&uYoung>0.){float g=dot(alb,vec3(.3,.55,.15));alb=mix(alb,mix(vec3(g),vec3(.93,.68,.6),.8),uYoung);} // pigment comes last
   if(kind==4.){ // eye: axis, up, side in k,s,part
     float c=k,r=acos(clamp(c,-1.,1.));bool hunter=vK.z>.5;float iris=inside(.92-r),pu=hunter?inside(1.-length(vec2(vB.x*5.2,vA.z*1.75))) : inside(.6-r);float ray=.85+.3*h1(vec3(floor(atan(vA.z,vB.x)*14.),1.,2.));
     vec3 base=hunter?vec3(.2,.12,.12):vec3(.11,.08,.1);alb=mix(base,vC*ray*(1.15-.5*smoothstep(.4,.92,r)),iris);alb=mix(alb,vec3(.05,.035,.06),pu*step(0.,c));gloss=vK.x;ink=0.;}

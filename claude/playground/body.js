@@ -131,6 +131,7 @@ const Body = (() => {
       });
       const nr = grid.length, base = nv, flip = V.dot(V.cross(S[0].x, S[0].y), S[0].z) < 0;
       const col0 = {}, colOf = e => col0[e.S.skin] ??= hsl(skinOf(e.S.skin).hue, skinOf(e.S.skin).sat, skinOf(e.S.skin).lum), deep = new Uint8Array(nr * (N + 1));
+      c.ends = [rows[0].s, rows[nr - 1].s];
       for (let j = 0; j < nr; j++) for (let i = 0; i <= N; i++) {
         const row = rows[j], e = row.e, sk = skinOf(e.S.skin); let p = grid[j][i];
         const du = V.sub(grid[j][(i + 1) % N], grid[j][(i + N - 1) % N]), dv = V.sub(grid[Math.min(nr - 1, j + 1)][i], grid[Math.max(0, j - 1)][i]);
@@ -163,7 +164,7 @@ const Body = (() => {
         const ob = oth ? (oth[0] === c.host?.ch ? c.host.id : oth[0].smp[0].e.id) : e.id, hard = e.S.tis.shell > .15, r = Math.sqrt(row.w * row.h);
         const kind = (blade ? KIND.blade : hard ? KIND.hard : KIND.flesh) + (glow.has(e.id) ? .5 : 0);
         const emb = [c === root && Math.abs(row.s - shoulder.s0 - shoulder.L * .45) < Math.max(emS * 4, shoulder.L * 1.6) ? shoulder.s0 + shoulder.L * .45 : -1e3, emS, mouthEl && e.ch === mouthEl.ch && e.k <= mouthEl.k + 1 ? mouthEl.L * .55 : -1, mouthOrg ? toothed(mouthOrg) : 0]; if (lips[c.id]) emb.splice(0, 4, ...(e.k >= c.els.length - 2 ? lips[c.id] : [-1e3, 0, -1, lips[c.id][3]]));
-        vert(p, i / N, nn, fil, col, own, e.k + clamp((row.s - e.s0) / e.L, .0005, .9995), row.s, r, (e.i + clamp((row.s - e.s0) / e.L, 0, 1)) / e.n, [e.id, b1, ob], [own * (1 - w1), own * w1, 1 - own], wrapN, setFor(e.S.skin, e.mod, e.i, e.n), c.group, COVERS[sk.cover] ?? 0, kind, sk, emb);
+        vert(p, i / N, nn, fil, col, own, e.k + clamp((row.s - e.s0) / e.L, .0005, .9995), row.s, r, (e.i + clamp((row.s - e.s0) / e.L, 0, 1)) / e.n, [e.id, b1, ob], [own * (1 - w1), own * w1, 1 - own], wrapN, setFor(e.S.skin, e.mod, e.i, e.n), c.group, COVERS[sk.cover] ?? 0, kind, sk, emb); if (c === root) vb[vb.length - STRIDE + 19] = 1; // the trunk's skin starts out as a smooth bean
       }
       const list = skinOf(c.els[0].S.skin).clear >= .3 ? lists.clear : lists.solid;
       for (let j = 0; j < nr - 1; j++) for (let i = 0; i < N; i++) {
@@ -197,15 +198,17 @@ const Body = (() => {
     };
     const near = (e, x) => { const r = e.ch.rng.get(e.id); return e.ch.smp[clamp(Math.round(r[0] + x * (r[1] - r[0] - 1)), r[0], r[1] - 1)]; };
     const place = o => { const { e } = o, S = near(e, o.o.along), th = o.o.around * Math.PI / 180, sy = Math.sin(th) * (o.side === 'left' ? -1 : 1), cz = Math.cos(th), rr = 1 / Math.hypot(sy / S.w, cz / S.h), n = V.norm(V.add([S.y[0] * sy, S.y[1] * sy, S.y[2] * sy], S.z, cz)); return { S, n, rr }; };
-    const scale3 = (v, k) => [v[0] * k, v[1] * k, v[2] * k]; let eid = 600;
+    const scale3 = (v, k) => [v[0] * k, v[1] * k, v[2] * k]; let eid = 600; const pins = []; // eyes on the trunk: while a body grows up, each hangs on a bone of its own, after the 256 of the segments
+    const pin = (from, n) => { for (let v = from; v < nv; v++) { vb[v * STRIDE + 17] = 256 + n; vb[v * STRIDE + 19] = 2; } };
     const vol = e => Math.PI * e.L * [0, .25, .5, .75, 1].reduce((s, x) => s + Genome.stat(e.w, x) * Genome.stat(e.h, x), 0) / 5;
     for (const o of dev.orgs) if (o.type === 'eye' && o.o.depth < .4) {
       const { S, n, rr } = place(o), e = o.e, tip = o.o.along > .97, hr = Math.sqrt(S.w * S.h), rad = clamp(Math.cbrt(Math.max(o.o.vol, .002) * vol(e)) * .5, hr * .07, hr * (tip ? 1.15 : .42)), flesh = dev.orgs.some(x => x.type === 'gut' && (x.o.spec.flesh || 0) > .5);
       const ax = tip ? S.x : V.norm(V.add(V.add(n, S.x, -.25), S.z, .06)), c = tip ? V.add(S.p, S.x, rad * .5) : V.add(S.p, n, rr - rad * .32);
-      const up = V.norm(V.add([0, 0, 1], ax, -ax[2])), sd = V.cross(up, ax), id = eid++, H = rad / R > .03;
+      const up = V.norm(V.add([0, 0, 1], ax, -ax[2])), sd = V.cross(up, ax), id = eid++, H = rad / R > .03, v0 = nv;
       blob(lists.solid, c, scale3(ax, rad), scale3(up, rad), scale3(sd, rad), flesh ? [.93, .69, .2] : [.36, .2, .16], e.id, id, KIND.eye, { gloss: H ? 1 : .8, clear: 0, grain: flesh ? 1 : 0, relief: 0 }, 22, 16);
       const sk = skinOf(e.S.skin), hc = hsl(sk.hue, sk.sat, sk.lum * .92), k = 1.13;
       if (!tip && sk.clear < .3) blob(lists.solid, V.add(c, up, rad * .02), scale3(V.norm(V.add(ax, up, .1)), rad * k), scale3(up, rad * k), scale3(sd, rad * k), hc, e.id, root.group, KIND.flesh, { ...sk, grain: 0, relief: 0 }, 22, 16, (t, f) => { const l0 = Math.cos(t), l1 = Math.sin(t) * Math.cos(f); return l1 > .34 + l0 * .1 || l1 < -.72; });
+      if (!e.host && pins.length < 64) { pin(v0, pins.length); pins.push({ e, c }); }
     }
     // ---- 6. what shows inside: vessels for translucent bodies, organs and bones for the anatomy view
     const tube = (list, P, rs, col, bs, id, kind, NS = 7) => {
@@ -231,6 +234,9 @@ const Body = (() => {
     for (const o of dev.orgs) { const col = ORGAN[o.type]; if (!col) continue; const { S, n, rr } = place(o), e = o.e, r = Math.cbrt(Math.max(o.o.vol, .01) * e.S.tis.cavity * vol(e) * .24) * 1.15, thru = o.o.mode === 'thru', d = clamp(rr * (1 - o.o.depth), 0, Math.max(rr - r, 0));
       blob(lists.anatomy, V.add(S.p, n, d), scale3(S.x, thru ? e.L * .56 : r * 1.3), scale3(S.y, thru ? Math.min(r, e.L) * .8 : r), scale3(S.z, thru ? Math.min(r, e.L) * .8 : r), col, e.id, eid++, KIND.organ + (o.type === 'lamp' ? .5 : 0), { gloss: .5, clear: 0, grain: 0, relief: 0 }, 16, 10); }
 
+    // what lies inside the trunk remembers its place in it, so that it can fit into the bean a body starts as
+    for (const L of [lists.inner, lists.anatomy]) for (const v of new Set(L)) { const o = v * STRIDE, e = els[vb[o + 16]]; if (e.host) continue; vb[o + 19] = 3; [vb[o + 32], vb[o + 33], vb[o + 34]] = inTrunk(e, vb.slice(o, o + 3)); }
+
     // ---- 7. bounds and tables
     const data = new Float32Array(vb); lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
     for (const L of [lists.solid, lists.clear]) for (const i of L) for (let a = 0; a < 3; a++) { const v = data[i * STRIDE + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
@@ -239,24 +245,58 @@ const Body = (() => {
     const tex = new Float32Array(16 * 4 * Math.max(sets.length, 1));
     sets.forEach((m, r) => m.forEach((k, i) => { const o = (r * 16 + i * 3) * 4; tex.set([FORMS[k.form] || 0, k.count, k.width, k.phase, ...hsl(k.hue, k.sat, k.lum), k.alpha, k.sharp, k.jitter || 0, 0, 0], o); }));
     const feet = chains.filter(c => c.host && c.side !== 'mid').map(c => Math.min(...c.smp.map(s => s.p[2] - Math.min(s.w, s.h) * .9))), fz = feet.length ? Math.min(...feet) : 1e9, ground = fz < lo[2] + (hi[2] - lo[2]) * .3 ? fz : lo[2];
-    return { ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, mouths, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi) };
+    return { ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, mouths, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi, pins) };
   }
 
   // ---- idle motion: breathing, swaying necks and tails, slow wingbeats
-  function rig(dev, lo, hi) {
+  // a point of the trunk as length along it, angle around it, and how far out, 1 at the skin
+  function inTrunk(e, p) { const d = V.sub(p, e.p), f = e.F, x = V.dot(d, f.slice(0, 3)), q = clamp(x / e.L, 0, 1), y = V.dot(d, f.slice(3, 6)) / Genome.stat(e.w, q), z = V.dot(d, f.slice(6, 9)) / Genome.stat(e.h, q); return [e.s0 + x, Math.atan2(y, z), Math.min(1, Math.hypot(y, z))]; }
+  function rig(dev, lo, hi, pins) {
     const { els, chains } = dev, H = hi[2] - lo[2] || 1, planted = new Set();
     for (const c of chains) if (c.host && c.els.some(e => Math.min(e.q[2], e.p[2]) - lo[2] < H * .08) && c.depth <= 3) { for (let h = c; h && h.host; h = h.host.ch) planted.add(h.id); }
     const hosts = chains.filter(c => planted.has(c.id) && !c.host.host).map(c => c.host.k), a0 = hosts.length ? Math.min(...hosts) : -1, a1 = hosts.length ? Math.max(...hosts) : -1;
     const R = [0]; const rel = els.map(e => { const P = e.prev || e.host; if (!P) return null; const f = P.F, d = [e.p[0] - P.p[0], e.p[1] - P.p[1], e.p[2] - P.p[2]], t = [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]]; return { P: P.id, F: Genome.mul(t, e.F), p: Genome.app(t, d) }; }), straight = rel.map((r, i) => r && els[i].curl ? Genome.mul(r.F, Genome.rot(0, -els[i].curl, 0)) : r && r.F); // learned moves start from the uncurled body
     const flap = chains.map(c => c.host && !planted.has(c.id) && c.side !== 'mid' && !c.host.host && c.bud.around < 85 && c.len > (hi[0] - lo[0]) * .28);
-    const anchor = a0 >= 0 ? a0 : Math.floor(chains[0].els.length * .4), root = chains[0].els, out = new Float32Array(256 * 12), F = [], P = [], det = els.map(e => e);
+    const anchor = a0 >= 0 ? a0 : Math.floor(chains[0].els.length * .4), root = chains[0].els, out = new Float32Array(320 * 12), F = [], P = [], det = els.map(e => e);
     const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
     // parts that hang loose when a move does not drive them: tails, trunks, ears, feelers, arms, and legs that carry nothing. player.js moves them
     const bends = e => e.S.flex[1] - e.S.flex[0] > 4 || e.S.swing[1] - e.S.swing[0] > 4, sheet = new Set(dev.panels.flatMap(p => [p.a, p.b]).filter(Boolean).map(c => c.id)), up = (c, f) => { for (let h = c; h; h = h.host && h.host.ch) if (f(h)) return true; return false; }, parts = [];
     { const from = a1 >= 0 ? a1 + 1 : Math.ceil(root.length * .45), tail = root.slice(from); if (tail.length > 1 && tail.some(bends)) parts.push({ ids: tail.map(e => e.id), tail: 1 }); }
     for (const c of chains) { if (!c.host || !c.els.some(bends) || c.median && c.host.ch === chains[0] && c.host.k === 0 && c.els.length < 4 && c.els[0].F[0] < -.3) continue; /* jaws are held shut or open, not loose */ parts.push({ ids: c.els.map(e => e.id), leg: up(c, h => planted.has(h.id)), vane: up(c, h => sheet.has(h.id) || flap[h.id]) || chains.some(k => sheet.has(k.id) && up(k, h => h === c)), on: c.host.id, tail: c.median && c.host.ch === chains[0] && c.host.k >= root.length - 2 }); }
+    // ---- growing up: every segment matures in the order its genome gives, from a bean curled on its belly to the finished body
+    const ease = x => { x = clamp(x, 0, 1); /* soft start and end, steady between */ return x < .3 ? x * x / .42 : x > .7 ? 1 - (1 - x) ** 2 / .42 : (x - .15) / .7; }, one = els.map(() => [1, 1, 1]), avg = a => (a[0] + a[1] + a[2] + a[3]) / 4; let young = null, S = one, size = 1;
+    function seed() {
+      const A = chains[0].len, big = Math.max(hi[0] - lo[0], hi[1] - lo[1], H), long = big * .085, wide = long / 3.3, late = Math.max(...els.map(e => e.tau), .01), head = Math.max(0, ...dev.orgs.filter(o => o.type === 'brain' && !o.e.host).map(o => o.e.k));
+      return { big: long / big, age: els.map(e => {
+        const u = (e.s0 + e.L / 2) / A, round = wide * Math.max(.42, Math.sqrt(1 - (2 * u - 1) ** 2)), start = e.host ? .14 + .2 * e.tau / late + .03 * Math.min(3, e.depth - 2) + .08 * e.k / e.ch.els.length : .06 + .08 * u;
+        return { start, span: e.host ? .49 : .86 - .08 * u, from: [long / A, round / avg(e.w), round / avg(e.h)].map(Math.log), head: !e.host && e.k <= head, turn: e.k ? (e.host ? Math.min(34, 170 / e.ch.els.length) : Math.min(38, 150 * e.L / A)) : 0 };
+      }) };
+    }
+    function mature(T, time) { // sizes of every segment at stage T, 0 to 1
+      young ||= seed(); const body = Math.exp(Math.log(young.big) * (1 - ease((T - .06) / .94))), beat = 1 + .05 * (1 - ease(T / .7)) * Math.sin(time * 9) ** 3; size = body; S = els.map((e, i) => {
+        const a = young.age[i]; a.m = ease((T - a.start) / a.span); if (e.host) { const l = Math.max(1e-4, a.m ** 1.25), g = Math.max(1e-4, a.m ** .8); return [body * l, body * g, body * g]; }
+        const g = ease((T - a.start) / (a.span * .94)), bulb = a.head ? 1 + .9 * g * (1 - g) : 1; return [Math.exp(a.from[0] * (1 - a.m)), Math.exp(a.from[1] * (1 - g)) * bulb * beat, Math.exp(a.from[2] * (1 - g)) * bulb * beat];
+      });
+    }
+    const lie = A => { // an embryo lies level and evenly curled, whatever way the finished body stands
+      let half = 0, here = 0; for (const e of root) { const t = young.age[e.id].turn * (1 - young.age[e.id].m); half += t / 2; if (e.k <= A.k) here += t; } return Genome.mul(between(A.F, young.age[A.id].m), Genome.rot(here - half, 0, 0)); };
+    const between = (m, t) => { // part of the way from no turn to the turn m, about one axis, so that even a half turn goes smoothly
+      if (t >= 1) return m; const g = Math.acos(clamp((m[0] + m[4] + m[8] - 1) / 2, -1, 1)); if (g < 1e-5) return m;
+      let a = [m[5] - m[7], m[6] - m[2], m[1] - m[3]]; if (g > 3.1) { const d = [m[0], m[4], m[8]], i = d.indexOf(Math.max(...d)), b = [0, 1, 2].map(k => (m[3 * i + k] + m[3 * k + i]) / 2 + (k === i ? 1 : 0)); a = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0 ? b.map(x => -x) : b; }
+      const [x, y, z] = unit(a), c = Math.cos(g * t), n = Math.sin(g * t), o = 1 - c; return [c + x * x * o, x * y * o + z * n, x * z * o - y * n, x * y * o - z * n, c + y * y * o, y * z * o + x * n, x * z * o + y * n, y * z * o - x * n, c + z * z * o]; };
+    // the smooth bean that the trunk's skin melts out of: an arc through the middle of the trunk. shaders.js holds the same shape
+    let bean = null; const mid = root.find(e => e.s0 + e.L >= chains[0].len / 2) || root[root.length - 1], [s0, s1] = chains[0].ends;
+    function shape(T, f, p) { // f and p: turn and place of the middle segment
+      const w = 1 - ease((T - .16) / .5); if (w <= 0) return null; let L = 0, turn = 0, y = 0, z = 0; for (const e of root) { const s = S[e.id], l = e.L * s[0]; L += l; turn += young.age[e.id].turn * (1 - young.age[e.id].m) * Math.PI / 180; y += avg(e.w) * s[1] * l; z += avg(e.h) * s[2] * l; }
+      const x = (chains[0].len / 2 - mid.s0) * S[mid.id][0]; return { w, L, bend: turn / L, y: y / L * 1.2, z: z / L * 1.2, M: [p[0] + f[0] * x, p[1] + f[1] * x, p[2] + f[2] * x], X: f.slice(0, 3), Y: f.slice(3, 6), Z: f.slice(6, 9) };
+    }
+    function onBean(s, a, r) { // the point at length s along the trunk and angle a around it, r of the way out from the middle
+      const b = bean, u = clamp((s - s0) / (s1 - s0), 0, 1), t = (u - .5) * b.L, k = Math.max(b.bend, 1e-6), q = k * t, c = Math.cos(q), n = Math.sin(q), v = Math.sqrt(Math.max(0, 1 - Math.abs(2 * u - 1) ** 2.3)) * (1.1 - .2 * u) * r, y = Math.sin(a) * b.y * v, z = Math.cos(a) * b.z * v, h = n / k + n * z, d = -(1 - c) / k + c * z;
+      return [0, 1, 2].map(i => b.M[i] + b.X[i] * h + b.Y[i] * y + b.Z[i] * d);
+    }
     // play: { w: how far a learned move has taken over, 0 to 1, angles: flex, swing and twist of every segment, root: place and turn of the first segment, size, off, yaw, pitch, roll }
-    const self = { planted: planted.size > 1, pose(time, amt, play) {
+    const self = { planted: planted.size > 1, pose(time, amt, play, young1) {
+      if (young1) { mature(young1.T, time); amt *= ease((young1.T - .55) / .45); } else { S = one; size = 1; }
       const pw = play ? play.w : 0; amt *= 1 - pw;
       for (const e of els) {
         const c = e.ch, r = rel[e.id]; let f = 0, s = 0, tw = 0; const j = e.S;
@@ -268,16 +308,18 @@ const Body = (() => {
           f *= amt; s *= amt;
         }
         if (pw) { const i = 3 * e.id; f += play.angles[i] * pw; s += play.angles[i + 1] * pw + (e.curl || 0) * (1 - pw); tw = play.angles[i + 2] * pw; }
+        if (young1) { const a = young.age[e.id], w = 1 - a.m; f += a.turn * w; if (!e.host && e.k) s += Math.sin(time * 3.4 - e.k * .5) * Math.min(5, 26 / c.els.length) * 4 * a.m * w; }
         const dl = f || s || tw ? Genome.rot(f, s, tw) : null;
-        if (!r) { F[e.id] = e.F; P[e.id] = e.p; } else { let m = Genome.mul(F[r.P], pw ? straight[e.id] : r.F); if (dl) m = Genome.mul(m, dl); const d = Genome.app(F[r.P], r.p); F[e.id] = m; P[e.id] = [P[r.P][0] + d[0], P[r.P][1] + d[1], P[r.P][2] + d[2]]; }
+        if (!r) { F[e.id] = e.F; P[e.id] = e.p; } else { let m = Genome.mul(F[r.P], pw ? straight[e.id] : young1 && e.k ? between(r.F, young.age[e.id].m) : r.F); if (dl) m = Genome.mul(m, dl); const z = S[r.P], d = Genome.app(F[r.P], [r.p[0] * z[0], r.p[1] * z[1], r.p[2] * z[2]]); F[e.id] = m; P[e.id] = [P[r.P][0] + d[0], P[r.P][1] + d[1], P[r.P][2] + d[2]]; }
       }
       // hold the shoulders still so planted feet stay planted
-      const A = root[anchor], T = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], still = Genome.mul(A.F, T(F[A.id])), cp = Genome.app(still, P[A.id]), rest = [A.p[0] - cp[0], A.p[1] - cp[1], A.p[2] - cp[2]]; let C = still, co = rest;
+      const A = root[anchor], T = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], hold = young1 ? lie(A) : A.F, still = Genome.mul(hold, T(F[A.id])), cp = Genome.app(still, P[A.id]), rest = [A.p[0] - cp[0], A.p[1] - cp[1], A.p[2] - cp[2] + (young1 ? young1.lift || 0 : 0)]; let C = still, co = rest;
       if (pw) { // a move places the head end instead
         const q = play.root, D = Math.PI / 180, a = (q[3] + play.roll) * D, b = (q[4] + play.pitch) * D, g = (q[5] + play.yaw) * D, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g), M = [cg * cb, sg * cb, -sb, cg * sb * sa - sg * ca, sg * sb * sa + cg * ca, cb * sa, cg * sb * ca + sg * sa, sg * sb * ca - cg * sa, cb * ca], p0 = root[0].p, L = M.map((x, i) => still[i] * (1 - pw) + x * pw);
         const X = unit(L.slice(0, 3)), y = L.slice(3, 6), d = X[0] * y[0] + X[1] * y[1] + X[2] * y[2], Y = unit([y[0] - d * X[0], y[1] - d * X[1], y[2] - d * X[2]]); C = [...X, ...Y, X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
         const h = Genome.app(still, p0), k = Genome.app(C, p0), to = [0, 1, 2].map(i => (h[i] + rest[i]) * (1 - pw) + (p0[i] + q[i] * play.size + play.off[i]) * pw); co = [to[0] - k[0], to[1] - k[1], to[2] - k[2]];
       }
+      bean = null; if (young1) { const f = Genome.mul(C, F[mid.id]), p = Genome.app(C, P[mid.id]); bean = shape(young1.T, f, [p[0] + co[0], p[1] + co[1], p[2] + co[2]]); } const shift = [];
       if (pw && play.loose) { // loose parts lag behind, and carry whatever hangs from them along
         const L = play.loose, F0 = F.slice(), moved = []; for (const e of els) {
           const i = e.id, r = rel[i], g = r && L.weight(i); if (!r || !g && !moved[r.P]) continue; let f = F[i];
@@ -287,9 +329,16 @@ const Body = (() => {
       }
       const br = amt * (.5 + .5 * Math.sin(time * 1.9)) * .022;
       for (const e of els) {
-        const f = Genome.mul(C, F[e.id]), pp = Genome.app(C, P[e.id]), p = [pp[0] + co[0], pp[1] + co[1], pp[2] + co[2]], b = !e.host && e.S.tis.cavity > .25 ? 1 + br : 1, g = [f[0], f[1], f[2], f[3] * b, f[4] * b, f[5] * b, f[6] * b, f[7] * b, f[8] * b];
+        const f = Genome.mul(C, F[e.id]), pp = Genome.app(C, P[e.id]), p = [pp[0] + co[0], pp[1] + co[1], pp[2] + co[2]], b = !e.host && e.S.tis.cavity > .25 ? 1 + br : 1, z = S[e.id], g = [f[0] * z[0], f[1] * z[0], f[2] * z[0], f[3] * b * z[1], f[4] * b * z[1], f[5] * b * z[1], f[6] * b * z[2], f[7] * b * z[2], f[8] * b * z[2]];
+        if (bean && e.host) { // limbs, and all that grows on them, keep their place on the bean's surface
+          const c = e.ch; if (!e.k) { if (e.host.host) shift[c.id] = shift[e.host.ch.id]; else { const at = onBean(...inTrunk(e.host, e.p)); shift[c.id] = at.map((v, i) => (v - p[i]) * bean.w); } } for (let i = 0; i < 3; i++) p[i] += shift[c.id][i];
+        }
         const m = Genome.mul(g, T(e.F)), q = Genome.app(m, e.p), o = e.id * 12; out.set([m[0], m[3], m[6], p[0] - q[0], m[1], m[4], m[7], p[1] - q[1], m[2], m[5], m[8], p[2] - q[2]], o);
       }
+      if (young1) pins.forEach(({ e, c }, i) => { // eyes stay round, and sit on the skin
+        const o = e.id * 12, n = (256 + i) * 12, f = Genome.mul(C, F[e.id]), z = S[e.id], k = Math.sqrt(z[1] * z[2]) * (.3 + .7 * ease((young1.T - .06) / .42)), m = Genome.mul(f.map(x => x * k), T(e.F)); let p = [0, 1, 2].map(j => out[o + 4 * j] * c[0] + out[o + 4 * j + 1] * c[1] + out[o + 4 * j + 2] * c[2] + out[o + 4 * j + 3]);
+        if (bean) p = V.mix(p, onBean(...inTrunk(e, c)), bean.w); const q = Genome.app(m, c); out.set([m[0], m[3], m[6], p[0] - q[0], m[1], m[4], m[7], p[1] - q[1], m[2], m[5], m[8], p[2] - q[2]], n);
+      });
       if (pw && play.tuck > .001) { // the soft body shrinks into its shell, and the shell settles on the ground
         const c0 = els[play.shell].ch, inside = e => { for (let c = e.ch; c; c = c.host && c.host.ch) if (c === c0) return true; return false; }, w = play.tuck * pw, k = 1 - .86 * w, at = self.tip(play.shell, .6), low = (f, rest) => els.reduce((m, e) => f(e) ? Math.min(m, (rest ? Math.min(e.p[2], e.q[2]) : Math.min(self.tip(e.id, 0)[2], self.tip(e.id, 1)[2])) - .8 * Math.max(e.w[1], e.h[1])) : m, 1e9), fall = (low(inside) - low(() => true, true)) * w;
         for (const e of els) { const o = e.id * 12; if (!inside(e)) for (let i = 0; i < 3; i++) { for (let j = 0; j < 4; j++) out[o + 4 * i + j] *= k; out[o + 4 * i + 3] += at[i] * (1 - k); } out[o + 11] -= fall; }
@@ -299,7 +348,12 @@ const Body = (() => {
     // where a point of a segment is in the last pose: f runs from its start to its end
     tip(i, f) { const e = els[i] || els[0], o = e.id * 12, x = [0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * f); return [0, 1, 2].map(k => out[o + 4 * k] * x[0] + out[o + 4 * k + 1] * x[1] + out[o + 4 * k + 2] * x[2] + out[o + 4 * k + 3]); },
     // points around the whole body in the last pose, for framing
-    points() { const P = []; for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length, parts, joints: els.map(e => [Math.max(-e.S.swing[0], e.S.swing[1]), Math.max(-e.S.flex[0], e.S.flex[1])]) };
+    points() {
+      const P = []; if (S !== one) { // growing: the skin itself, so that the body rests on the ground
+        for (const e of els) for (const f of [0, 1]) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, y = Math.sin(a) * Genome.stat(e.w, f), z = Math.cos(a) * Genome.stat(e.h, f), o = e.id * 12, x = [0, 1, 2].map(k => e.p[k] + e.F[k] * e.L * f + e.F[3 + k] * y + e.F[6 + k] * z), q = [0, 1, 2].map(k => out[o + 4 * k] * x[0] + out[o + 4 * k + 1] * x[1] + out[o + 4 * k + 2] * x[2] + out[o + 4 * k + 3]); P.push(bean && !e.host ? V.mix(q, onBean(e.s0 + f * e.L, a, 1), bean.w) : q); }
+        return P;
+      }
+      for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length, parts, joints: els.map(e => [Math.max(-e.S.swing[0], e.S.swing[1]), Math.max(-e.S.flex[0], e.S.flex[1])]), get size() { return size; }, grown: i => young && S !== one ? young.age[i].m : 1, get bean() { const b = bean; return b && { uBean: new Float32Array([...b.M, b.w, ...b.X, b.L, ...b.Y, b.y, ...b.Z, b.z]), uEnds: [s0, s1, Math.max(b.bend, 1e-6)] }; } };
     return self;
   }
   return { build };

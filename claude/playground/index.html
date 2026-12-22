@@ -34,7 +34,7 @@
       <p id="var-note"></p>
       <button id="go" class="main">Breed</button>
       <p id="br-msg" role="status"></p>
-      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><p id="born-what"></p><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button></div></section>
+      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><p id="born-what"></p><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div></section>
       <section id="fam"><div class="sub"><h3>Family tree</h3><button id="fam-open">Expand</button></div><div class="tree" id="tree"></div><button id="over">Start over</button></section>
     </div>
     <div id="pick" hidden>
@@ -71,6 +71,7 @@
     <div id="set"><div class="now"><strong id="look-name"></strong><p id="look-note"></p><div class="btns"><button id="reset" disabled>Reset style</button><button id="copy-look">Copy settings</button></div><textarea id="look-json" hidden readonly aria-label="Settings as text"></textarea></div><div id="groups"></div></div>
   </aside>
 </div>
+<dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
 <script src="genome.js"></script><script src="genetics.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="breeding.js"></script><script src="motor.js"></script><script src="player.js"></script><script src="learning.js"></script><script src="app.js"></script>
 </body>
 </html>

@@ -2,7 +2,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{background:var(--paper);color:var(--ink);font:400 15px/1.45 var(--sans);overflow:hidden;-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.45 var(--sans);overflow:hidden;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
 button,input,textarea,select{font:inherit;color:inherit}
 button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--paper);border-radius:3px;cursor:pointer;touch-action:manipulation}
 button:hover{border-color:var(--ink)}
@@ -85,6 +86,11 @@ canvas#view:active{cursor:grabbing}
 #vars button:first-child{border-radius:3px 0 0 3px;margin-left:0}#vars button:last-child{border-radius:0 3px 3px 0}
 #vars button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--paper);position:relative}
 #breed #var-note{margin:8px 0 14px;min-height:2.9em}
+#born .btns button{flex:auto;padding-left:8px;padding-right:8px;white-space:nowrap}
+dialog{max-width:min(400px,calc(100vw - 32px));padding:20px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px rgba(60,35,30,.28)}
+dialog::backdrop{background:rgba(52,38,47,.42)}
+dialog h2{font-size:21px}dialog p{margin:8px 0 18px;color:var(--soft)}dialog .btns{justify-content:flex-end}
+button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #go{width:100%;min-height:48px;font:500 18px var(--serif)}
 #breed #br-msg:not(:empty){margin-top:8px}#breed .bad{color:var(--red)!important}
 #born{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
