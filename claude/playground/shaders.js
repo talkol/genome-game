@@ -215,7 +215,7 @@ vec3 jungle(vec2 u){vec2 D;float y=outward(u,D),toSun=dot(D,uSun),sun=clamp(1.6*
       float on=step(.52,h.z)*step(end,y);c=mix(c,dark*1.1,on*smoothstep(e,-e,abs(x)-.0026)*E);c=mix(c,mix(dark,lit,.45),on*smoothstep(e,-e,length(l*vec2(1.,2.1))-.0125)*E);
       float big=vn(vec3(D*8.,y*4.))-.5,lump=fb(vec3(D*30.,y*15.))-.5,leaf=vn(vec3(D*170.,y*80.))-.5,edge=top+.14*big+.13*lump+.035*leaf-y,t=lump*2.2+leaf*.75+big*.8-.25*smoothstep(0.,-.2,edge);vec3 col=mix(dark*.92,mix(dark,lit,.45),smoothstep(-.1,-.04,-t));col=mix(col,mix(dark,lit,.85),smoothstep(.36,.42,-t));c=mix(c,col,smoothstep(e*1.4,-e*1.4,edge)*E);}}
   return c;}
-vec3 bg(vec2 u){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
+vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
   if(uBg==4)return jungle(u);
   if(uBg==1){ // a desert at dusk
@@ -227,8 +227,8 @@ vec3 bg(vec2 u){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
     float ang=atan(D.y,D.x)*11./6.2831853,id=floor(ang),h7=h2(vec2(mod(id+22.,11.),7.)),h8=h2(vec2(mod(id+22.,11.),8.)),far=abs(ang-id-.3-.4*h8)*1.237,wd=.05+.07*h7,butte=(.09+.1*h7)*smoothstep(wd,wd*.25,far)*step(.25,h7); // eleven places round the circle where a butte can stand
     for(int i=0;i<4;i++){float f=float(i),h=.0-f*.042+(fb(vec3(D*(3.+f),f*9.+3.))-.5)*(.42-.06*f)+(i==1?butte:0.);vec3 hc=mix(mix(uBgA,uBgB,.55),uGroundCol,.22+.24*f);hc=mix(hc,hc*.93,step(.52,fb(vec3(D*15.,y*26.+f*4.))));hc*=1.+.06*sun;c=mix(c,hc,smoothstep(e,-e,y-h));}
     return mix(c,uGroundCol,smoothstep(-.2,-.26,y));}
-  if(uBg==2){float r=length(p-vec2(-.12,.18));vec3 c=mix(uBgA,uBgB,smoothstep(0.,.95,r));float a=atan(p.x+.25,.95-p.y);float ray=smoothstep(.45,.8,vn2(vec2(a*13.+uTime*.05,1.)))*smoothstep(-.6,.6,p.y);c+=uBgA*.35*ray;
-    for(int i=0;i<3;i++){float f=float(i)+2.;vec2 g=p*f*5.+vec2(uYaw*f,uTime*.04*f);vec2 id=floor(g);float h=h2(id+f*7.);vec2 q=fract(g)-.5-(vec2(h2(id+3.),h2(id+5.))-.5)*.7;c+=uRimCol*.5*step(.72,h)*smoothstep(.05*(h+.2),.0,length(q))*(.5+.5*sin(uTime*1.3+h*40.));}return c;}
+  if(uBg==2){float r=length(p-vec2(-.12,.18));vec3 c=mix(uBgA,uBgB,smoothstep(0.,.95,r));float a=atan(p.x+.25,.95-p.y);float ray=smoothstep(.45,.8,vn2(vec2(a*13.+uTime*.05,1.)))*smoothstep(-.6,.6,p.y);c+=uBgA*.35*ray*open;
+    if(open>.01)for(int i=0;i<3;i++){float f=float(i)+2.;vec2 g=p*f*5.+vec2(uYaw*f,uTime*.04*f);vec2 id=floor(g);float h=h2(id+f*7.);vec2 q=fract(g)-.5-(vec2(h2(id+3.),h2(id+5.))-.5)*.7;c+=open*uRimCol*.5*step(.72,h)*smoothstep(.05*(h+.2),.0,length(q))*(.5+.5*sin(uTime*1.3+h*40.));}return c;}
   if(uBg==3){float y=u.y-uPitch*.12;vec3 c=mix(uBgB,uBgA,smoothstep(.05,.75,y));return c*(1.08-.35*dot(p,p));}
   return uBgA;}
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
@@ -261,7 +261,7 @@ vec3 neon(vec3 c,vec2 g,float r,float up,float s){float w,w2,fade=smoothstep(3.3
   vec3 hue=mix(uNeonA,uNeonB,smoothstep(.38,.62,fb2(g*.8+31.))),col=mix(hue,vec3(1),.25);
   vec2 k=g*5.,id=floor(k),f=fract(k)-.5;float h=h2(id+71.),dot1=length(f-(vec2(h2(id+3.),h2(id+8.))-.5)*.7),wd=fwidth(k.x)+fwidth(k.y),on=step(h,.3)*(.45+.55*sin(uTime*1.4+h*90.))*smoothstep(.9,.3,wd);
   float spot=on*(smoothstep(.05+wd*.4,.02,dot1)*1.5+.4*exp(-dot1*11.));
-  c=mix(c,c*.4+vec3(.185,.05,.32)*(.72+.56*fb2(g*1.3+5.)),fade*(.35+.65*uEarth)); /* violet earth */return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
+  c=mix(c,c*.4+vec3(.185,.05,.32)*(.72+.56*fb2(g*1.3+5.)),fade*(.35+.65*uEarth)); /* violet earth */return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+uNeonB*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
 float rim0(vec2 g,float r){return 3.*(.72+.56*fb(vec3(g/max(r,1e-4)*1.6,2.)))*mix(1.,1.5,step(1.5,uWide));} // how far the ground of a place reaches in this direction
 // the ground of an engraving: lines cut across it that swell where it is darker, and a second set across them in the shadow
 vec3 engrave(vec3 paper,vec3 earth,vec2 g,float dk,float sh){float cut=0.;for(int i=0;i<2;i++){float x=i==0?g.y*30.+g.x*7.+2.6*fb2(g*1.6):g.x*30.-g.y*11.+2.2*fb2(g*1.9+7.),fw=max(length(vec2(dFdx(x),dFdy(x))),1e-5)*uDpx*4.6,lod=log2(fw),l0=floor(lod),fr=lod-l0,v=x*exp2(-l0),t0=1.-abs(fract(v)-.5)*2.,t1=1.-abs(fract(v*.5+.25)-.5)*2.,t=mix(t0,max(1.-(1.-t1)*2.,0.),smoothstep(.5,1.,fr)),d=i==0?max(dk,sh*.62):sh*.5;t=1.-t;cut=max(cut,smoothstep(d+.12,d-.12,t)*smoothstep(.02,.08,d));}
@@ -289,7 +289,8 @@ void main(){
   // ground: cast shadow, pebbles and scratches. On land (uEarth) there is more of it and it reaches further, on patches of darker earth with fine grit
   vec3 rd=normalize(mat3(uInvV)*vec3((uv*2.-1.)*uTan,-1.));float tone=1.,rim=1e3;bool place=uBg==1||uBg==4,under=a1.z<5.;
   if(place&&!under&&min(uGround,1.)*1.5>=1.&&rd.z<-.01&&uEye.z>uGz){vec2 g=(uEye.xy+rd.xy*(uGz-uEye.z)/rd.z-uCtr.xy)/uR;float r=length(g);under=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4))<2.05;} // well inside the ground of a place
-  vec3 c=under?uGroundCol:bg(uv);
+  float open=1.;if(uBg==2&&rd.z<-.001&&uEye.z>uGz)open-=min(uGround,1.)*smoothstep(3.3,2.5,length(uEye.xy+rd.xy*(uGz-uEye.z)/rd.z-uCtr.xy)/uR/mix(1.,2.4,step(1.5,uWide))); // the ground of the night is solid: the lights that drift in the air and the shafts of light do not show through it
+  vec3 c=under?uGroundCol:bg(uv,open);
   if(uGround>.01&&rd.z<-.01&&uEye.z>uGz){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
     vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
     if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uGroundCol;if(uBg==1)c=mix(c,uShTint*1.5,.38*uEarth) /* violet dusk on the dune one stands on, so it stands out from those behind */;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
