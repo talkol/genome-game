@@ -101,6 +101,24 @@ const Player = (() => {
     if (poison) for (let i = 0; i < 7; i++) { const b = rnd(seed + i + 5) * TAU, l = r * (.6 + 1.1 * t) * (.6 + .6 * rnd(i + 15)); blob(g, x + Math.cos(b) * l, y + Math.sin(b) * l + r * t * t, r * .1 * (.7 + .7 * rnd(i + 25)), i, ...COL.venom, w * .5, { tall: 1.25 }); } g.globalAlpha = 1;
   }
 
+  // ---- blood, for the battle: drops that fly from the wound, fall and stay on the ground. Under water they hardly fall, and cloud the water instead. There are as many as the damage calls for, all of them small, so that they never hide what happens
+  const GORE = ['#b21f29', '#43101a'], drops = damage => damage > 0 ? Math.max(1, Math.round(.7 * damage)) : 0;
+  // damage: in hundredths of the full health, at: the wound in the world, out: the way along x that it faces, 1 or -1, q: seconds since the hit, size: how much of the world the picture holds, from its middle to its edge, v: how large to draw, project: from the world to the picture. The ground is at 0
+  function blood(g, { at, out, damage, q, size, wet, project, v, weight, seed }) {
+    const n = drops(damage), hard = clamp(damage / 60, 0, 1), w = (.8 + .7 * hard) * v * (weight || 1), G = 2.8 * size; if (q <= 0) return;
+    for (let i = 0; i < n; i++) {
+      const R = k => rnd(seed * 7 + i * 13 + k), t = q - .13 * R(1) * R(2), push = size * (.3 + .7 * R(3)) * (.6 + .5 * hard), a = -.5 + 2.3 * R(4), V = [out * Math.cos(a) * push, -push * (.05 + .8 * R(5) * R(5)), (.15 + Math.sin(Math.max(.1, a)) * (.6 + .5 * R(6))) * push], r = v * (1.7 + 3.6 * R(7) * R(8)) * (.9 + .5 * hard); if (t <= 0) continue;
+      if (wet) { // the water slows it down and it hardly sinks. The drop draws out into a strand, and the strand dissolves into a cloud that spreads and thins
+        const P = u => { u = Math.max(0, u); const k = (1 - Math.exp(-3 * u)) / 1.9, c = .045 * size * (Math.sin((4 + 4 * R(10)) * u + 9 * R(9)) - Math.sin(9 * R(9))); return project([at[0] + V[0] * k + c, at[1] + V[1] * k, Math.max(0, at[2] + (V[2] - .3 * push) * k - .045 * size * u * u + c * .7)]); }, p = P(t), wide = size * (.012 + .1 * (1 - Math.exp(-1.3 * t)) * (.5 + .8 * R(11))), px = Math.abs(project([at[0], at[1], at[2] + wide])[1] - project(at)[1]), haze = Math.min(1, t / .5) * clamp((3 - t) / 1.6, 0, 1), line = clamp((t - .07) / .2, 0, 1) * clamp(1.25 - 1.15 * t, 0, 1);
+        if (haze > 0) puff(g, p[0], p[1], Math.max(r * 2, px), '150,24,36', (.22 * haze / (1 + n / 60))); if (line > .02) { g.globalAlpha = .75 * line; pen(g, [0, 1, 2, 3].map(j => P(t - .1 * j * Math.min(1, 2 * t))), r * mix(.8, 1.7, clamp(t, 0, 1)), seed + i, GORE[0], { ends: [.5, .05], bend: .12 }); } g.globalAlpha = clamp(1.4 - 4.5 * t, 0, 1); if (g.globalAlpha > .02) blob(g, p[0], p[1], r * .8, seed + i, GORE[0], GORE[1], w * .8); g.globalAlpha = 1; continue;
+      }
+      const land = (V[2] + Math.sqrt(V[2] * V[2] + 2 * G * Math.max(0, at[2]))) / G, fly = u => project([at[0] + V[0] * u, at[1] + V[1] * u, Math.max(0, at[2] + V[2] * u - G * u * u / 2)]);
+      if (t < land) { const p = fly(t), b = fly(Math.max(0, t - .03)), dx = p[0] - b[0], dy = p[1] - b[1], s = clamp(Math.hypot(dx, dy) / (6 * r), 0, 1); blob(g, p[0], p[1], r * (1 + .5 * s), seed + i, GORE[0], GORE[1], w, { tall: 1 - .5 * s, turn: Math.atan2(dy, dx) }); }
+      else { g.globalAlpha = clamp((2.6 - (t - land)) / .6, 0, 1); const p = fly(land); blob(g, p[0], p[1], r * mix(1, 1.7, clamp((t - land) / .08, 0, 1)), seed + i, GORE[0], GORE[1], w * .8, { tall: .42, rough: .2 }); g.globalAlpha = 1; }
+    }
+    if (!wet && q < .26) { const m = Math.min(8, Math.ceil(n / 5)); g.globalAlpha = show(q, .26, .03, .14); for (let i = 0; i < m; i++) { const a = -.3 + 2 * rnd(seed + i * 5 + 3), l = size * (.1 + .16 * rnd(seed + i + 8)) * (.5 + .7 * hard), u = Math.min(1, q / .12), P = [.15, .6, 1].map(f => project([at[0] + out * Math.cos(a) * l * f * u, at[1] - .1 * l, Math.max(0, at[2] + Math.sin(a) * l * f * u)])); pen(g, P, (1.4 + 2.4 * hard) * v, seed + i, GORE[0], { ends: [.9, .1], bend: .08 }); } g.globalAlpha = 1; } // the first spurt
+  }
+
   // strokes that close in on x, y in three waves: something is being squeezed. d: seconds since the grip closed
   function press(g, x, y, unit, w, d) {
     const q = (d + .1) / .85; if (q <= 0 || q >= 1) return; const k = frac(q * 3), n = Math.floor(q * 3), at = (a, r) => [x + Math.cos(a) * r, y + Math.sin(a) * r]; g.globalAlpha = show(d + .1, .85, .1, .2) * Math.min(1, 4 * k, 4 * (1 - k));
@@ -154,6 +172,6 @@ const Player = (() => {
   function around(c, tip, centre) {
     const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; return [];
   }
-  return { at, loose, draw, impact, press, length, around, REST, LIFE };
+  return { at, loose, draw, blood, drops, length, around, REST };
 })();
 if (typeof module !== 'undefined') module.exports = Player;

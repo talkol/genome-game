@@ -2,7 +2,7 @@
 // so that the part that strikes meets the other body at the moment of the hit. Poses come from clips (see player.js). No interface; also runs in Node.
 // The world has x to the right, z up and the ground at 0. Side 0 stands on the left and side 1 on the right.
 const Arena = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, D = Math.PI / 180;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, FULL = 45, /* the damage, in hundredths of the other's health, at which a shove is at its hardest */ ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, D = Math.PI / 180;
   // a turn and a shift in three rows of four
   const mul = (a, b) => { const o = Array(12); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) o[4 * i + j] = a[4 * i] * b[j] + a[4 * i + 1] * b[4 + j] + a[4 * i + 2] * b[8 + j] + (j === 3 ? a[4 * i + 3] : 0); return o; }, app = (m, p) => [0, 4, 8].map(i => m[i] * p[0] + m[i + 1] * p[1] + m[i + 2] * p[2] + m[i + 3]);
   const back = m => { const t = [m[3], m[7], m[11]], o = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0]; for (let i = 0; i < 3; i++) o[4 * i + 3] = -(o[4 * i] * t[0] + o[4 * i + 1] * t[1] + o[4 * i + 2] * t[2]); return o; };
@@ -31,6 +31,7 @@ const Arena = (() => {
     if (a.fall !== null && T > a.fall) roll = ease((T - a.fall) / .85) * (a.swims ? 150 : 84) * D * sg;
     const c = body.center, h = c[2] - body.ground, z = about(a.face, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h), z), mul(about(0, tip, roll), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
     const put = () => { a.world = W; const B = a.bones; for (let i = 0; i < a.n; i++) { const o = 12 * i; for (let r = 0; r < 12; r += 4) { const x = W[r], y = W[r + 1], w = W[r + 2]; for (let j = 0; j < 4; j++) B[o + r + j] = x * raw[o + j] + y * raw[o + 4 + j] + w * raw[o + 8 + j] + (j === 3 ? W[r + 3] : 0); } } }; put();
+    if (play && !roll) { const dip = -.07 * a.size - points(a).reduce((m, p) => Math.min(m, p[2]), 1e9); if (dip > 0) { W = mul(shift(0, 0, dip), W); put(); } } // no move pushes a body into the ground
     if (roll) { const low = points(a).reduce((m, p) => Math.min(m, p[2]), 1e9), floor = a.alt * (1 - ease((T - a.fall) / 1.6)); W = mul(shift(0, 0, floor - low), W); put(); } // a body that has fallen lies on the ground
     return a;
   }
@@ -89,13 +90,13 @@ const Arena = (() => {
     const lead = .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } const hit = t0 + H; A.at = off; A.track.t0 = t0; if (d) B.track = { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 }; else B.track = null; // a dodge that comes too late does not get far
     // a miss stops short of the skin, and a dodge has to clear it
     let short = 0; if (!out.landed) { pose(A, hit); pose(B, hit); const P = points(B), t = kind === 'touch' ? [spot(A, fx.from, fx.end ?? 1)] : [hitAt], gap = Math.min(...P.map(p => Math.hypot(...p.map((v, i) => v - t[0][i])))), want = (slip ? .1 : .24) * small + .02 * A.size; if (gap < want || !slip) short = Math.max(0, slip ? want - gap : want); A.at = [off[0] - dir * short, off[1]]; if (!slip && B.size < 6 * A.size) B.shove = { t0: hit - .12, far: dir * .07 * B.size, spin: .05 * dir }; }
-    else if (out.damage) { const q = Math.min(1, out.damage / 60), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
+    else if (out.damage) { const q = Math.min(1, out.part / FULL), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
     if (c.swoop) A.track.pass = { at: H, from: Player.at(c, H, A.n).go[0], back: ratio > 1.8, side: ratio > 1.8 ? 0 : (A.side ? -1 : 1) * -.6 * (span(skin, 1)[1] - span(skin, 1)[0]) - (A.side ? -1 : 1) * .5 * (span(Q, 1)[1] - span(Q, 1)[0]) }; // a swoop flies on past the other, or turns back from something large
     if (out.back) A.shove = { t0: hit + .06, far: -dir * A.size * .08, spin: .1 };
     const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + .16; if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + 2 : 0);
     for (const a of [A, B]) if (a.track) { a.loose = Player.loose(a.rig).use(a.track.clip); }
     // what the camera has to hold: the attacker on its way, then both. Of something far bigger only what is near the hit
-    const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...see(A, Math.min(end, hit + .5)), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5)))];
+    const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...[.18, .34, .5, .75].flatMap(t => see(A, Math.min(end, hit + t))), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5)))];
     pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, first, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
   }
 
@@ -120,15 +121,15 @@ const Arena = (() => {
     for (const q of all) for (const p of points(q)) { const e = p.map((x, i) => x - v.at[i]), z = e[0] * v.bk[0] + e[1] * v.bk[1] + e[2] * v.bk[2]; if (z > a) a = z; if (z < b) b = z; r = Math.max(r, Math.hypot(...p.map((x, i) => x - s.base[i]))); }
     return { cam: { yaw: y, pitch, dist, at: v.at, pan: [pan[0] * un, pan[1] * un + un * low] }, opt: { full: v.dist, scale: s.scale, base: s.base, reach: Math.min(1.05 * r, 3.5 * s.scale), near: Math.max(.03 * dist, dist - a - .3 * s.scale), far: dist - b + .4 * s.scale } };
   }
-  // the marks over the picture: what each clip brings along, bubbles under water, and the mark of a hit, whose size and line follow the damage that was done. A miss leaves none
+  // the marks over the picture: what each clip brings along, bubbles under water, and blood from the wound, as much as the share of its health that was lost. A miss draws none
   function effects(g, W, H, { shot: s, T, cast, project, arena, out, dark, weight, time = T }) {
     const px = q => { const m = q.map((v, i) => v), a = project(m), k = s.scale / 4, f = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(d => { const b = project(m.map((v, i) => v + d[i])); return Math.hypot(b[0] - a[0], b[1] - a[1]) / k; }); return Math.max(...f); };
     if (arena === 'water') Player.draw(g, W, H, { clip: { place: 'water', size: 1.1 * s.scale, fx: null }, state: { go: [0, 0, 0], u: 0, after: 0 }, t: time, project, tip: null, count: 0, centre: s.base, unit: px(s.base), w: 1, dark, weight });
-    const done = out && out.damage ? clamp(out.damage / 60, .02, 1) : 0, v = clamp(Math.min(W, H) / 640, .62, 1.25), r = (11 + 80 * done) * v, w = (1.2 + 5.2 * done) * v * (weight || 1); for (const a of cast) {
+    const done = out && out.damage ? clamp(out.part / FULL, .02, 1) : 0, v = clamp(Math.min(W, H) / 640, .62, 1.25); for (const a of cast) {
       if (!a.state) continue; const c = a.track.clip, by = out && out.by === a.side, f = c.fx && (by ? !/hit|poison|squeeze/.test(c.fx.type) ? { ...c.fx, power: out.landed ? done : .15 } : null : c.fx), m = a.body.center; if (!f && !c.swoop && !c.rise && !c.dash) continue;
       Player.draw(g, W, H, { clip: { ...c, fx: f, place: c.swoop || c.rise ? c.place : 'land' }, state: a.state, t: T - a.track.t0, project: p => project(app(a.world, p)), tip: a.rig.tip, count: a.n, centre: [m[0] + a.state.off[0] * .6, m[1] + a.state.off[1] * .6, m[2] + a.state.off[2] * .6], unit: px(a.world ? app(a.world, m) : m), w: a.w, dark, weight });
     }
-    const q = T - s.hit + .05; if (done && out.landed) { const p = project(s.at); if (s.kind === 'coil') Player.press(g, p[0], p[1], r * .85, w * 1.1, q); else if (q > 0 && q < Player.LIFE) Player.impact(g, p[0], p[1], r, w, q, Math.round(s.hit * 97) % 61, out.attack.type === 'poison' || out.attack.type === 'acid', dark ? '#eef4f6' : '#34262f'); }
+    if (out && out.landed) for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
   }
   return { shot, effects, surface, actor, pose, spot, points, span, standoff, stage, frame, blend, clear, app, ease };
 })();
