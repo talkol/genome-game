@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Genome — Specimen Viewer</title><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><link rel="stylesheet" href="style.css"></head>
+<body><svg style="display:none"><defs>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h9m5 0h4M3 12h4m5 0h9M3 18h10m5 0h3"/><circle cx="14.5" cy="6" r="2.3"/><circle cx="9.5" cy="12" r="2.3"/><circle cx="15.5" cy="18" r="2.3"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+<symbol id="spin" viewBox="0 0 24 24"><path d="M6 16c-8-3-4-10 6-10 13 0 13 12 0 12m3-4-4 4 4 4"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+<symbol id="lib" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 4l6 16"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol><symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></symbol></defs></svg>
+<div id="shade"></div>
+<aside><header><svg viewBox="0 0 36 40" class="logo"><path d="M5 2c0 20 26 16 26 36M31 2C31 22 5 18 5 38M6 7h24M10 13h16M6 33h24M10 27h16"/></svg>Genome<button id="shut" aria-label="Close library"><svg><use href="#close"/></svg></button></header>
+<div class="filters"><div class="cap">Specimen library <b id="count">50</b></div><label class="find"><svg><use href="#search"/></svg><input type="search" placeholder="Search specimens" id="query" aria-label="Search specimens"></label>
+<nav id="filters"><button class="active">All</button><button>Earth</button><button>Originals</button></nav></div>
+<section id="list"></section><footer><button class="primary" id="paste"><svg><use href="#code"/></svg>Paste genome</button></footer></aside>
+<main><canvas id="view"></canvas>
+<div id="info"><button id="menu"><svg><use href="#lib"/></svg>Library</button><div class="cap" id="tag"></div><h1></h1><div id="meta"></div></div>
+<div id="tools"><button id="settings" title="Render settings"><svg><use href="#sliders"/></svg><span>Settings</span></button><button id="focus" aria-label="Toggle focus mode" title="Toggle focus mode"><svg><use href="#full"/></svg></button></div>
+<div id="rail"><button id="plusBtn" title="Zoom in" aria-label="Zoom in"><svg><use href="#plus"/></svg></button><button id="minusBtn" title="Zoom out" aria-label="Zoom out"><svg><use href="#minus"/></svg></button><hr><button id="resetBtn" title="Reset view" aria-label="Reset view"><svg><use href="#reset"/></svg></button><button id="orbit" title="Auto rotate" aria-label="Auto rotate"><svg><use href="#spin"/></svg></button><button id="play" title="Play motion" aria-label="Play motion"><svg viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z"/></svg></button><button id="photo" title="Save PNG" aria-label="Save PNG"><svg><use href="#cam"/></svg></button></div>
+<div id="bottom"><div id="styles"></div><div id="hint">Drag to rotate <i></i> Scroll to zoom</div></div>
+<div id="warning" hidden></div>
+<section id="panel" hidden><div class="heading">Render settings<button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></div><nav id="tabs"><button class="active">Surface</button><button>Effects</button><button>Motion</button></nav>
+<div id="surface" class="page"><label class="slider">Line width<output id="widthPxValue"></output><input type="range" min="0" max="3" step="0.05" value="1" id="widthPx"></label><label class="slider">Zoom response<output id="followValue"></output><input type="range" min="0" max="1" step="0.05" value="0.85" id="follow"></label><label class="slider">Joint blending<output id="blendValue"></output><input type="range" min="0" max="1" step="0.01" value="0.55" id="blend"></label><div id="shapeOptions"></div></div>
+<div class="page" hidden><label class="slider">Exposure<output id="exposureValue"></output><input type="range" min="0.65" max="1.35" step="0.01" value="1" id="exposure"></label><div id="options"></div></div>
+<div class="page" hidden><label class="playing">Animate specimen<input type="checkbox" id="moving"></label><label class="slider">Body movement<output id="bodyAmpValue"></output><input type="range" min="0" max="1" step="0.01" value="0.46" id="bodyAmp"></label><label class="slider">Limb movement<output id="limbAmpValue"></output><input type="range" min="0" max="1" step="0.01" value="0.62" id="limbAmp"></label><label class="slider">Speed<output id="speedValue"></output><input type="range" min="0.2" max="2" step="0.05" value="1" id="speed"></label><button id="rest">Return to rest pose</button><p>Joint motion is illustrative. Pause to inspect a pose or save a frame.</p></div>
+<button id="defaults">Restore defaults</button></section>
+</main>
+<dialog id="editor"><div class="heading">Genome editor<button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></div><p>Paste a v3 genome or edit the current specimen.</p><textarea spellcheck="false" aria-label="Genome text" id="dna" maxlength="150000"></textarea><div id="error" role="alert"></div><div class="actions"><button id="copy">Copy</button><button id="clear">Clear</button><button class="primary" id="apply">View genome</button></div></dialog>
+<script type="module" src="app.mjs"></script></body></html>

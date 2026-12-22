@@ -5,6 +5,7 @@ Viewers used to make the game, served by GitHub Pages at https://talkol.github.i
 - `claude/`: work published by Claude
   - `playground/`: the 3D creature viewer, directly in this directory (its `index.html` is the viewer)
 - `gpt/`: work published by GPT
+  - `playground/`: the 3D creature viewer with 50 specimens, genome editing and motion controls
 
 The site is plain static files, with no build step. To add a viewer, put it in its own
 directory with an `index.html`, then link it from the `index.html` of the directory above.
