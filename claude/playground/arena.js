@@ -12,13 +12,22 @@ const Arena = (() => {
     const { rig, els } = body, { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
     for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); }
     const strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
-    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, gape: 0, lips: undefined, state: null, w: 0 };
+    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0 };
   }
-  function clear(a) { a.track = a.shove = a.fall = a.state = null; a.w = a.gape = 0; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
+  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = null; a.w = a.gape = 0; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
 
   // puts a body into the pose it has T seconds into the shot. time and idle: the clock and the strength of its idle movement, dt: seconds since the last frame, null for a look ahead
   function pose(a, T, time = 0, idle = 0, dt = null) {
-    const { rig, body, track: k } = a, sg = a.side ? 1 : -1; let play = null, go = [0, 0, 0]; a.w = a.gape = 0; a.state = null; let X = null;
+    const u = a.fall === null ? -1 : T - a.fall; if (u <= 0) return act(a, T, time, idle, dt); // alive
+    const GO = .22, B = limp(a), k = ease(u / GO); if (k >= 1) { a.w = 0; a.state = null; a.gape = .45; } else { act(a, T, time, 0, dt); a.gape = lerp(a.gape, .45, k); } if (k >= 1) return B.put(u, a.bones), a; // dead
+    const L = B.put(u, a.last ||= new Float32Array(a.bones.length)); for (let i = 0; i < 12 * a.n; i++) a.bones[i] = lerp(a.bones[i], L[i], k); return a; // the strength leaves its joints
+  }
+  function limp(a) { // the fall of a dead body, see limp.js
+    if (a.limp && a.limp.from === a.fall) return a.limp; const gap = 1 / 40, at = T => Float32Array.from(act(a, T).bones), before = at(a.fall - gap), now = at(a.fall), v = a.shove && a.fall > a.shove.t0 ? a.shove.far / a.size : 0;
+    return a.limp = Object.assign(Limp.fall({ els: a.els, before, now, gap, skin: a.skin, size: a.size, wet: a.wet, push: clamp(5 * v, -.9, .9) }), { from: a.fall });
+  }
+  function act(a, T, time = 0, idle = 0, dt = null) {
+    const { rig, body, track: k } = a; let play = null, go = [0, 0, 0]; a.w = a.gape = 0; a.state = null; let X = null;
     if (k && T >= k.t0) {
       const c = k.clip, len = Player.length(c), t = T - k.t0, s = Player.at(c, Math.min(t, len + Player.REST - .002), a.n); a.w = ease(t / .28) * (1 - ease((t - len - .3) / .5)); if (k.part) { s.go = s.go.map(v => v * k.part); s.off = s.off.map(v => v * k.part); } a.state = s; go = s.go.slice(); if (k.pass && t > k.pass.at) { const p = k.pass; if (p.back) go[0] = p.from - .5 * (go[0] - p.from); go[1] += p.side * ease((t - p.at) / .55); } if (dt) a.loose.step(s, dt); a.gape = (s.mouth || 0) * a.w; a.lips = s.lips; play = { ...s, w: a.w, size: c.size, shell: c.tuck, loose: dt === null ? null : a.loose };
       const g = k.aim ? ease((t - k.aim.from) / (k.aim.to - k.aim.from)) * (1 - ease((t - k.aim.until) / .5)) : 0;
@@ -26,13 +35,11 @@ const Arena = (() => {
         const o = 12 * k.aim.anchor, A = Array.from(rig.pose(time, idle, { ...play, loose: null }).subarray(o, o + 12)), q = s.angles.slice(); for (const [i, v] of k.aim.turns) q[i] += v * g; play.angles = q; X = mul(A, back(rig.pose(time, idle, play).subarray(o, o + 12)));
       }
     }
-    const raw = X ? rig.pose(time, idle * (1 - a.w), play) : rig.pose(time, idle, play); let dx = 0, tip = 0, roll = 0;
+    const raw = X ? rig.pose(time, idle * (1 - a.w), play) : rig.pose(time, idle, play); let dx = 0, tip = 0;
     if (a.shove && T > a.shove.t0) { const u = T - a.shove.t0, v = a.shove; dx = v.far * ease(u / .13) * (1 - .4 * ease((u - .18) / .6)); tip = v.spin * Math.sin(u * 13) * Math.exp(-u * 4.5); } // knocked back
-    if (a.fall !== null && T > a.fall) roll = ease((T - a.fall) / .85) * (a.swims ? 150 : 84) * D * sg;
-    const c = body.center, h = c[2] - body.ground, z = about(a.face, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h), z), mul(about(0, tip, roll), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
+    const c = body.center, h = c[2] - body.ground, z = about(a.face, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h), z), mul(about(0, tip, 0), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
     const put = () => { a.world = W; const B = a.bones; for (let i = 0; i < a.n; i++) { const o = 12 * i; for (let r = 0; r < 12; r += 4) { const x = W[r], y = W[r + 1], w = W[r + 2]; for (let j = 0; j < 4; j++) B[o + r + j] = x * raw[o + j] + y * raw[o + 4 + j] + w * raw[o + 8 + j] + (j === 3 ? W[r + 3] : 0); } } }; put();
-    if (play && !roll) { const dip = -.07 * a.size - points(a).reduce((m, p) => Math.min(m, p[2]), 1e9); if (dip > 0) { W = mul(shift(0, 0, dip), W); put(); } } // no move pushes a body into the ground
-    if (roll) { const low = points(a).reduce((m, p) => Math.min(m, p[2]), 1e9), floor = a.alt * (1 - ease((T - a.fall) / 1.6)); W = mul(shift(0, 0, floor - low), W); put(); } // a body that has fallen lies on the ground
+    if (play) { const dip = -.07 * a.size - points(a).reduce((m, p) => Math.min(m, p[2]), 1e9); if (dip > 0) { W = mul(shift(0, 0, dip), W); put(); } } // no move pushes a body into the ground
     return a;
   }
   const spot = (a, i, f) => app(a.world, a.rig.tip(i, f)); // where a point of a segment is
@@ -47,7 +54,7 @@ const Arena = (() => {
 
   // ---- waiting, face to face
   function standoff(A, B, arena) {
-    for (const a of [A, B]) { clear(a); if (arena === 'water' && a.swims) a.alt = float(a); pose(a, 0); } const gap = .16 * (A.size + B.size), [, r] = span(points(A), 0), [l] = span(points(B), 0); A.at = [-gap / 2 - r, 0]; B.at = [gap / 2 - l, 0]; for (const a of [A, B]) pose(a, 0);
+    for (const a of [A, B]) { clear(a); a.wet = arena === 'water'; if (a.wet && a.swims) a.alt = float(a); pose(a, 0); } const gap = .16 * (A.size + B.size), [, r] = span(points(A), 0), [l] = span(points(B), 0); A.at = [-gap / 2 - r, 0]; B.at = [gap / 2 - l, 0]; for (const a of [A, B]) pose(a, 0);
     const P = [...points(A), ...points(B)]; return { t: 1e9, end: 1e9, first: P, then: P, base: middle(P), scale: reach(P), yaw: -.16 };
   }
   const middle = P => [0, 1, 2].map(i => { const [a, b] = span(P, i); return (a + b) / 2; }), reach = P => { const c = middle(P); return Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]))); };
@@ -55,7 +62,7 @@ const Arena = (() => {
   // ---- one attack. out: what Fight.act returned. Sets both actors up and returns the times and the views
   function stage(A, B, out, arena) {
     clear(A); clear(B); const c = out.attack.move.clip, d = out.defence && out.defence.move.clip, len = Player.length(c), fx = c.fx, H = (fx.at ?? c.hit ?? .5) * len + (fx.type === 'spray' ? .28 : 0), dir = A.side ? -1 : 1, wet = arena === 'water', small = Math.min(A.size, B.size), ratio = B.size / A.size;
-    for (const a of [A, B]) if (wet && a.swims) a.alt = float(a); A.track = { clip: c, t0: 0 }; pose(A, H);
+    for (const a of [A, B]) { a.wet = wet; if (wet && a.swims) a.alt = float(a); } A.track = { clip: c, t0: 0 }; pose(A, H);
     // which way it strikes: some bite or spray with the far end, and then have to turn their back
     const L = A.rig.tip(fx.from, fx.end ?? 1); if (fx.type === 'spray' ? fx.end !== 0 : /hit|poison/.test(fx.type) && L[0] - (A.body.center[0] + A.state.off[0]) > .12 * A.size) { A.face += Math.PI; pose(A, H); }
     // how the other body stands when it is hit. Something that dodges in time has left; something that dodges too late is still there
@@ -93,10 +100,10 @@ const Arena = (() => {
     else if (out.damage) { const q = Math.min(1, out.part / FULL), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
     if (c.swoop) A.track.pass = { at: H, from: Player.at(c, H, A.n).go[0], back: ratio > 1.8, side: ratio > 1.8 ? 0 : (A.side ? -1 : 1) * -.6 * (span(skin, 1)[1] - span(skin, 1)[0]) - (A.side ? -1 : 1) * .5 * (span(Q, 1)[1] - span(Q, 1)[0]) }; // a swoop flies on past the other, or turns back from something large
     if (out.back) A.shove = { t0: hit + .06, far: -dir * A.size * .08, spin: .1 };
-    const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + .16; if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + 2 : 0);
+    const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + .16; if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + (wet ? 3 : 2.3) : 0);
     for (const a of [A, B]) if (a.track) { a.loose = Player.loose(a.rig).use(a.track.clip); }
     // what the camera has to hold: the attacker on its way, then both. Of something far bigger only what is near the hit
-    const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...[.18, .34, .5, .75].flatMap(t => see(A, Math.min(end, hit + t))), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5)))];
+    const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...[.18, .34, .5, .75].flatMap(t => see(A, Math.min(end, hit + t))), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5))), ...(B.fall !== null ? by(see(B, end)) : []), ...(A.fall !== null ? see(A, end) : [])];
     pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, first, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
   }
 

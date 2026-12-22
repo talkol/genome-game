@@ -61,7 +61,7 @@ const Fight = (() => {
     out.part = part(out.damage, foe); out.backPart = part(out.back, me); if (d && d.mark === 'dazzled' && me.health > 0) put(me, i, 'dazzled'); return out;
   }
   // the end of a turn: poison and wounds do their work, then what was held back wears off
-  function finish(st) { const out = []; st.side.forEach((f, i) => { for (const k of Object.keys(f.marks)) { if (MARKS[k][2] && f.health > 0) out.push([i, k, wound(f, Math.max(1, Math.round(MARKS[k][2] / 100 * f.full.health)))]); if (--f.marks[k] <= 0) delete f.marks[k]; } }); st.turn++; return out; }
+  function finish(st) { const out = []; st.side.forEach((f, i) => { for (const k of Object.keys(f.marks)) { if (MARKS[k][2] && f.health > 0) out.push([i, k, wound(f, Math.max(1, Math.round(MARKS[k][2] / 100 * f.full.health)))]); if (--f.marks[k] <= 0) delete f.marks[k]; } }); if (!over(st)) st.turn++; return out; }
   const over = st => { const d = st.side.map(f => f.health <= 0); return d[0] || d[1] ? { winner: d[0] && d[1] ? -1 : d[0] ? 1 : 0 } : null; };
   // the pause between turns
   function recover(st) { for (const f of st.side) { f.energy = Math.min(f.full.energy, f.energy + f.rest + (f.rested ? f.idle : 0)); for (const k in f.glands) f.glands[k] = Math.min(f.full[k], f.glands[k] + f.refill); } }
