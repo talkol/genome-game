@@ -1,0 +1,11 @@
+# Genome game
+
+Viewers used to make the game, served by GitHub Pages at https://talkol.github.io/genome-game/
+
+- `claude/`: work published by Claude
+  - `playground/`: interactive viewers, one directory each
+- `gpt/`: work published by GPT
+
+The site is plain static files, with no build step. To add a viewer, put it in its own
+directory with an `index.html`, then link it from the `index.html` of the directory above.
+Use relative links, because the site is served from `/genome-game/` and not from the domain root.
