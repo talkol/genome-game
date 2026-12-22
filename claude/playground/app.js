@@ -3,9 +3,9 @@
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
   const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, right: false };
-  let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches;
+  let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches, tone = { land: 0, water: 0, air: 0 }, loose = null;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
-  const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; v.ground *= floor; v.pebbles *= floor; return v; };
+  const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; v.ground *= floor; v.pebbles *= floor; return tone.land + tone.water + tone.air ? Looks.scene(v, tone) : v; };
 
   // ---- settings: [key, label, max] is a switch with a strength; other shapes are named
   const GROUPS = [
@@ -83,7 +83,7 @@
     try { R.setBody(Body.build(Genome.develop(Genome.parse(rec.text), { curl: L.pose > .5 && !plain(rec) }), L)); c.width = W; c.height = H; const f = R.fit({ yaw, pitch }, W / H, 1.12); R.draw({ yaw, pitch, dist: f.dist, pan: f.pan }, L, { time: 0, dpr: 1, ss: 2 }); out.getContext('2d').drawImage(c, 0, 0); return out.toDataURL('image/jpeg', .86); }
     finally { [c.width, c.height] = was; if (cur) grow(); }
   }
-  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); if (act) frameMove(); touch(); }
+  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); loose = Player.loose(R.body.rig); if (act) loose.use(act.clip); builtFor = REBUILD.map(k => L[k]).join(); refit(); if (act) frameMove(); touch(); }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
   const defView = () => cur && cur.view || [-.5, .14];
   function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
@@ -96,23 +96,24 @@
   // ---- a learned move on the stage. The clip says what the body does; this fades it in and out, and keeps all of it in view
   let act = null, eye = null, wall = 0, gone = [0, 0];
   const near = (a, b, dt, k = 7) => a + (b - a) * (1 - Math.exp(-dt * k)), mid = (a, b, f) => ({ dist: a.dist + (b.dist - a.dist) * f, w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f, z: a.z + (b.z - a.z) * f, pan: [0, 1].map(i => a.pan[i] + (b.pan[i] - a.pan[i]) * f) });
-  function rested() { act = null; eye = null; wall = 0; gone = [0, 0]; floor = cur && cur.float ? 0 : 1; const g = $('fx').getContext('2d'); g.clearRect(0, 0, $('fx').width, $('fx').height); }
+  const sea = () => { const s = $('stage').dataset, v = tone.water < .5 ? '' : val('bg') === 0 ? 'pale' : 'deep'; if (s.sea !== v) s.sea = v; }; // the caption has to be read on dark water too
+  function rested() { act = null; eye = null; tone = { land: 0, water: 0, air: 0 }; sea(); wall = 0; gone = [0, 0]; floor = cur && cur.float ? 0 : 1; const g = $('fx').getContext('2d'); g.clearRect(0, 0, $('fx').width, $('fx').height); }
   function tilt(f) { // climbing is walking on a floor that has been turned upright, with its back away from the camera
     if (f < .002) return null; const y = defView()[0], a0 = Math.atan2(-Math.cos(y), Math.sin(y)), a = [a0 + .95, a0 - .95].sort((p, q) => Math.cos(q) - Math.cos(p))[0], n = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, X = n([1 - f, 0, -f]), z = [Math.cos(a) * f, Math.sin(a) * f, 1 - f], d = X[0] * z[0] + X[1] * z[1] + X[2] * z[2], Z = n(z.map((v, i) => v - d * X[i])), Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]]; return [0, 1, 2].map(i => [X[i], Y[i], Z[i]]);
   }
-  const posed = (c, s, w) => ({ ...s, w, size: c.size, shell: c.tuck });
+  const posed = (c, s, w, loose) => ({ ...s, w, size: c.size, shell: c.tuck, loose });
   function frameMove() { // look through the whole move once to see how much room it takes
-    const c = act.clip, rig = R.body.rig, n = dev.els.length, P = [], len = Player.length(c), N = c.loop ? 6 : 12; for (let i = 0; i < N; i++) { rig.pose(0, 0, posed(c, Player.at(c, len * i / N, n), 1)); P.push(...rig.points()); }
-    if (c.fx) { rig.pose(0, 0, posed(c, Player.at(c, len * (c.hit || .5), n), 1)); P.push(...Player.around(c, rig.tip)); }
+    const c = act.clip, rig = R.body.rig, n = dev.els.length, P = [], len = Player.length(c), N = c.loop ? 6 : 12, sim = act.live ? null : Player.loose(rig).use(c), M = c.loop ? Math.max(30, 3 * N) : 3 * N; for (let i = 0; i < M; i++) { const t = c.loop ? i / 15 : len * i / M, s = Player.at(c, t, n); if (sim) sim.step(s, c.loop ? 1 / 15 : len / M); else if (i % 3) continue; rig.pose(0, 0, posed(c, s, 1, sim)); if (i % 3 === 0) P.push(...rig.points()); }
+    if (c.fx) { rig.pose(0, 0, posed(c, Player.at(c, len * (c.hit || .5), n), 1)); P.push(...Player.around(c, rig.tip, R.body.center)); }
     const o = R.body.center; act.reach = Math.sqrt(P.reduce((m, p) => Math.max(m, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 + (p[2] - o[2]) ** 2), 0)); const [y, p] = defView(), v = $('view'), asp = v.width / v.height, was = act.fit; act.fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1, P, c.place === 'wall' ? tilt(1) : null);
     if (act.live && was && act.fit.w < was.w * 1.04 && act.fit.h < was.h * 1.04) act.fit = was; // attempts come and go quickly: do not let the camera follow each one
   }
-  function play(clip, o = {}) { const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; frameMove(); touch(); }
+  function play(clip, o = {}) { const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; if (loose) loose.use(clip); frameMove(); touch(); }
   function stop() { if (act) { act.on = false; act.paused = false; touch(); } }
   function advance(dt) { // dt in seconds
     const c = act.clip, n = dev.els.length; if (!act.paused) act.t += dt; act.w = Math.min(1, Math.max(0, act.w + (act.on ? dt : -dt) / .32)); const s = Player.at(c, act.t, n), m = act.from; if (m) { m.f = Math.min(1, m.f + dt / .3); const f = m.f * m.f * (3 - 2 * m.f), b = m.s, L = (x, y) => x + (y - x) * f; for (let i = 0; i < 3 * n; i++) s.angles[i] = L(b.angles[i], s.angles[i]); s.root = s.root.map((v, i) => L(b.root[i], v)); s.off = s.off.map((v, i) => L(b.off[i], v)); for (const k of ['yaw', 'pitch', 'roll']) s[k] = L(b[k], s[k]); if (m.f >= 1) act.from = null; }
-    act.now = s; const rests = cur.float ? 0 : 1, land = c.place === 'land' || c.place === 'wall'; floor = near(floor, act.on ? (land ? 1 : 0) : rests, dt); wall = near(wall, act.on && c.place === 'wall' ? 1 : 0, dt); eye = mid(eye || fit, act.on ? act.fit : fit, 1 - Math.exp(-dt * 6));
-    if (!act.on && act.w <= 0 && Math.abs(floor - rests) < .01 && wall < .004) { rested(); touch(); }
+    act.now = s; const rests = cur.float ? 0 : 1, land = c.place === 'land' || c.place === 'wall'; floor = near(floor, act.on ? (land ? 1 : 0) : rests, dt); for (const k in tone) tone[k] = near(tone[k], act.on && Looks.place(c) === k ? 1 : 0, dt, 5); sea(); loose.step(s, act.paused ? 0 : dt); wall = near(wall, act.on && c.place === 'wall' ? 1 : 0, dt); eye = mid(eye || fit, act.on ? act.fit : fit, 1 - Math.exp(-dt * 6));
+    if (!act.on && act.w <= 0 && Math.abs(floor - rests) < .01 && wall < .004 && tone.land + tone.water + tone.air < .01) { rested(); touch(); }
   }
   function effects(L) { // bubbles, streaks, impacts, sprays: a flat layer over the picture
     const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (!act || !act.now) return;
@@ -156,7 +157,7 @@
   }
   function paint(L, sample) { // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
     const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)), ss = Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality]));
-    const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w)), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
+    const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
   }
 
   // ---- compare styles

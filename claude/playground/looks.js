@@ -25,6 +25,18 @@ const Looks = (() => {
     mk('oil', 'Gouache', 'Thick dabs of paint, the line mostly lost in the brushwork.', { paint: 1, ink: .4, inkColour: .9, wobble: 1, detailInk: .25, bands: 4, soft: .3, bg: 1, bgA: '#9db7b0', bgB: '#efdcb4', groundCol: '#a49a70', shTint: '#5d5a86', light: '#fff0cc', mottle: 1.5, relief: .8, paper: .8, rim: .3, sat: 1.1, mute: .6, vignette: .2, pebbles: .3 }),
     mk('pixel', 'Pixel plate', 'The field plate resampled to a coarse grid with a small palette.', { pixel: .45, lineZoom: .3, paper: 0, wobble: 0, detailInk: .5, bands: 3, soft: 0, mottle: .5, relief: .2, sat: 1.15, mute: .6, vignette: 0 })
   ];
-  return { base, list, get: id => list.find(l => l.id === id) || list[0] };
+  // The backdrop says where a move happens: the warm paper of the field plate for land, blue-grey for water, nearly white for air.
+  // One set for each kind of backdrop (paper, desert, deep water, studio), and one for looks that are drawn on the dark.
+  const PLACE = {
+    land: [['#f8ead6', '#f0dcc4', '#e8d3b8'], ['#e9b98b', '#f8e2b8', '#d59b7c'], ['#5a4526', '#1d140a', '#4a3820'], ['#f7e6ca', '#ddc096', '#e0c6a0']],
+    water: [['#879fad', '#6f8998', '#768d9a'], ['#5f8197', '#a3bfca', '#587789'], ['#17405a', '#070d1e', '#17405a'], ['#8ea8b6', '#4f6b7c', '#647f8e']],
+    air: [['#f1f8fc', '#e2eff7', '#dce8ef'], ['#a9d2ea', '#f4fafd', '#c4d6df'], ['#5b8299', '#1b3346', '#4a6c80'], ['#f6fbfe', '#c6ddea', '#d3e2ea']]
+  }, NIGHT = { land: ['#43351f', '#191208', '#43351f'], water: ['#1a3a50', '#0a1723', '#1a3a50'], air: ['#48687c', '#1d3140', '#48687c'] };
+  const tones = Object.fromEntries(Object.keys(PLACE).map(k => [k, [...PLACE[k], NIGHT[k]].map(a => a.map(hex))]));
+  function scene(v, at) { // at: { land, water, air }, how far each has taken over, 0 to 1. Returns the values with their backdrop changed
+    const o = { ...v }, set = v.ui === 'dark' && v.bg !== 2 ? 4 : v.bg; for (const k in tones) { const w = at[k] || 0; if (w > .001) ['bgA', 'bgB', 'groundCol'].forEach((c, i) => { o[c] = o[c].map((x, j) => x + (tones[k][set][i][j] - x) * w); }); } return o;
+  }
+  const place = c => c.place === 'water' || c.place === 'air' ? c.place : 'land';
+  return { base, list, scene, place, get: id => list.find(l => l.id === id) || list[0] };
 })();
 if (typeof module !== 'undefined') module.exports = Looks;

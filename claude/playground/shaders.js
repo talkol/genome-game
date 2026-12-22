@@ -15,20 +15,23 @@ float fb2(vec2 p){return vn2(p)*.5+vn2(p*2.03+7.1)*.28+vn2(p*4.1+3.7)*.15+vn2(p*
   const SKINVS = `
 layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; layout(location=3) in vec4 a3;
 layout(location=4) in vec4 a4; layout(location=5) in vec4 a5; layout(location=6) in vec4 a6; layout(location=7) in vec4 a7; layout(location=8) in vec4 a8;
-uniform sampler2D uBones; uniform mat4 uVP;
-void skin(out vec3 P,out vec3 N){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
+uniform sampler2D uBones; uniform mat4 uVP; uniform vec2 uMouth; uniform vec3 uHinge,uLipX,uLipZ; // how far which mouth is open, where its corner is, and the ways inward and up there
+vec3 lips=vec3(0); // 1 on the lower jaw and 0 above it; how far the two have parted here; how far in from the lips
+void skin(out vec3 P,out vec3 N){vec3 b0=a0.xyz,n0=a1.xyz;
+  if(a8.z>0.&&a6.w<1.6){float who=floor(a8.w*.5);lips.z=(who>0.?a8.y-a3.y:a3.y)/a8.z;if(uMouth.x>.002&&who==uMouth.y){float my=.18+.035*sin(lips.z*2.6+.4);lips.xy=vec2(clamp(.5+(my-abs(a0.w-.5))/.07,0.,1.),uMouth.x*smoothstep(.9,.62,lips.z));
+    float t=lips.x*lips.y,c=cos(t)-1.,s=sin(t);vec3 D=b0-uHinge;vec2 d=vec2(dot(D,uLipX),dot(D,uLipZ)),m=vec2(dot(n0,uLipX),dot(n0,uLipZ));b0+=uLipX*(d.x*c-d.y*s)+uLipZ*(d.x*s+d.y*c);n0+=uLipX*(m.x*c-m.y*s)+uLipZ*(m.x*s+m.y*c);}}vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
   for(int i=0;i<3;i++){int b=int(a4[i]+.5)*3;float w=a5[i];r0+=w*texelFetch(uBones,ivec2(b,0),0);r1+=w*texelFetch(uBones,ivec2(b+1,0),0);r2+=w*texelFetch(uBones,ivec2(b+2,0),0);}
-  vec4 p=vec4(a0.xyz,1);P=vec3(dot(r0,p),dot(r1,p),dot(r2,p));N=vec3(dot(r0.xyz,a1.xyz),dot(r1.xyz,a1.xyz),dot(r2.xyz,a1.xyz));}
+  vec4 p=vec4(b0,1);P=vec3(dot(r0,p),dot(r1,p),dot(r2,p));N=vec3(dot(r0.xyz,n0),dot(r1.xyz,n0),dot(r2.xyz,n0));}
 `;
   const shadowVS = HEAD + SKINVS + `void main(){vec3 P,N;skin(P,N);gl_Position=uVP*vec4(P,1);}`;
   const shadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
 
   const surfVS = HEAD + SKINVS + `
-uniform mat4 uV; out vec3 vR,vN,vP; out vec4 vA,vB; out vec3 vC; out float vOwn,vFil; flat out vec4 vI,vK; out vec4 vE; flat out float vWrap;
-void main(){vec3 P,N;skin(P,N);vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat3(uV)*N;vA=vec4(a0.w,a3.xyz);vB=vec4(a3.w,a1.w,a2.w,0);vC=a2.rgb;vOwn=a2.w;vFil=a1.w;vI=a6;vK=a7;vE=a8;vWrap=a5.w;gl_Position=uVP*vec4(P,1);}`;
+uniform mat4 uV; out vec3 vR,vN,vP; out vec4 vA,vB; out vec3 vC; out float vOwn,vFil; flat out vec4 vI,vK; out vec4 vE; flat out float vWrap; out vec3 vLips;
+void main(){vec3 P,N;skin(P,N);vLips=lips;vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat3(uV)*N;vA=vec4(a0.w,a3.xyz);vB=vec4(a3.w,a1.w,a2.w,0);vC=a2.rgb;vOwn=a2.w;vFil=a1.w;vI=a6;vK=a7;vE=a8;vWrap=a5.w;gl_Position=uVP*vec4(P,1);}`;
 
   const surfFS = HEAD + NOISE + `
-in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap;
+in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap; in vec3 vLips;
 uniform sampler2D uMarkTex; uniform float uR,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 // lines below one pixel stop shrinking and fade instead, so they never break into dots
@@ -89,8 +92,10 @@ void main(){
       for(int i=0;i<2;i++){float sd=i==0?1.:-1.;float y=max(x*sd,0.);float f=p1*5.5-y*1.9+n1*1.1+float(i)*.45;float a=lw(f,mix(1.35,.55,y))*step(.015,x*sd)*step(.05,p1);float g=p1*11.-y*(1.2+2.2*n2)+n2*2.6;float b=lw(g,.5)*smoothstep(.3,.42,y)*step(0.,x*sd);l=max(l,max(a,b*.55));}
       l*=uVeins;alb=mix(alb,vec3(.45,.22,.42),l*.85);ink=l*.35;alpha=max(1.-.85*vK.y,l*.8);alb*=1.+.10*smoothstep(.5,.54,fb(q*4.+8.));}
     // mouth and nostrils
-    if(vE.z>0.&&flesh||vE.z>0.&&hard){float a=abs(ang-.5);float my=.18+.035*sin(s/vE.z*2.6+.4);float sm=s/vE.z;
-      float m=ln(a-my,1.15)*step(sm,.82)*step(-.9,sm);ink=max(ink,m*.95);float no=length(vec2((abs(ang-.5)-.335)*circ,s-vE.z*.02-rad*.12)/rad)-.085;ink=max(ink,inside(-no)*.8*step(-.4,sm));}
+    if(vE.z>0.&&flesh||vE.z>0.&&hard){float a=abs(ang-.5);float sm=vLips.z,my=.18+.035*sin(sm*2.6+.4),side=step(1.5,vE.w),bitten=vE.w-2.*floor(vE.w*.5+.01);
+      float gape=smoothstep(.02,.1,vLips.y);float m=ln(a-my,1.15)*step(sm,.82)*step(-.9,sm)*(1.-gape)*(1.-side);ink=max(ink,m*.95);
+      if(gape>0.){float f=vLips.x,tri=abs(fract(sm*4.5)-.5)*2.,bite=.05+.17*tri*bitten*smoothstep(.12,.3,vLips.y),e=min(f,1.-f),in1=smoothstep(.0,.035,e-.04)*gape; // inside: dark flesh, and teeth where the genome gives it some
+        float w=max(fwidth(e),1e-4),tooth=bitten*smoothstep(-w,w,bite-e);ink=mix(ink,0.,in1);alb=mix(alb,mix(vec3(.47,.15,.17),vec3(.2,.06,.09),smoothstep(.1,.42,e)),in1);alb=mix(alb,vec3(.96,.92,.82),tooth*in1);ink=max(ink,max(ln(e-.04,1.),bitten*ln(e-bite,.7)*step(.06,e))*gape);}float no=length(vec2((abs(ang-.5)-.335)*circ,s-vE.z*.02-rad*.12)/rad)-.085;ink=max(ink,inside(-no)*.8*step(-.4,sm)*(1.-side));}
   }
   if(web){float N=3.+floor(vE.w*.34),v=clamp(k,0.,1.),dd=fb(q*9.)-.5; // branching veins
     float x=(ang-.5)*(1.-.25*v)+.0,a=abs(fract((ang+dd*.10*v)*N)-.5),w1=mix(1.7,.55,v);float l=0.;

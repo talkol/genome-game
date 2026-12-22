@@ -106,7 +106,10 @@ const Body = (() => {
       push([pos[0], pos[1], pos[2], ang, n[0], n[1], n[2], fil, col[0], col[1], col[2], own, uEl, s, r, uPart, b[0], b[1], b[2], 0, w[0], w[1], w[2], wrapN, set, id, cover, kind, sk.gloss, sk.clear, sk.grain, sk.relief, emb[0], emb[1], emb[2], emb[3]]);
 
     const glow = new Set(dev.orgs.filter(o => o.type === 'lamp').map(o => o.e.id));
-    const mouthEl = dev.orgs.find(o => o.type === 'mouth' && !o.e.host)?.e;
+    const mouthOrg = dev.orgs.find(o => o.type === 'mouth' && !o.e.host), mouthEl = mouthOrg?.e, toothed = o => (o.o.spec.tooth || 0) > .45 ? 1 : 0; // a mouth is drawn on the skin, and can open along that line
+    const mouths = [], lips = {}; for (const o of dev.orgs) if (o.type === 'mouth') { // mouths that can open: at the front of the body, or at the end of a neck or snout
+      const e = o.e, main = o === mouthOrg, X = e.F.slice(0, 3).map(v => main ? v : -v), Z = e.F.slice(6), z = e.L * .55, lip = main ? e.p : e.q; if (main ? e.k : !e.host && !e.ch.host || e.k < e.ch.els.length - 1) continue; const n = main ? 0 : mouths.filter(m => m.n).length + 1;
+      mouths.push({ id: e.id, n, hinge: V.add(V.add(lip, X, .82 * z), Z, -.3 * Genome.stat(e.h, main ? .45 : .7)), x: X, z: Z }); if (n) lips[e.ch.id] = [-1e3, e.s0 + e.L, z, 2 * n + toothed(o)]; }
     const root = chains[0], shoulder = (() => { const c = root.els.filter(e => e.k > 0 || root.els.length < 3); if (!c.length) return root.els[0]; const w = e => Math.max(...e.h) * Math.max(...e.w), top = Math.max(...c.map(w)), far = root.len * (root.els.length > 12 ? .13 : 0); return c.find(e => w(e) > top * .62 && e.s0 >= far) || c[0]; })(), emS = Math.min(Math.max(...shoulder.h), Math.max(...shoulder.w), (root.els.length > 12 ? 9 : 1.2) * shoulder.L) * (.36 + .3 * smooth(12, 30, root.els.length));
 
     const fades = id => marks.some(k => k.form === 'gradient' && k.args[0] === id);
@@ -159,7 +162,7 @@ const Body = (() => {
         const zone = clamp(c.rMax * 1.6 / e.L, .1, .5); let b1 = e.id, w1 = 0; if (pv && t < zone) { b1 = pv.id; w1 = .5 * (1 - t / zone); } else if (nx && t > 1 - zone) { b1 = nx.id; w1 = .5 * (1 - (1 - t) / zone); }
         const ob = oth ? (oth[0] === c.host?.ch ? c.host.id : oth[0].smp[0].e.id) : e.id, hard = e.S.tis.shell > .15, r = Math.sqrt(row.w * row.h);
         const kind = (blade ? KIND.blade : hard ? KIND.hard : KIND.flesh) + (glow.has(e.id) ? .5 : 0);
-        const emb = [c === root && Math.abs(row.s - shoulder.s0 - shoulder.L * .45) < Math.max(emS * 4, shoulder.L * 1.6) ? shoulder.s0 + shoulder.L * .45 : -1e3, emS, mouthEl && e.ch === mouthEl.ch && e.k <= mouthEl.k + 1 ? mouthEl.L * .55 : -1, 0];
+        const emb = [c === root && Math.abs(row.s - shoulder.s0 - shoulder.L * .45) < Math.max(emS * 4, shoulder.L * 1.6) ? shoulder.s0 + shoulder.L * .45 : -1e3, emS, mouthEl && e.ch === mouthEl.ch && e.k <= mouthEl.k + 1 ? mouthEl.L * .55 : -1, mouthOrg ? toothed(mouthOrg) : 0]; if (lips[c.id]) emb.splice(0, 4, ...(e.k >= c.els.length - 2 ? lips[c.id] : [-1e3, 0, -1, lips[c.id][3]]));
         vert(p, i / N, nn, fil, col, own, e.k + clamp((row.s - e.s0) / e.L, .0005, .9995), row.s, r, (e.i + clamp((row.s - e.s0) / e.L, 0, 1)) / e.n, [e.id, b1, ob], [own * (1 - w1), own * w1, 1 - own], wrapN, setFor(e.S.skin, e.mod, e.i, e.n), c.group, COVERS[sk.cover] ?? 0, kind, sk, emb);
       }
       const list = skinOf(c.els[0].S.skin).clear >= .3 ? lists.clear : lists.solid;
@@ -236,7 +239,7 @@ const Body = (() => {
     const tex = new Float32Array(16 * 4 * Math.max(sets.length, 1));
     sets.forEach((m, r) => m.forEach((k, i) => { const o = (r * 16 + i * 3) * 4; tex.set([FORMS[k.form] || 0, k.count, k.width, k.phase, ...hsl(k.hue, k.sat, k.lum), k.alpha, k.sharp, k.jitter || 0, 0, 0], o); }));
     const feet = chains.filter(c => c.host && c.side !== 'mid').map(c => Math.min(...c.smp.map(s => s.p[2] - Math.min(s.w, s.h) * .9))), fz = feet.length ? Math.min(...feet) : 1e9, ground = fz < lo[2] + (hi[2] - lo[2]) * .3 ? fz : lo[2];
-    return { ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi) };
+    return { ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, mouths, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi) };
   }
 
   // ---- idle motion: breathing, swaying necks and tails, slow wingbeats
@@ -248,6 +251,10 @@ const Body = (() => {
     const flap = chains.map(c => c.host && !planted.has(c.id) && c.side !== 'mid' && !c.host.host && c.bud.around < 85 && c.len > (hi[0] - lo[0]) * .28);
     const anchor = a0 >= 0 ? a0 : Math.floor(chains[0].els.length * .4), root = chains[0].els, out = new Float32Array(256 * 12), F = [], P = [], det = els.map(e => e);
     const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+    // parts that hang loose when a move does not drive them: tails, trunks, ears, feelers, arms, and legs that carry nothing. player.js moves them
+    const bends = e => e.S.flex[1] - e.S.flex[0] > 4 || e.S.swing[1] - e.S.swing[0] > 4, sheet = new Set(dev.panels.flatMap(p => [p.a, p.b]).filter(Boolean).map(c => c.id)), up = (c, f) => { for (let h = c; h; h = h.host && h.host.ch) if (f(h)) return true; return false; }, parts = [];
+    { const from = a1 >= 0 ? a1 + 1 : Math.ceil(root.length * .45), tail = root.slice(from); if (tail.length > 1 && tail.some(bends)) parts.push({ ids: tail.map(e => e.id), tail: 1 }); }
+    for (const c of chains) { if (!c.host || !c.els.some(bends) || c.median && c.host.ch === chains[0] && c.host.k === 0 && c.els.length < 4 && c.els[0].F[0] < -.3) continue; /* jaws are held shut or open, not loose */ parts.push({ ids: c.els.map(e => e.id), leg: up(c, h => planted.has(h.id)), vane: up(c, h => sheet.has(h.id) || flap[h.id]) || chains.some(k => sheet.has(k.id) && up(k, h => h === c)), on: c.host.id, tail: c.median && c.host.ch === chains[0] && c.host.k >= root.length - 2 }); }
     // play: { w: how far a learned move has taken over, 0 to 1, angles: flex, swing and twist of every segment, root: place and turn of the first segment, size, off, yaw, pitch, roll }
     const self = { planted: planted.size > 1, pose(time, amt, play) {
       const pw = play ? play.w : 0; amt *= 1 - pw;
@@ -271,6 +278,13 @@ const Body = (() => {
         const X = unit(L.slice(0, 3)), y = L.slice(3, 6), d = X[0] * y[0] + X[1] * y[1] + X[2] * y[2], Y = unit([y[0] - d * X[0], y[1] - d * X[1], y[2] - d * X[2]]); C = [...X, ...Y, X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
         const h = Genome.app(still, p0), k = Genome.app(C, p0), to = [0, 1, 2].map(i => (h[i] + rest[i]) * (1 - pw) + (p0[i] + q[i] * play.size + play.off[i]) * pw); co = [to[0] - k[0], to[1] - k[1], to[2] - k[2]];
       }
+      if (pw && play.loose) { // loose parts lag behind, and carry whatever hangs from them along
+        const L = play.loose, F0 = F.slice(), moved = []; for (const e of els) {
+          const i = e.id, r = rel[i], g = r && L.weight(i); if (!r || !g && !moved[r.P]) continue; let f = F[i];
+          if (moved[r.P]) { f = Genome.mul(F[r.P], Genome.mul(T(F0[r.P]), F0[i])); const d = Genome.app(F[r.P], r.p); P[i] = [P[r.P][0] + d[0], P[r.P][1] + d[1], P[r.P][2] + d[2]]; }
+          if (g) { const p = Genome.app(C, P[i]), W = Genome.mul(C, f), M = L.follow(i, W, [p[0] + co[0], p[1] + co[1], p[2] + co[2]]); f = Genome.mul(T(C), Genome.mul(M, W)); } F[i] = f; moved[i] = 1;
+        } L.done();
+      }
       const br = amt * (.5 + .5 * Math.sin(time * 1.9)) * .022;
       for (const e of els) {
         const f = Genome.mul(C, F[e.id]), pp = Genome.app(C, P[e.id]), p = [pp[0] + co[0], pp[1] + co[1], pp[2] + co[2]], b = !e.host && e.S.tis.cavity > .25 ? 1 + br : 1, g = [f[0], f[1], f[2], f[3] * b, f[4] * b, f[5] * b, f[6] * b, f[7] * b, f[8] * b];
@@ -285,7 +299,7 @@ const Body = (() => {
     // where a point of a segment is in the last pose: f runs from its start to its end
     tip(i, f) { const e = els[i] || els[0], o = e.id * 12, x = [0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * f); return [0, 1, 2].map(k => out[o + 4 * k] * x[0] + out[o + 4 * k + 1] * x[1] + out[o + 4 * k + 2] * x[2] + out[o + 4 * k + 3]); },
     // points around the whole body in the last pose, for framing
-    points() { const P = []; for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length };
+    points() { const P = []; for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length, parts, joints: els.map(e => [Math.max(-e.S.swing[0], e.S.swing[1]), Math.max(-e.S.flex[0], e.S.flex[1])]) };
     return self;
   }
   return { build };
