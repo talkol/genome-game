@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
-  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, right: false };
+  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, right: false };
   let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, still = calm.matches;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
   const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; if (cur && cur.float) v.ground = v.pebbles = 0; return v; };
@@ -55,27 +55,35 @@
   const copy = async (text, btn, fail) => { const t = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); } catch { fail(); } };
 
   // ---- creatures
-  const thumb = i => { const c = i % 8, r = i >> 3, n = Math.ceil(DATA.length / 8); return `background-image:url(thumbs.jpg);background-position:${c / 7 * 100}% ${n > 1 ? r / (n - 1) * 100 : 0}%`; };
-  function buildList(q = '') {
-    const box = $('list'), g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
-    DATA.forEach((d, i) => { if (q && !(d.name + ' ' + d.group + ' ' + d.blurb).toLowerCase().includes(q)) return; if (!g.has(d.group)) g.set(d.group, []); g.get(d.group).push([d, i]); });
-    for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(([d, i]) => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(i); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === S.id) b.setAttribute('aria-current', 'true'); b.onclick = () => show(d.id); return el('li', {}, b); })));
+  const find = id => id === 'custom' ? S.custom : DATA.find(d => d.id === id) || Breeding.find(id);
+  const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(thumbs.jpg);background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
+  function fill(box, q, now, pick) {
+    const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
+    for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred in this session' : 'Pasted in this session'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
+    for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
+  const buildList = () => fill($('list'), $('find').value, S.id, id => show(id));
   const wait = () => new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
   const say = t => { $('load').textContent = t; $('load').hidden = !t; };
   const msg = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
 
   let token = 0;
   async function show(id, keep) {
-    const rec = id === 'custom' ? S.custom : DATA.find(d => d.id === id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
+    const rec = find(id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
-    if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); // only library creatures can be linked to
     if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
     try { grow(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
     if (!$('cmp').hidden) compare();
   }
-  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !cur.id?.startsWith('c-') }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); touch(); }
+  const plain = r => r.plain ?? r.id.startsWith('c-'); // the concept sheet's creatures are drawn in the pose their genome gives them
+  async function snap(rec) { // a library picture of any genome: drawn on the stage canvas between two frames
+    if (!R) return ''; await wait(); const c = $('view'), W = 320, H = 240, L = { ...Looks.get('plate').v, motion: 0, ...(rec.float ? { ground: 0, pebbles: 0 } : {}) }, out = el('canvas', { width: W, height: H }), [yaw, pitch] = rec.view || [-.5, .14], was = [c.width, c.height];
+    try { R.setBody(Body.build(Genome.develop(Genome.parse(rec.text), { curl: L.pose > .5 && !plain(rec) }), L)); c.width = W; c.height = H; const f = R.fit({ yaw, pitch }, W / H, 1.12); R.draw({ yaw, pitch, dist: f.dist, pan: f.pan }, L, { time: 0, dpr: 1, ss: 2 }); out.getContext('2d').drawImage(c, 0, 0); return out.toDataURL('image/jpeg', .86); }
+    finally { [c.width, c.height] = was; if (cur) grow(); }
+  }
+  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); touch(); }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
   const defView = () => cur && cur.view || [-.5, .14];
   function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
@@ -84,7 +92,7 @@
     const c = $('view'), h = c.clientHeight || 1, asp = c.width / c.height, foot = $('foot').offsetHeight, top = 64, free = Math.max(.35, (h - foot - top) / h), ty = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1) / asp, tx = ty * asp;
     const wide = fit.w / tx, tall = fit.h / ty / free, d = Math.max(wide, tall) + fit.z, dist = d * cam.zoom, un = 2 * dist * ty; return { yaw: cam.yaw, pitch: cam.pitch, dist, full: d, pan: [fit.pan[0] + cam.px * dist * ty, fit.pan[1] + un * (foot - top) / h / 2 + cam.py * dist * ty] };
   }
-  const step = d => { const i = DATA.findIndex(x => x.id === S.id); show(DATA[(i + d + DATA.length) % DATA.length].id); };
+  const step = d => { const L = Breeding.find(S.id) ? Breeding.list : DATA, i = L.findIndex(x => x.id === S.id); show(L[(i + d + L.length) % L.length].id); }; // arrows walk the library, or the creatures bred so far
 
   // ---- camera input
   let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0;
@@ -107,7 +115,7 @@
   const STILL = 16; let auto = phone.matches ? .8 : 1, roof = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0, quickened = false, rest = 0, spent = 0; const ratio = () => Math.min(devicePixelRatio || 1, 3), touch = () => { dirty = true; settle = STILL + 1; rest = performance.now() + 140; spent = 0; };
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
-    requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || R.gl.isContextLost()) { last = 0; return; } size();
+    requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
     const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2; last = t;
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
@@ -137,45 +145,55 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  function panel(side, on) { if (on && phone.matches) panel(side === 'left' ? 'right' : 'left', false); S[side] = on; $(side).hidden = !on; $(side === 'left' ? 'b-lib' : 'b-set').setAttribute('aria-expanded', on); touch(); }
+  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['right', 'Rendering', 'Drawing style, line, light and colour']], other = { left: ['breed'], breed: ['left'], right: [] };
+  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); touch(); }
+  function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
+  function buildMenu() {
+    for (const [k, name, note] of MENU) { const b = el('button', {}, el('strong', { textContent: name }), el('span', { textContent: note })); b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', 'false'); b.tabIndex = -1; b.onclick = () => { menu(false); panel(k, $(k).hidden); $('b-menu').focus(); }; $('menu').append(b); }
+    const items = [...$('menu').children]; $('b-menu').onclick = () => { menu($('menu').hidden); if (!$('menu').hidden) items[0].focus(); };
+    $('menu').onkeydown = e => { const i = items.indexOf(document.activeElement), n = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key]; if (n !== undefined) { e.preventDefault(); items[(n + items.length) % items.length].focus(); } else if (e.key === 'Tab') menu(false); };
+    document.addEventListener('pointerdown', e => { if (!$('menu').hidden && !e.target.closest('#menu,#b-menu')) menu(false); });
+  }
+  function describe(text) { const G = Genome.parse(text), d = Genome.develop(G, {}); return { name: String(G.name || 'Unnamed').replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase()), blurb: `${d.els.length} segments, ${d.panels.length} membranes, ${d.orgs.length} organs.`, text, float: d.chains.some(c => c.host && c.side !== 'mid') ? 0 : 1, notes: d.notes, size: d.els.length }; }
   function tab(which) { for (const k of ['lib', 'paste']) { const on = k === which; $('tab-' + k).setAttribute('aria-selected', on); $('tab-' + k).tabIndex = on ? 0 : -1; $('pane-' + k).hidden = !on; } }
   function growText() {
     const text = $('text').value; if (!text.trim()) { msg('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); return; }
     try {
-      const G = Genome.parse(text), d = Genome.develop(G, {}); const hit = DATA.find(x => x.text.trim() === text.trim());
-      const nm = String(G.name || 'Unnamed').replace(/[-_]+/g, ' '), feet = d.chains.some(c => c.host && c.side !== 'mid'); S.custom = { id: 'custom', name: nm, blurb: `${d.els.length} segments, ${d.panels.length} membranes, ${d.orgs.length} organs.`, text, float: feet ? 0 : 1 };
-      show(hit ? hit.id : 'custom', true); msg(['Grown: ' + d.els.length + ' segments.', ...d.notes].join(' '));
+      const { notes, size, ...r } = describe(text), hit = [...DATA, ...Breeding.list].find(x => x.text.trim() === text.trim()); S.custom = { ...r, id: 'custom' };
+      show(hit ? hit.id : 'custom', true); msg(['Grown: ' + size + ' segments.', ...notes].join(' '));
     } catch (e) { msg(e.message, true); }
   }
   function wire() {
-    $('b-lib').onclick = () => panel('left', $('left').hidden); $('b-set').onclick = () => panel('right', $('right').hidden); document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $(b.dataset.close === 'left' ? 'b-lib' : 'b-set').focus(); }; });
+    document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $('b-menu').focus(); }; });
     $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
-    $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); document.querySelector('.tabs').onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
-    $('find').oninput = e => buildList(e.target.value); $('grow').onclick = growText; $('clear').onclick = () => { $('text').value = ''; msg(''); $('text').focus(); }; $('text').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) growText(); };
+    $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); $('tab-lib').parentNode.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
+    $('find').oninput = buildList; $('grow').onclick = growText; $('clear').onclick = () => { $('text').value = ''; msg(''); $('text').focus(); }; $('text').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) growText(); };
     $('text').addEventListener('paste', () => setTimeout(growText, 0));
     $('copy-genome').onclick = e => copy($('text').value, e.currentTarget, () => { $('text').select(); msg('Copying is blocked here. The text is selected, so you can copy it yourself.'); });
     $('reset').onclick = () => setLook(S.look); $('copy-look').onclick = e => { const j = JSON.stringify({ style: look().name, changes: S.over }, null, 1); copy(j, e.currentTarget, () => { const t = $('look-json'); t.hidden = false; t.value = j; t.select(); }); };
-    addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('cmp').hidden) closeCmp(); else if (phone.matches) { panel('left', false); panel('right', false); } } });
-    addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id !== S.id && (id === 'custom' ? S.custom : DATA.some(d => d.id === id))) show(id); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
+    addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id !== S.id && DATA.some(d => d.id === id)) show(id); });
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
 
   // ---- nothing is stored: a refresh starts over. This state is only handed across when the page itself is updated while open
-  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, right: S.right, cam: { ...cam } });
+  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, right: S.right, cam: { ...cam } });
   async function start(kept) {
     const s = kept && kept.id ? kept : null; try { localStorage.removeItem('genome-viewer-1'); } catch { } // left by earlier versions
     const nav = performance.getEntriesByType('navigation')[0]; if (!s && nav && nav.type === 'reload') history.replaceState(null, '', location.pathname + location.search); // a link opens its creature, a refresh does not
     for (const e of document.querySelectorAll('input,textarea,select')) e.autocomplete = 'off'; $('text').value = '';
     if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
     try { const r = await fetch('genomes.json'); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
-    const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; if (S.id === 'custom' ? !S.custom : !DATA.some(d => d.id === S.id)) S.id = 'c-reedwalker';
-    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
+    const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; buildMenu();
+    Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
+    if (!find(S.id)) S.id = 'c-reedwalker';
+    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
   }
   window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch };
-  const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), draft: $('text').value }));
+  const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), draft: $('text').value }));
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 })();
