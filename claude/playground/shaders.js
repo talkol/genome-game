@@ -170,7 +170,7 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
+uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
 uniform vec2 uGo,uSun;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
@@ -215,6 +215,7 @@ vec3 jungle(vec2 u){vec2 D;float y=outward(u,D),toSun=dot(D,uSun),sun=clamp(1.6*
       float on=step(.52,h.z)*step(end,y);c=mix(c,dark*1.1,on*smoothstep(e,-e,abs(x)-.0026)*E);c=mix(c,mix(dark,lit,.45),on*smoothstep(e,-e,length(l*vec2(1.,2.1))-.0125)*E);
       float big=vn(vec3(D*8.,y*4.))-.5,lump=fb(vec3(D*30.,y*15.))-.5,leaf=vn(vec3(D*170.,y*80.))-.5,edge=top+.14*big+.13*lump+.035*leaf-y,t=lump*2.2+leaf*.75+big*.8-.25*smoothstep(0.,-.2,edge);vec3 col=mix(dark*.92,mix(dark,lit,.45),smoothstep(-.1,-.04,-t));col=mix(col,mix(dark,lit,.85),smoothstep(.36,.42,-t));c=mix(c,col,smoothstep(e*1.4,-e*1.4,edge)*E);}}
   return c;}
+vec3 desert(){return mix(uGroundCol,uShTint*1.5,uViolet);} // the sand at dusk, violet on land
 vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
   if(uBg==4)return jungle(u);
@@ -225,8 +226,9 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
     vec2 n=vec2(SIDE(uSun),y-.2);float nd=length(n);c+=uBgB*.3*exp(-nd*3.2);c=mix(c,vec3(1.,.97,.86),smoothstep(e,-e,nd-.1)*uEarth); // no sun, moon or clouds under water
     float cl=smoothstep(.56,.6,fb(vec3(D*3.4,y*7.+uTime*.004)))*smoothstep(-.05,.2,y)*smoothstep(1.6,.7,y)*uEarth;c=mix(c,mix(c,vec3(1.,.9,.84),.45),cl*.7);
     float ang=atan(D.y,D.x)*11./6.2831853,id=floor(ang),h7=h2(vec2(mod(id+22.,11.),7.)),h8=h2(vec2(mod(id+22.,11.),8.)),far=abs(ang-id-.3-.4*h8)*1.237,wd=.05+.07*h7,butte=(.09+.1*h7)*smoothstep(wd,wd*.25,far)*step(.25,h7); // eleven places round the circle where a butte can stand
-    for(int i=0;i<4;i++){float f=float(i),h=.0-f*.042+(fb(vec3(D*(3.+f),f*9.+3.))-.5)*(.42-.06*f)+(i==1?butte:0.);vec3 hc=mix(mix(uBgA,uBgB,.55),uGroundCol,.22+.24*f);hc=mix(hc,hc*.93,step(.52,fb(vec3(D*15.,y*26.+f*4.))));hc*=1.+.06*sun;c=mix(c,hc,smoothstep(e,-e,y-h));}
-    return mix(c,uGroundCol,smoothstep(-.2,-.26,y));}
+    float V=min(uViolet*3.,1.);vec3 dune=desert(); // on land the mountains have the colour of the ground, the far ones with a little more haze
+    for(int i=0;i<4;i++){float f=float(i),h=.0-f*.042+(fb(vec3(D*(3.+f),f*9.+3.))-.5)*(.42-.06*f)+(i==1?butte:0.);vec3 hc=mix(mix(uBgA,uBgB,.55),dune,mix(.22+.24*f,.88+.04*f,V));hc=mix(hc,hc*.93,step(.52,fb(vec3(D*15.,y*26.+f*4.))));hc*=1.+.06*sun;c=mix(c,hc,smoothstep(e,-e,y-h));}
+    return mix(c,dune,smoothstep(-.2,-.26,y));}
   if(uBg==2){float r=length(p-vec2(-.12,.18));vec3 c=mix(uBgA,uBgB,smoothstep(0.,.95,r));float a=atan(p.x+.25,.95-p.y);float ray=smoothstep(.45,.8,vn2(vec2(a*13.+uTime*.05,1.)))*smoothstep(-.6,.6,p.y);c+=uBgA*.35*ray*open;
     if(open>.01)for(int i=0;i<3;i++){float f=float(i)+2.;vec2 g=p*f*5.+vec2(uYaw*f,uTime*.04*f);vec2 id=floor(g);float h=h2(id+f*7.);vec2 q=fract(g)-.5-(vec2(h2(id+3.),h2(id+5.))-.5)*.7;c+=open*uRimCol*.5*step(.72,h)*smoothstep(.05*(h+.2),.0,length(q))*(.5+.5*sin(uTime*1.3+h*40.));}return c;}
   if(uBg==3){float y=u.y-uPitch*.12;vec3 c=mix(uBgB,uBgA,smoothstep(.05,.75,y));return c*(1.08-.35*dot(p,p));}
@@ -293,7 +295,7 @@ void main(){
   vec3 c=under?uGroundCol:bg(uv,open);
   if(uGround>.01&&rd.z<-.01&&uEye.z>uGz){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
     vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
-    if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uGroundCol;if(uBg==1)c=mix(c,uShTint*1.5,.38*uEarth) /* violet dusk on the dune one stands on, so it stands out from those behind */;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
+    if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uBg==1?desert():uGroundCol;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(beyond,c,1.-uDeferTone);
     if(uNeon>.01)c=mix(c,neon(c,g+uGo/uR,r,up,s),uNeon*uGround);

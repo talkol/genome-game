@@ -141,7 +141,7 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .seg button{padding:0 2px;border-radius:0;margin-left:-1px;min-width:0}.seg button:first-child{border-radius:3px 0 0 3px;margin-left:0}.seg button:last-child{border-radius:0 3px 3px 0}
 .seg button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--paper);position:relative}
-#duel{display:grid;grid-template-columns:1fr 1fr;gap:10px}.duelist{min-width:0;display:flex;flex-direction:column}.duelist .parent{flex:1}.duelist .seg{font-size:14px}
+#duel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.duelist{display:contents}/* both sides share their rows, so the cards end together whatever is written under them */.duelist .parent{grid-row:1}.duelist p{grid-row:2}.duelist .seg{grid-row:3;font-size:14px}
 #battle p{margin:0;color:var(--soft)}#battle .duelist p{margin:6px 0 8px;font-size:14px;min-height:1.45em}#battle #bt-where{margin:8px 0 14px;min-height:1.45em}
 #bt-main h3{font:500 17px/1.3 var(--serif);margin:20px 0 8px}
 #bt-go{width:100%;min-height:48px;font:500 18px var(--serif)}#battle #bt-msg:not(:empty){margin-top:8px}#battle #bt-msg.bad{color:var(--red)}#battle #bt-note{margin-top:10px}
