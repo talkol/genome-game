@@ -229,6 +229,24 @@ void main(){
     float br=mix(1.,.6+.4*smoothstep(.2,.45,vn2(pz*.09+3.)),min(uWob,1.));c=mix(c,ic,clamp(max(L*thin,Dt*.8*br),0.,1.));}
   o=vec4(c,tone);}`;
 
+  const copyFS = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uS;uniform float uK;void main(){o=vec4(texture(uS,uv).rgb,uK);}`;
+
+  // Edge smoothing (FXAA): finds each stair-step, follows it to both ends, and blends across it by how far along we are
+  const aaFS = HEAD + `
+in vec2 uv;out vec4 o;uniform sampler2D uS;uniform vec2 uRes;
+float lm(vec2 u){vec3 c=clamp(textureLod(uS,u,0.).rgb,0.,1.);return sqrt(dot(c,vec3(.299,.587,.114)));}
+void main(){vec2 px=1./uRes;vec4 c0=textureLod(uS,uv,0.);o=c0;
+  float M=lm(uv),n=lm(uv+vec2(0,px.y)),s=lm(uv-vec2(0,px.y)),e=lm(uv+vec2(px.x,0)),w=lm(uv-vec2(px.x,0));
+  float hi=max(M,max(max(n,s),max(e,w))),lo=min(M,min(min(n,s),min(e,w))),rg=hi-lo;if(rg<max(.03,hi*.09))return;
+  float ne=lm(uv+px),sw=lm(uv-px),nw=lm(uv+vec2(-px.x,px.y)),se=lm(uv+vec2(px.x,-px.y));
+  float eh=abs(nw+sw-2.*w)+2.*abs(n+s-2.*M)+abs(ne+se-2.*e),ev=abs(nw+ne-2.*n)+2.*abs(w+e-2.*M)+abs(sw+se-2.*s);bool H=eh>=ev;
+  float a=H?s:w,b=H?n:e,ga=a-M,gb=b-M,st=H?px.y:px.x;bool aa=abs(ga)>=abs(gb);float g=.25*max(abs(ga),abs(gb)),avg;if(aa){st=-st;avg=.5*(a+M);}else avg=.5*(b+M);
+  vec2 q=uv+(H?vec2(0,st*.5):vec2(st*.5,0)),d=H?vec2(px.x,0):vec2(0,px.y),p1=q-d,p2=q+d;float l1=lm(p1)-avg,l2=lm(p2)-avg;bool r1=abs(l1)>=g,r2=abs(l2)>=g;float k=1.;
+  for(int i=0;i<9;i++){if(r1&&r2)break;k=i<4?1.:(i<7?2.:4.);if(!r1){p1-=d*k;l1=lm(p1)-avg;r1=abs(l1)>=g;}if(!r2){p2+=d*k;l2=lm(p2)-avg;r2=abs(l2)>=g;}}
+  float d1=H?uv.x-p1.x:uv.y-p1.y,d2=H?p2.x-uv.x:p2.y-uv.y,len=d1+d2,off=.5-min(d1,d2)/len;bool good=((d1<d2?l1:l2)<0.)!=(M-avg<0.);off=good?off:0.;
+  float sub=clamp(abs((2.*(n+s+e+w)+ne+nw+se+sw)/12.-M)/rg,0.,1.);sub=sub*sub*(3.-2.*sub);off=max(off,sub*sub*.5);
+  o=vec4(textureLod(uS,uv+(H?vec2(0,off*st):vec2(off*st,0)),0.).rgb,c0.a);}`;
+
   const blurFS = HEAD + `
 in vec2 uv;out vec4 o;uniform sampler2D uS;uniform vec2 uDir;uniform float uCut;
 void main(){vec4 c=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 s=texture(uS,uv+uDir*float(i));if(uCut>.5){float l=max(s.r,max(s.g,s.b));s.a=l>1.02?1.:0.;s.rgb=max(s.rgb-1.02,0.)*2.2+s.rgb*.35*s.a;}c+=s*w;t+=w;}o=c/t;}`;
@@ -248,5 +266,5 @@ void main(){vec2 u=uv;vec3 c;
   if(uPaperAmt>.01){float f=fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07;float sp=smoothstep(.985,1.,h2(floor(p*.8)));c*=1.+uPaperAmt*(f-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),sp*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, fullVS, aoFS, shadeFS, paintFS, inkFS, blurFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
 })();

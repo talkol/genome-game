@@ -2,7 +2,7 @@
 const Looks = (() => {
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
   const base = {
-    blend: 1, flow: 1, pose: 1, motion: 1,
+    aa: 1, blend: 1, flow: 1, pose: 1, motion: 1,
     ink: 1, inkWidth: 1.5, lineZoom: 1, creases: .75, inkColour: .55, wobble: .7, boil: 0, detail: 1, detailInk: .85,
     lightAngle: -38, lightHeight: 52, bands: 3, soft: .12, shadow: .85, ao: .75, rim: .1, gloss: 1, sss: .35, night: 0, hatch: 0, halftone: 0,
     marks: 1, mottle: .8, veins: 1, relief: .5, emblem: 1, xray: 0,

@@ -5,7 +5,7 @@ class Renderer {
     if (!gl) throw Error('This browser cannot start WebGL 2, which the viewer needs.');
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.getExtension('OES_texture_float_linear');
     if (!this.half) throw Error('This device cannot render to floating-point textures, which the viewer needs.');
-    const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], paint: [f, S.paintFS], ink: [f, S.inkFS], blur: [f, S.blurFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
+    const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], paint: [f, S.paintFS], ink: [f, S.inkFS], aa: [f, S.aaFS], copy: [f, S.copyFS], blur: [f, S.blurFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
     this.empty = gl.createVertexArray(); this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer();
     this.boneTex = this.tex(768, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST); this.markTex = gl.createTexture();
     const N = this.shN = 2048; this.shTex = this.tex(N, N, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.LINEAR);
@@ -45,7 +45,7 @@ class Renderer {
     if (this.W === w && this.H === h) return; const gl = this.gl;
     if (this.T) for (const t of Object.values(this.T)) { gl.deleteFramebuffer(t.fb); t.t.forEach(x => gl.deleteTexture(x)); if (t.rb) gl.deleteRenderbuffer(t.rb); }
     this.W = w; this.H = h; const g = [[0, 0], [1, 0], [0, 0]], q = Math.max(1, w >> 2), r = Math.max(1, h >> 2);
-    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]) };
+    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), acc: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]) };
   }
   setBody(b) {
     const gl = this.gl; this.body = b; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, b.data, gl.STATIC_DRAW);
@@ -62,7 +62,8 @@ class Renderer {
   quad(t, p, vals, tex) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(0, 0, t ? t.w : this.cv.width, t ? t.h : this.cv.height); gl.disable(gl.DEPTH_TEST); this.use(p, vals, tex); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   elems(k) { const [o, n] = this.rangeOf[k], gl = this.gl; if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, o * 4); }
 
-  // cam: { yaw, pitch, dist, pan:[x,y] }  L: look values  opt: { time, dpr, ss }
+  // cam: { yaw, pitch, dist, pan:[x,y] }  L: look values  opt: { time, dpr, ss, sample }
+  // sample 0, 1, 2 ... of a still picture: each is shifted by part of a pixel and averaged with the ones before
   draw(cam, L, opt) {
     const gl = this.gl, b = this.body; if (!b) return; const cw = this.cv.width, ch = this.cv.height, ss = opt.ss; this.size(Math.max(2, Math.round(cw * ss)), Math.max(2, Math.round(ch * ss)));
     const W = this.W, H = this.H, T = this.T, R = b.radius, D = Math.PI / 180, tan = Math.tan(13 * D), asp = W / H, dist = cam.dist, dpx = opt.dpr * ss;
@@ -72,7 +73,8 @@ class Renderer {
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
     const c = b.center, tg = [0, 1, 2].map(i => c[i] - right[i] * cam.pan[0] - up[i] * cam.pan[1]), eye = [0, 1, 2].map(i => tg[i] + back[i] * dist), dt = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     const V = [right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, -dt(right, eye), -dt(up, eye), -dt(back, eye), 1], IV = [...right, 0, ...up, 0, ...back, 0, ...eye, 1];
-    const n = Math.max(dist - R * 1.7, dist * .02), f = dist + R * 1.8, tx = tan * Math.max(asp, 1) / (asp < 1 ? 1 / 1 : 1), ty = tx / asp, Pm = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0], mm = (a, q) => { const o = Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[i * 4 + j] += a[k * 4 + j] * q[i * 4 + k]; return o; };
+    const n = Math.max(dist - R * 1.7, dist * .02), f = dist + R * 1.8, tx = tan * Math.max(asp, 1) / (asp < 1 ? 1 / 1 : 1), ty = tx / asp, Pm = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0], still = opt.sample >= 0 && L.aa > 0, halton = (i, q) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / q)) { f /= q; r += f * (i % q); } return r - .5; }, mm = (a, q) => { const o = Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[i * 4 + j] += a[k * 4 + j] * q[i * 4 + k]; return o; };
+    if (still) { Pm[8] = halton(opt.sample + 1, 2) * 2 / W; Pm[9] = halton(opt.sample + 1, 3) * 2 / H; }
     const VP = mm(Pm, V), la = cam.yaw + L.lightAngle * D, le = L.lightHeight * D, l = [Math.cos(la) * Math.cos(le) * -1, Math.sin(la) * Math.cos(le) * -1, Math.sin(le)];
     { const k = Math.cos(le); const az = cam.yaw + L.lightAngle * D; l[0] = Math.sin(az) * k; l[1] = -Math.cos(az) * k; l[2] = Math.sin(le); }
     const lx = [-l[1], l[0], 0], ll = Math.hypot(...lx) || 1; lx[0] /= ll; lx[1] /= ll; const ly = [l[1] * lx[2] - l[2] * lx[1], l[2] * lx[0] - l[0] * lx[2], l[0] * lx[1] - l[1] * lx[0]], lr = R * 1.12;
@@ -91,6 +93,10 @@ class Renderer {
     let src = T.s, dst = T.s2; const swap = () => { [src, dst] = [dst, src]; };
     if (L.paint > .01) { this.quad(dst, this.p.paint, { uRes: [W, H], uAmt: L.paint * 3.4 * dpx, uDpx: dpx }, { uS: src.t[0], uA1: a1 }); swap(); }
     this.quad(dst, this.p.ink, { ...base, uInk: L.ink, uW: L.inkWidth, uCrease: L.creases, uInkMix: L.inkColour, uWob: L.wobble, uHatch: L.hatch, uHalf: L.halftone, uWash: L.wash, uDetInk: L.detail > .01 ? L.detailInk : 0, uInkCol: L.inkCol, uShTint: L.shTint, uPaper: L.bgA, uBoil: L.boil > .01 ? Math.floor(opt.time * 7) % 4 : 0 }, { uS: src.t[0], ...G }); swap();
+    if (still) {
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO); this.quad(T.acc, this.p.copy, { uK: 1 / (opt.sample + 1) }, { uS: src.t[0] }); gl.disable(gl.BLEND);
+      if (opt.hold) return; src = T.acc;
+    } else if (L.aa > 0 && L.pixel < .01) { this.quad(dst, this.p.aa, { uRes: [W, H] }, { uS: src.t[0] }); swap(); }
     if (L.bloom > .01) { const s = 1.5; this.quad(T.q2, this.p.blur, { uDir: [s / T.q1.w, 0], uCut: 1 }, { uS: src.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); this.quad(T.q2, this.p.blur, { uDir: [s * 2.6 / T.q1.w, 0], uCut: 0 }, { uS: T.q1.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s * 2.6 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });

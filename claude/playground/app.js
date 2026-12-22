@@ -14,7 +14,7 @@
     ['Light', [['bands', 'Shadow steps', 'range', 0, 6, 1], ['soft', 'Step softness', 'range', 0, .6, .01], ['lightAngle', 'Light direction', 'range', -180, 180, 1], ['lightHeight', 'Light height', 'range', 12, 85, 1], ['shadow', 'Cast shadow on body', 1], ['ao', 'Contact shading', 1], ['rim', 'Rim light', 1.5], ['gloss', 'Wet highlights', 1.5], ['sss', 'Light through skin', 1.5], ['hatch', 'Engraved hatching', 1], ['halftone', 'Halftone dots', 1]]],
     ['Skin', [['marks', 'Markings', 1], ['mottle', 'Pigment mottling', 2], ['veins', 'Wing veins', 1], ['relief', 'Surface relief', 2], ['emblem', 'Lineage crescents', 1], ['xray', 'See-through skin', 1]]],
     ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio']], ['ground', 'Ground shadow', 1], ['pebbles', 'Pebbles', 1], ['paper', 'Paper grain', 2]]],
-    ['Post effects', [['wash', 'Watercolour bleed', 1], ['paint', 'Brush strokes', 2], ['bloom', 'Bloom', 1.5], ['dof', 'Shallow focus', 1], ['misprint', 'Plate misregister', 2], ['fringe', 'Colour fringe', 1], ['pixel', 'Pixel grid', 1], ['grain', 'Film grain', 1], ['vignette', 'Vignette', 1]]],
+    ['Post effects', [['aa', 'Smooth edges', 'switch'], ['wash', 'Watercolour bleed', 1], ['paint', 'Brush strokes', 2], ['bloom', 'Bloom', 1.5], ['dof', 'Shallow focus', 1], ['misprint', 'Plate misregister', 2], ['fringe', 'Colour fringe', 1], ['pixel', 'Pixel grid', 1], ['grain', 'Film grain', 1], ['vignette', 'Vignette', 1]]],
     ['Colour', [['mute', 'Muted palette', 1], ['sat', 'Saturation', 'range', 0, 2, .05], ['bright', 'Brightness', 'range', .6, 1.5, .01], ['contrast', 'Contrast', 1]]]
   ];
   const DEF = { lineZoom: 1, blend: 1, flow: 1, motion: 1, ink: 1, creases: .75, detailInk: .85, inkColour: .55, wobble: .7, shadow: .85, ao: .75, rim: .5, gloss: 1, sss: .5, hatch: 1, halftone: 1, marks: 1, mottle: .8, veins: 1, relief: .5, emblem: 1, xray: 1, ground: 1, pebbles: 1, paper: .7, wash: 1, paint: 1, bloom: .5, dof: .5, misprint: .7, fringe: .5, pixel: .4, grain: .4, vignette: .35, mute: .85, contrast: .5 };
@@ -104,17 +104,26 @@
   }
 
   // ---- drawing loop with resolution that adapts to the device
-  let auto = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0; const touch = () => { dirty = true; settle = 2; };
-  function size() { const c = $('view'), d = Math.min(devicePixelRatio || 1, 2), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
+  const STILL = 16; let auto = phone.matches ? .8 : 1, roof = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0, quickened = false, rest = 0, spent = 0; const ratio = () => Math.min(devicePixelRatio || 1, 3), touch = () => { dirty = true; settle = STILL + 1; rest = performance.now() + 140; spent = 0; };
+  function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || R.gl.isContextLost()) { last = 0; return; } size();
     const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2; last = t;
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
-    if (!live && !dirty) { if (settle > 0 && --settle === 0) paint(L, true); return; }
-    if (live && S.quality === 'auto') { if (dt > 38) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); quick++; } if (slow > 9 && auto > .4) { auto *= .82; slow = 0; } else if (quick > 400 && auto < 1) { auto = Math.min(1, auto * 1.1); quick = 0; } }
-    clock += Math.min(dt, 60) / 1000; dirty = false; paint(L, false);
+    if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
+      if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
+      if (--settle < STILL) paint(L, STILL - 1 - settle); return;
+    }
+    if ((live || pts.size) && S.quality === 'auto') { // step down when frames run late, creep back up, and remember a level that proved too much
+      if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
+      if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
+    }
+    clock += Math.min(dt, 60) / 1000; dirty = false; paint(L, -1);
   }
-  function paint(L, full) { const d = Math.min(devicePixelRatio || 1, 2), base = d > 1.4 ? 1 : 1.5, q = full ? 1 : { auto, fine: d > 1.4 ? 1.35 : 1.35, mid: .75, fast: .5 }[S.quality]; const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: d, ss: base * q }); }
+  function paint(L, sample) { // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
+    const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)), ss = Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality]));
+    const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3 });
+  }
 
   // ---- compare styles
   let ctok = 0;
@@ -122,7 +131,7 @@
     const my = ++ctok, box = $('tiles'); $('cmp').hidden = false; $('cmp-t').textContent = cur.name + ' in every style'; box.textContent = ''; const d = Math.min(devicePixelRatio || 1, 2), W = Math.round(340 * d), H = Math.round(255 * d), c = $('view'), pairs = [];
     for (const l of Looks.list) { const cv = el('canvas', { width: W, height: H }), b = el('button', {}, cv, el('strong', { textContent: l.name }), el('span', { textContent: l.note })); if (l.id === S.look) b.setAttribute('aria-current', 'true'); b.onclick = () => { closeCmp(); if (l.id !== S.look) setLook(l.id); $('b-cmp').focus(); }; box.append(b); pairs.push([l, cv]); }
     $('cmp-x').focus(); busy = true;
-    for (const [l, cv] of pairs) { await wait(); if (my !== ctok) return; c.width = W; c.height = H; const a = R.fit(cam, W / H, 1.14), L = { ...l.v, ...(cur.float ? { ground: 0, pebbles: 0 } : {}), ...(l.id === S.look ? S.over : {}), motion: 0 }; R.draw({ yaw: cam.yaw, pitch: cam.pitch, dist: a.dist, pan: a.pan }, L, { time: clock, dpr: d * .8, ss: d > 1.4 ? 1.1 : 1.5 }); cv.getContext('2d').drawImage(c, 0, 0); }
+    for (const [l, cv] of pairs) { await wait(); if (my !== ctok) return; c.width = W; c.height = H; const a = R.fit(cam, W / H, 1.14), L = { ...l.v, ...(cur.float ? { ground: 0, pebbles: 0 } : {}), ...(l.id === S.look ? S.over : {}), motion: 0 }; R.draw({ yaw: cam.yaw, pitch: cam.pitch, dist: a.dist, pan: a.pan }, L, { time: clock, dpr: d * .8, ss: 1.5 }); cv.getContext('2d').drawImage(c, 0, 0); }
     busy = false;
   }
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
