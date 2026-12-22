@@ -2,15 +2,38 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claude playground</title>
-<link rel="stylesheet" href="../../site.css">
+<title>Genome viewer</title>
+<meta name="claude:search" content="Interactive 3D viewer for creatures written in the Genome genetic language, version 3. Holds the 50 showcase genomes and seven concept sheet creatures, and grows any genome pasted into it. Offers ten drawing styles, a side-by-side style comparison and settings for every rendering effect.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<nav><a href="../">Claude</a></nav>
-<h1>Claude playground</h1>
-<p>The 3D creature viewer will be published here.</p>
-</main>
+<div id="app">
+  <aside id="left" aria-label="Creatures" hidden>
+    <div class="head"><div class="tabs" role="tablist"><button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true">Library</button><button role="tab" id="tab-paste" aria-controls="pane-paste" aria-selected="false" tabindex="-1">Genome text</button></div><button class="x" data-close="left" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="pane-lib" role="tabpanel" aria-labelledby="tab-lib"><input id="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="list"></div></div>
+    <div id="pane-paste" role="tabpanel" aria-labelledby="tab-paste" hidden>
+      <label for="text">Paste a genome here, or edit the one on the stage.</label>
+      <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <p id="msg" role="status"></p>
+      <div class="btns"><button id="grow" class="main">Grow it</button><button id="copy-genome">Copy genome</button><button id="clear">Clear</button></div>
+    </div>
+  </aside>
+  <main id="stage">
+    <canvas id="view" tabindex="0" role="img" aria-label="3D creature. Drag to turn, scroll or pinch to zoom."></canvas>
+    <div id="top"><button id="b-lib" aria-expanded="false" aria-controls="left">Creatures</button><span class="gap"></span><button id="b-prev" class="ic" aria-label="Previous creature"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><button id="b-next" class="ic" aria-label="Next creature"><svg viewBox="0 0 20 20"><path d="M7.5 4l6 6-6 6"/></svg></button><span class="gap"></span><button id="b-set" aria-expanded="false" aria-controls="right">Rendering</button></div>
+    <div id="foot"><h1 id="name">Genome viewer</h1><p id="blurb">57 creatures, each grown from its genome text.</p>
+      <div id="styles"><button id="b-cmp">Compare all</button><div id="chips" role="radiogroup" aria-label="Drawing style"></div></div></div>
+    <p id="load" role="status">Loading genomes</p>
+    <section id="cmp" hidden aria-label="Compare styles"><div class="head"><h2 id="cmp-t"></h2><button class="x" id="cmp-x" aria-label="Close comparison"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="tiles"></div></section>
+  </main>
+  <aside id="right" aria-label="Rendering settings" hidden>
+    <div class="head"><h2>Rendering</h2><button class="x" data-close="right" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="set"><div class="now"><strong id="look-name"></strong><p id="look-note"></p><div class="btns"><button id="reset" disabled>Reset style</button><button id="copy-look">Copy settings</button></div><textarea id="look-json" hidden readonly aria-label="Settings as text"></textarea></div><div id="groups"></div></div>
+  </aside>
+</div>
+<script src="genome.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="app.js"></script>
 </body>
 </html>

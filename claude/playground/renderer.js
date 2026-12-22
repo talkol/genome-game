@@ -1,0 +1,104 @@
+// WebGL2 renderer. Draws one body with one look (see looks.js) into the canvas.
+class Renderer {
+  constructor(canvas) {
+    this.cv = canvas; const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) throw Error('This browser cannot start WebGL 2, which the viewer needs.');
+    this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.getExtension('OES_texture_float_linear');
+    if (!this.half) throw Error('This device cannot render to floating-point textures, which the viewer needs.');
+    const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], paint: [f, S.paintFS], ink: [f, S.inkFS], blur: [f, S.blurFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
+    this.empty = gl.createVertexArray(); this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer();
+    this.boneTex = this.tex(768, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST); this.markTex = gl.createTexture();
+    const N = this.shN = 2048; this.shTex = this.tex(N, N, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    this.shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shTex, 0); gl.drawBuffers([gl.NONE]);
+  }
+  prog(vs, fs) {
+    const gl = this.gl, p = gl.createProgram(), mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); return o; };
+    const a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs); gl.linkProgram(p); return { p, a, b, u: {} };
+  }
+  // drivers that compile in the background let the page stay responsive; report each one as it lands
+  async ready(tell) {
+    const gl = this.gl, ext = gl.getExtension('KHR_parallel_shader_compile'), n = this.jobs.length; let left = this.jobs.slice();
+    while (left.length) {
+      left = left.filter(([k, j]) => { if (ext && !gl.isContextLost() && !gl.getProgramParameter(j.p, ext.COMPLETION_STATUS_KHR)) return true; this.p[k] = this.link(j); return false; });
+      tell && tell(n - left.length, n); if (left.length) await new Promise(r => setTimeout(r, 40));
+    }
+    return this;
+  }
+  link({ p, a, b }) {
+    const gl = this.gl;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('Shader: ' + (gl.getShaderInfoLog(a) || '') + (gl.getShaderInfoLog(b) || '') + gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const q = gl.getActiveUniform(p, i); u[q.name] = [gl.getUniformLocation(p, q.name), q.type]; }
+    return { p, u };
+  }
+  tex(w, h, int, fmt, type, filt) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, int, w, h, 0, fmt, type, null);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filt); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t;
+  }
+  target(w, h, specs, depth) {
+    const gl = this.gl, fb = gl.createFramebuffer(), t = specs.map(([half, lin]) => this.tex(w, h, half ? gl.RGBA16F : gl.RGBA8, gl.RGBA, half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, lin ? gl.LINEAR : gl.NEAREST));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers(t.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    let rb; if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+    return { fb, t, w, h, rb };
+  }
+  size(w, h) {
+    if (this.W === w && this.H === h) return; const gl = this.gl;
+    if (this.T) for (const t of Object.values(this.T)) { gl.deleteFramebuffer(t.fb); t.t.forEach(x => gl.deleteTexture(x)); if (t.rb) gl.deleteRenderbuffer(t.rb); }
+    this.W = w; this.H = h; const g = [[0, 0], [1, 0], [0, 0]], q = Math.max(1, w >> 2), r = Math.max(1, h >> 2);
+    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]) };
+  }
+  setBody(b) {
+    const gl = this.gl; this.body = b; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, b.data, gl.STATIC_DRAW);
+    for (let i = 0; i < 9; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, b.stride * 4, i * 16); }
+    const all = ['solid', 'clear', 'inner', 'anatomy']; let n = 0; this.rangeOf = {}; for (const k of all) { this.rangeOf[k] = [n, b.lists[k].length]; n += b.lists[k].length; }
+    const ix = new Uint32Array(n); for (const k of all) ix.set(b.lists[k], this.rangeOf[k][0]); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, this.markTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 16, b.markRows, 0, gl.RGBA, gl.FLOAT, b.marks); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+  }
+  use(p, vals, tex) {
+    const gl = this.gl; gl.useProgram(p.p); let n = 0;
+    for (const k in vals) { const u = p.u[k]; if (!u) continue; const v = vals[k]; switch (u[1]) { case gl.FLOAT: gl.uniform1f(u[0], v); break; case gl.INT: gl.uniform1i(u[0], v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u[0], v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u[0], v); break; case gl.FLOAT_MAT4: gl.uniformMatrix4fv(u[0], false, v); break; } }
+    for (const k in tex) { if (!p.u[k]) continue; gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, tex[k]); gl.uniform1i(p.u[k][0], n++); }
+  }
+  quad(t, p, vals, tex) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(0, 0, t ? t.w : this.cv.width, t ? t.h : this.cv.height); gl.disable(gl.DEPTH_TEST); this.use(p, vals, tex); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  elems(k) { const [o, n] = this.rangeOf[k], gl = this.gl; if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, o * 4); }
+
+  // cam: { yaw, pitch, dist, pan:[x,y] }  L: look values  opt: { time, dpr, ss }
+  draw(cam, L, opt) {
+    const gl = this.gl, b = this.body; if (!b) return; const cw = this.cv.width, ch = this.cv.height, ss = opt.ss; this.size(Math.max(2, Math.round(cw * ss)), Math.max(2, Math.round(ch * ss)));
+    const W = this.W, H = this.H, T = this.T, R = b.radius, D = Math.PI / 180, tan = Math.tan(13 * D), asp = W / H, dist = cam.dist, dpx = opt.dpr * ss;
+    // line weight follows the size of the drawing: zoom relative to the fitted view, and (gently) how large that view is
+    const full = opt.full || dist, fitPx = R / (full * tan * Math.max(1 / asp, 1)) * H / dpx / 2, zoomBy = full / dist, room = Math.min(1.25, Math.max(.5, fitPx / 300));
+    const line = dpx * Math.min(3.2, Math.max(.12, Math.pow(zoomBy, L.lineZoom * (zoomBy > 1 ? .75 : 1)) * Math.pow(room, .5 * L.lineZoom)));
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    const c = b.center, tg = [0, 1, 2].map(i => c[i] - right[i] * cam.pan[0] - up[i] * cam.pan[1]), eye = [0, 1, 2].map(i => tg[i] + back[i] * dist), dt = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    const V = [right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, -dt(right, eye), -dt(up, eye), -dt(back, eye), 1], IV = [...right, 0, ...up, 0, ...back, 0, ...eye, 1];
+    const n = Math.max(dist - R * 1.7, dist * .02), f = dist + R * 1.8, tx = tan * Math.max(asp, 1) / (asp < 1 ? 1 / 1 : 1), ty = tx / asp, Pm = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0], mm = (a, q) => { const o = Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[i * 4 + j] += a[k * 4 + j] * q[i * 4 + k]; return o; };
+    const VP = mm(Pm, V), la = cam.yaw + L.lightAngle * D, le = L.lightHeight * D, l = [Math.cos(la) * Math.cos(le) * -1, Math.sin(la) * Math.cos(le) * -1, Math.sin(le)];
+    { const k = Math.cos(le); const az = cam.yaw + L.lightAngle * D; l[0] = Math.sin(az) * k; l[1] = -Math.cos(az) * k; l[2] = Math.sin(le); }
+    const lx = [-l[1], l[0], 0], ll = Math.hypot(...lx) || 1; lx[0] /= ll; lx[1] /= ll; const ly = [l[1] * lx[2] - l[2] * lx[1], l[2] * lx[0] - l[0] * lx[2], l[0] * lx[1] - l[1] * lx[0]], lr = R * 1.12;
+    const LVP = [lx[0] / lr, ly[0] / lr, -l[0] / (lr * 3), 0, lx[1] / lr, ly[1] / lr, -l[1] / (lr * 3), 0, lx[2] / lr, ly[2] / lr, -l[2] / (lr * 3), 0, -dt(lx, c) / lr, -dt(ly, c) / lr, dt(l, c) / (lr * 3), 1];
+    const bones = b.rig.pose(opt.time, L.motion); gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 768, 1, gl.RGBA, gl.FLOAT, bones);
+    const xray = L.xray > .01, hasClear = b.lists.clear.length > 0 || xray ? 1 : 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    // shadow map
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shN, this.shN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); this.use(this.p.shadow, { uVP: LVP }, { uBones: this.boneTex }); gl.bindVertexArray(this.vao); this.elems('solid'); this.elems('clear'); gl.disable(gl.POLYGON_OFFSET_FILL);
+    // surfaces
+    const su = { uVP: VP, uV: V, uR: R, uCam: dist, uDpx: dpx, uLine: line, uMarks: L.marks, uDetail: L.detail, uMottle: L.mottle, uEmblem: L.emblem, uVeins: L.veins, uRelief: L.relief, uTime: opt.time }, st = { uBones: this.boneTex, uMarkTex: this.markTex };
+    const layer = (t, lists, x) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, W, H); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 9, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.enable(gl.DEPTH_TEST); this.use(this.p.surf, { ...su, uXray: x }, st); gl.bindVertexArray(this.vao); lists.forEach(k => this.elems(k)); };
+    layer(T.a, xray ? ['anatomy', 'inner'] : ['solid', 'inner'], 0); if (hasClear) layer(T.b, xray ? ['solid', 'clear'] : ['clear'], xray ? L.xray : 0);
+    const [a0, a1, a2] = T.a.t, [b0, b1, b2] = T.b.t, G = { uA0: a0, uA1: a1, uA2: a2, uB0: b0, uB1: b1, uB2: b2 }, tn = [tx, ty], base = { uRes: [W, H], uTan: tn, uR: R, uCam: dist, uClear: hasClear, uTime: opt.time, uDpx: dpx, uLine: line };
+    if (L.ao > .01) this.quad(T.ao, this.p.ao, base, G); else { gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fb); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    this.quad(T.s, this.p.shade, { ...base, uInvV: IV, uLVP: LVP, uL: l, uEye: eye, uBands: Math.round(L.bands), uSoft: L.soft, uShadowAmt: L.shadow, uAoAmt: L.ao, uRim: L.rim, uSss: L.sss, uGloss: L.gloss, uMute: L.mute, uSat: L.sat, uBright: L.bright, uGround: L.ground, uMarksGround: L.pebbles, uGz: b.ground - R * .002, uDeferTone: Math.min(1, Math.max(L.hatch, L.halftone)), uYaw: cam.yaw, uPitch: cam.pitch, uShTint: L.shTint, uLight: L.light, uRimCol: L.rimCol, uBgA: L.bgA, uBgB: L.bgB, uGroundCol: L.groundCol, uTint: L.tint, uTintAmt: L.tintAmt, uBg: L.bg, uCtr: c, uNight: L.night, uXray: L.xray }, { ...G, uAO: T.ao.t[0], uShadow: this.shTex });
+    let src = T.s, dst = T.s2; const swap = () => { [src, dst] = [dst, src]; };
+    if (L.paint > .01) { this.quad(dst, this.p.paint, { uRes: [W, H], uAmt: L.paint * 3.4 * dpx, uDpx: dpx }, { uS: src.t[0], uA1: a1 }); swap(); }
+    this.quad(dst, this.p.ink, { ...base, uInk: L.ink, uW: L.inkWidth, uCrease: L.creases, uInkMix: L.inkColour, uWob: L.wobble, uHatch: L.hatch, uHalf: L.halftone, uWash: L.wash, uDetInk: L.detail > .01 ? L.detailInk : 0, uInkCol: L.inkCol, uShTint: L.shTint, uPaper: L.bgA, uBoil: L.boil > .01 ? Math.floor(opt.time * 7) % 4 : 0 }, { uS: src.t[0], ...G }); swap();
+    if (L.bloom > .01) { const s = 1.5; this.quad(T.q2, this.p.blur, { uDir: [s / T.q1.w, 0], uCut: 1 }, { uS: src.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); this.quad(T.q2, this.p.blur, { uDir: [s * 2.6 / T.q1.w, 0], uCut: 0 }, { uS: T.q1.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s * 2.6 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
+    if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
+    this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });
+  }
+  // distance that frames the whole body from this angle
+  fit(cam, asp, pad = 1.12) {
+    const b = this.body, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), bk = [sy * cp, -cy * cp, sp], rt = [cy, sy, 0], up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], tx = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1), ty = tx / asp;
+    const q = b.hull.map(p => { const d = [p[0] - b.center[0], p[1] - b.center[1], p[2] - b.center[2]], f = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return [f(rt), f(up), f(bk)]; });
+    const mm = i => [Math.min(...q.map(v => v[i])), Math.max(...q.map(v => v[i]))], X = mm(0), Y = mm(1), ox = -(X[0] + X[1]) / 2, oy = -(Y[0] + Y[1]) / 2; let d = 0; for (const [x, y, z] of q) d = Math.max(d, Math.abs(x + ox) * pad / tx + z, Math.abs(y + oy) * pad / ty + z); return { dist: d, pan: [ox, oy], w: (X[1] - X[0]) / 2 * pad, h: (Y[1] - Y[0]) / 2 * pad, z: Math.max(...q.map(v => v[2])) * .55 };
+  }
+}

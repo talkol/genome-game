@@ -1,0 +1,171 @@
+// Interface: library, genome text, camera, styles and settings.
+(() => {
+  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)'), KEY = 'genome-viewer-1';
+  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, right: false };
+  let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, still = calm.matches;
+  const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
+  const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; if (cur && cur.float) v.ground = v.pebbles = 0; return v; };
+
+  // ---- settings: [key, label, max] is a switch with a strength; other shapes are named
+  const GROUPS = [
+    ['Form', [['blend', 'Blended joints', 1.6], ['flow', 'Smooth silhouette', 1.6], ['pose', 'Natural pose', 'switch'], ['motion', 'Idle movement', 1.5]]],
+    ['Line', [['ink', 'Outline', 1], ['inkWidth', 'Line width', 'range', .6, 4, .1], ['lineZoom', 'Line width follows zoom', 1], ['creases', 'Fold lines', 1], ['detailInk', 'Scales, folds and barbs', 1], ['inkColour', 'Tinted ink', 1], ['wobble', 'Hand wobble', 2], ['boil', 'Redrawn line', 'switch']]],
+    ['Light', [['bands', 'Shadow steps', 'range', 0, 6, 1], ['soft', 'Step softness', 'range', 0, .6, .01], ['lightAngle', 'Light direction', 'range', -180, 180, 1], ['lightHeight', 'Light height', 'range', 12, 85, 1], ['shadow', 'Cast shadow on body', 1], ['ao', 'Contact shading', 1], ['rim', 'Rim light', 1.5], ['gloss', 'Wet highlights', 1.5], ['sss', 'Light through skin', 1.5], ['hatch', 'Engraved hatching', 1], ['halftone', 'Halftone dots', 1]]],
+    ['Skin', [['marks', 'Markings', 1], ['mottle', 'Pigment mottling', 2], ['veins', 'Wing veins', 1], ['relief', 'Surface relief', 2], ['emblem', 'Lineage crescents', 1], ['xray', 'See-through skin', 1]]],
+    ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio']], ['ground', 'Ground shadow', 1], ['pebbles', 'Pebbles', 1], ['paper', 'Paper grain', 2]]],
+    ['Post effects', [['wash', 'Watercolour bleed', 1], ['paint', 'Brush strokes', 2], ['bloom', 'Bloom', 1.5], ['dof', 'Shallow focus', 1], ['misprint', 'Plate misregister', 2], ['fringe', 'Colour fringe', 1], ['pixel', 'Pixel grid', 1], ['grain', 'Film grain', 1], ['vignette', 'Vignette', 1]]],
+    ['Colour', [['mute', 'Muted palette', 1], ['sat', 'Saturation', 'range', 0, 2, .05], ['bright', 'Brightness', 'range', .6, 1.5, .01], ['contrast', 'Contrast', 1]]]
+  ];
+  const DEF = { lineZoom: 1, blend: 1, flow: 1, motion: 1, ink: 1, creases: .75, detailInk: .85, inkColour: .55, wobble: .7, shadow: .85, ao: .75, rim: .5, gloss: 1, sss: .5, hatch: 1, halftone: 1, marks: 1, mottle: .8, veins: 1, relief: .5, emblem: 1, xray: 1, ground: 1, pebbles: 1, paper: .7, wash: 1, paint: 1, bloom: .5, dof: .5, misprint: .7, fringe: .5, pixel: .4, grain: .4, vignette: .35, mute: .85, contrast: .5 };
+  const REBUILD = ['blend', 'flow', 'pose'], rows = [];
+
+  const setVal = (k, v) => { if (v === look().v[k]) delete S.over[k]; else S.over[k] = v; if (k === 'motion') still = false; if (REBUILD.includes(k)) rebuildSoon(); touch(); syncLook(); };
+  function buildSettings() {
+    GROUPS.forEach(([title, items], gi) => {
+      const d = el('details', { open: gi < 2 }, el('summary', { textContent: title }));
+      for (const [k, label, kind, a, b, st] of items) {
+        const id = 's-' + k, row = el('div', { className: 'row' });
+        if (kind === 'pick') { const s = el('select', { id }, ...a.map((t, i) => el('option', { value: i, textContent: t }))); s.onchange = () => setVal(k, +s.value); row.append(el('label', { htmlFor: id, textContent: label }), s); rows.push(() => { s.value = val(k); }); }
+        else if (kind === 'range') { const r = el('input', { type: 'range', id, min: a, max: b, step: st }), o = el('output'); r.oninput = () => setVal(k, +r.value); row.append(el('label', { htmlFor: id, textContent: label }), o, r); rows.push(() => { r.value = val(k); o.textContent = k === 'bands' && !+r.value ? 'Smooth' : k.startsWith('light') ? r.value + '°' : r.value; }); }
+        else {
+          const c = el('input', { type: 'checkbox', id, className: 'sw' }); c.setAttribute('role', 'switch'); row.append(el('label', { htmlFor: id, textContent: label }), c); let r = null, last = 0;
+          if (kind !== 'switch') { r = el('input', { type: 'range', min: 0, max: kind, step: .05 }); r.setAttribute('aria-label', label + ' strength'); r.oninput = () => setVal(k, +r.value); row.append(r); }
+          c.onchange = () => setVal(k, c.checked ? (kind === 'switch' ? 1 : last || look().v[k] || DEF[k]) : 0);
+          rows.push(() => { const v = k === 'motion' && still ? 0 : val(k); c.checked = v > 0; if (v > 0) last = v; if (r) r.value = v; row.classList.toggle('off', !(v > 0)); });
+        }
+        d.append(row);
+      }
+      $('groups').append(d);
+    });
+    const s = el('select', { id: 's-q' }, ...[['auto', 'Automatic'], ['fine', 'Finest'], ['mid', 'Balanced'], ['fast', 'Fastest']].map(([v, t]) => el('option', { value: v, textContent: t }))); s.onchange = () => { S.quality = s.value; auto = 1; touch(); }; rows.push(() => { s.value = S.quality; });
+    $('groups').append(el('details', {}, el('summary', { textContent: 'Speed' }), el('div', { className: 'row' }, el('label', { htmlFor: 's-q', textContent: 'Resolution' }), s)));
+  }
+  function buildChips() {
+    const box = $('chips'); Looks.list.forEach(l => { const b = el('button', { textContent: l.name }); b.setAttribute('role', 'radio'); b.dataset.k = l.id; b.onclick = () => setLook(l.id); box.append(b); });
+    box.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = Looks.list.length, i = (Looks.list.findIndex(l => l.id === S.look) + d + n) % n; setLook(Looks.list[i].id); box.children[i].focus(); };
+  }
+  function setLook(id) { S.look = id; S.over = {}; if (cur) rebuildSoon(); touch(); syncLook(true); }
+  function syncLook(scroll) {
+    const l = look(), n = Object.keys(S.over).length; $('look-name').textContent = l.name + (n ? ', adjusted' : ''); $('look-note').textContent = l.note; $('reset').disabled = !n; $('look-json').hidden = true;
+    const bg = val('bg'); $('stage').dataset.ui = bg === 2 ? 'dark' : l.v.ui === 'dark' && (bg === 2 || bg === 3 || S.look !== 'xray') ? 'dark' : 'light';
+    for (const b of $('chips').children) { const on = b.dataset.k === S.look; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && scroll) { const c = $('chips'); c.scrollTo({ left: b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); } }
+    rows.forEach(f => f()); save();
+  }
+  const copy = async (text, btn, fail) => { const t = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); } catch { fail(); } };
+
+  // ---- creatures
+  const thumb = i => { const c = i % 8, r = i >> 3, n = Math.ceil(DATA.length / 8); return `background-image:url(thumbs.jpg);background-position:${c / 7 * 100}% ${n > 1 ? r / (n - 1) * 100 : 0}%`; };
+  function buildList(q = '') {
+    const box = $('list'), g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
+    DATA.forEach((d, i) => { if (q && !(d.name + ' ' + d.group + ' ' + d.blurb).toLowerCase().includes(q)) return; if (!g.has(d.group)) g.set(d.group, []); g.get(d.group).push([d, i]); });
+    for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(([d, i]) => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(i); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === S.id) b.setAttribute('aria-current', 'true'); b.onclick = () => show(d.id); return el('li', {}, b); })));
+    if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
+  }
+  const wait = () => new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
+  const say = t => { $('load').textContent = t; $('load').hidden = !t; };
+  const msg = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
+
+  let token = 0;
+  async function show(id, keep) {
+    const rec = id === 'custom' ? S.custom : DATA.find(d => d.id === id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
+    for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+    if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+    if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
+    try { grow(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
+    save(); if (!$('cmp').hidden) compare();
+  }
+  function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !cur.id?.startsWith('c-') }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); touch(); }
+  let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
+  const defView = () => cur && cur.view || [-.5, .14];
+  function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
+  function refit() { if (!R || !R.body) return; const [y, p] = defView(), c = $('view'), asp = c.width / c.height; fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1); }
+  function camNow() { // keep the body clear of the caption
+    const c = $('view'), h = c.clientHeight || 1, asp = c.width / c.height, foot = $('foot').offsetHeight, top = 64, free = Math.max(.35, (h - foot - top) / h), ty = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1) / asp, tx = ty * asp;
+    const wide = fit.w / tx, tall = fit.h / ty / free, d = Math.max(wide, tall) + fit.z, dist = d * cam.zoom, un = 2 * dist * ty; return { yaw: cam.yaw, pitch: cam.pitch, dist, full: d, pan: [fit.pan[0] + cam.px * dist * ty, fit.pan[1] + un * (foot - top) / h / 2 + cam.py * dist * ty] };
+  }
+  const step = d => { const i = DATA.findIndex(x => x.id === S.id); show(DATA[(i + d + DATA.length) % DATA.length].id); };
+
+  // ---- camera input
+  let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0;
+  function input() {
+    const c = $('view'), lim = () => { cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch)); cam.zoom = Math.min(2.6, Math.max(.12, cam.zoom)); cam.px = Math.min(2.5, Math.max(-2.5, cam.px)); cam.py = Math.min(2.5, Math.max(-2.5, cam.py)); touch(); };
+    const pan = (dx, dy) => { const h = c.clientHeight / 2; cam.px += dx / h; cam.py -= dy / h; };
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vel = [0, 0]; pinch = null; if (pts.size === 1) { const n = performance.now(); if (n - tap < 300) { resetCam(); lim(); tap = 0; } else tap = n; } });
+    c.addEventListener('pointermove', e => {
+      const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (Math.abs(dx) + Math.abs(dy) > 3) tap = 0; p[0] = e.clientX; p[1] = e.clientY;
+      if (pts.size === 1) { if (e.shiftKey || e.buttons & 6) pan(dx, dy); else { const k = Math.min(1, cam.zoom * 1.3); cam.yaw -= dx * .0085 * k; cam.pitch += dy * .0075 * k; vel = [-dx * .0085 * k, dy * .0075 * k]; } }
+      else { const [a, b] = [...pts.values()], q = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { cam.zoom *= pinch[0] / Math.max(q[0], 1); pan(q[1] - pinch[1], q[2] - pinch[2]); } pinch = q; }
+      lim();
+    });
+    const up = e => { pts.delete(e.pointerId); pinch = null; if (still) vel = [0, 0]; save(); }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('wheel', e => { e.preventDefault(); cam.zoom *= Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .0022); lim(); }, { passive: false });
+    c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => cam.zoom *= .88, '=': () => cam.zoom *= .88, '-': () => cam.zoom *= 1.13, 0: resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
+  }
+
+  // ---- drawing loop with resolution that adapts to the device
+  let auto = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0; const touch = () => { dirty = true; settle = 2; };
+  function size() { const c = $('view'), d = Math.min(devicePixelRatio || 1, 2), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
+  function frame(t) {
+    requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || R.gl.isContextLost()) { last = 0; return; } size();
+    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2; last = t;
+    if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
+    if (!live && !dirty) { if (settle > 0 && --settle === 0) paint(L, true); return; }
+    if (live && S.quality === 'auto') { if (dt > 38) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); quick++; } if (slow > 9 && auto > .4) { auto *= .82; slow = 0; } else if (quick > 400 && auto < 1) { auto = Math.min(1, auto * 1.1); quick = 0; } }
+    clock += Math.min(dt, 60) / 1000; dirty = false; paint(L, false);
+  }
+  function paint(L, full) { const d = Math.min(devicePixelRatio || 1, 2), base = d > 1.4 ? 1 : 1.5, q = full ? 1 : { auto, fine: d > 1.4 ? 1.35 : 1.35, mid: .75, fast: .5 }[S.quality]; const c = camNow(); R.draw(c, L, { full: c.full, time: clock, dpr: d, ss: base * q }); }
+
+  // ---- compare styles
+  let ctok = 0;
+  async function compare() {
+    const my = ++ctok, box = $('tiles'); $('cmp').hidden = false; $('cmp-t').textContent = cur.name + ' in every style'; box.textContent = ''; const d = Math.min(devicePixelRatio || 1, 2), W = Math.round(340 * d), H = Math.round(255 * d), c = $('view'), pairs = [];
+    for (const l of Looks.list) { const cv = el('canvas', { width: W, height: H }), b = el('button', {}, cv, el('strong', { textContent: l.name }), el('span', { textContent: l.note })); if (l.id === S.look) b.setAttribute('aria-current', 'true'); b.onclick = () => { closeCmp(); if (l.id !== S.look) setLook(l.id); $('b-cmp').focus(); }; box.append(b); pairs.push([l, cv]); }
+    $('cmp-x').focus(); busy = true;
+    for (const [l, cv] of pairs) { await wait(); if (my !== ctok) return; c.width = W; c.height = H; const a = R.fit(cam, W / H, 1.14), L = { ...l.v, ...(cur.float ? { ground: 0, pebbles: 0 } : {}), ...(l.id === S.look ? S.over : {}), motion: 0 }; R.draw({ yaw: cam.yaw, pitch: cam.pitch, dist: a.dist, pan: a.pan }, L, { time: clock, dpr: d * .8, ss: d > 1.4 ? 1.1 : 1.5 }); cv.getContext('2d').drawImage(c, 0, 0); }
+    busy = false;
+  }
+  function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
+
+  // ---- panels
+  function panel(side, on) { if (on && phone.matches) panel(side === 'left' ? 'right' : 'left', false); S[side] = on; $(side).hidden = !on; $(side === 'left' ? 'b-lib' : 'b-set').setAttribute('aria-expanded', on); touch(); save(); }
+  function tab(which) { for (const k of ['lib', 'paste']) { const on = k === which; $('tab-' + k).setAttribute('aria-selected', on); $('tab-' + k).tabIndex = on ? 0 : -1; $('pane-' + k).hidden = !on; } }
+  function growText() {
+    const text = $('text').value; if (!text.trim()) { msg('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); return; }
+    try {
+      const G = Genome.parse(text), d = Genome.develop(G, {}); const hit = DATA.find(x => x.text.trim() === text.trim());
+      const nm = String(G.name || 'Unnamed').replace(/[-_]+/g, ' '), feet = d.chains.some(c => c.host && c.side !== 'mid'); S.custom = { id: 'custom', name: nm, blurb: `${d.els.length} segments, ${d.panels.length} membranes, ${d.orgs.length} organs.`, text, float: feet ? 0 : 1 };
+      show(hit ? hit.id : 'custom', true); msg(['Grown: ' + d.els.length + ' segments.', ...d.notes].join(' '));
+    } catch (e) { msg(e.message, true); }
+  }
+  function wire() {
+    $('b-lib').onclick = () => panel('left', $('left').hidden); $('b-set').onclick = () => panel('right', $('right').hidden); document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $(b.dataset.close === 'left' ? 'b-lib' : 'b-set').focus(); }; });
+    $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
+    $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); document.querySelector('.tabs').onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
+    $('find').oninput = e => buildList(e.target.value); $('grow').onclick = growText; $('clear').onclick = () => { $('text').value = ''; msg(''); $('text').focus(); }; $('text').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) growText(); };
+    $('text').addEventListener('paste', () => setTimeout(growText, 0));
+    $('copy-genome').onclick = e => copy($('text').value, e.currentTarget, () => { $('text').select(); msg('Copying is blocked here. The text is selected, so you can copy it yourself.'); });
+    $('reset').onclick = () => setLook(S.look); $('copy-look').onclick = e => { const j = JSON.stringify({ style: look().name, changes: S.over }, null, 1); copy(j, e.currentTarget, () => { const t = $('look-json'); t.hidden = false; t.value = j; t.select(); }); };
+    addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('cmp').hidden) closeCmp(); else if (phone.matches) { panel('left', false); panel('right', false); } } });
+    addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id !== S.id && (id === 'custom' ? S.custom : DATA.some(d => d.id === id))) show(id); });
+    calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
+  }
+
+  // ---- state that survives reloads and new versions
+  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, right: S.right, cam: { ...cam } });
+  let st = 0; function save() { clearTimeout(st); st = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state())); } catch { } }, 300); }
+  async function start(kept) {
+    let s = kept && kept.id ? kept : null; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch { }
+    if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
+    try { const r = await fetch('genomes.json'); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
+    const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; if (S.id === 'custom' ? !S.custom : !DATA.some(d => d.id === S.id)) S.id = 'c-reedwalker';
+    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
+    say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
+    try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
+    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
+    size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
+  }
+  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch };
+  const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), draft: $('text').value }));
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+})();
