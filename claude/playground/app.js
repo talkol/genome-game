@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
-  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, right: false };
+  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, battle: false, right: false };
   let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches, tone = { land: 0, water: 0, air: 0 }, loose = null;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
   const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; v.ground *= floor; v.pebbles *= floor; return tone.land + tone.water + tone.air ? Looks.scene(v, tone) : v; };
@@ -72,7 +72,7 @@
   async function show(id, keep, watch) {
     const rec = find(id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
-    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); // only library creatures can be linked to
+    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); Battle.sync(); // only library creatures can be linked to
     if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
     try { grow(); if (watch) sprout(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
     if (!$('cmp').hidden) compare();
@@ -132,17 +132,25 @@
     if (!act.on && act.w <= 0 && Math.abs(floor - rests) < .01 && wall < .004 && tone.land + tone.water + tone.air < .01) { rested(); touch(); }
   }
   function effects(L) { // bubbles, streaks, impacts, sprays: a flat layer over the picture
-    const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); if (!act || !act.now) return;
+    const [g, W, H] = layer(); if (!act || !act.now) return;
     const rig = R.body.rig, c = R.body.center, P = p => R.project(p, W, H), a = P(c), k = act.clip.size, far = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(q => { const b = P([c[0] + q[0] / 4, c[1] + q[1] / 4, c[2] + q[2] / 4]); return Math.hypot(b[0] - a[0], b[1] - a[1]) * 4 / k; }); Player.draw(g, W, H, { clip: act.clip, state: act.now, t: act.t, project: P, tip: rig.tip, count: rig.count, centre: [c[0] + act.now.off[0] * .6, c[1] + act.now.off[1] * .6, c[2] + act.now.off[2] * .6], unit: Math.max(...far), w: act.w, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth });
   }
   const step = d => { const L = Breeding.find(S.id) ? Breeding.list : DATA, i = L.findIndex(x => x.id === S.id); show(L[(i + d + L.length) % L.length].id); }; // arrows walk the library, or the creatures bred so far
 
+  // ---- a battle borrows the stage: it brings its own bodies, and draws them with the style, the camera and the pace of the viewer
+  let guest = null; const home = () => { cam = { yaw: 0, pitch: .13, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; };
+  function enter(g) { for (const [k] of MENU) if (S[k]) panel(k, false); menu(false); rested(); guest = g; home(); size(); touch(); }
+  function leave() { guest = null; panel('battle', true); rested(); resetCam(); size(); refit(); touch(); }
+  function layer() { const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); return [g, W, H]; } // the flat drawing over the picture, wiped clean
+  const drawCast = (shot, L, cast) => R.draw(shot.cam, L, { ...shot.opt, time: clock, dpr: ratio(), ss: fineness(-1), cast });
+  async function adopt(text) { const { notes, size, ...r } = describe(text), id = Breeding.adopt(r), p = Breeding.find(id); if (!p.img) p.img = await snap(p); buildList(); return id; }
+
   // ---- camera input
   let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0;
   function input() {
-    const c = $('view'), lim = () => { cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch)); cam.zoom = Math.min(2.6, Math.max(.12, cam.zoom)); cam.px = Math.min(2.5, Math.max(-2.5, cam.px)); cam.py = Math.min(2.5, Math.max(-2.5, cam.py)); touch(); };
+    const c = $('view'), lim = () => { cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch)); cam.zoom = Math.min(2.6, Math.max(.12, cam.zoom)); cam.px = Math.min(2.5, Math.max(-2.5, cam.px)); cam.py = Math.min(2.5, Math.max(-2.5, cam.py)); touch(); };
     const pan = (dx, dy) => { const h = c.clientHeight / 2; cam.px += dx / h; cam.py -= dy / h; };
-    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vel = [0, 0]; pinch = null; if (pts.size === 1) { const n = performance.now(); if (n - tap < 300) { resetCam(); lim(); tap = 0; } else tap = n; } });
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vel = [0, 0]; pinch = null; if (pts.size === 1) { const n = performance.now(); if (n - tap < 300) { guest ? home() : resetCam(); lim(); tap = 0; } else tap = n; } });
     c.addEventListener('pointermove', e => {
       const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (Math.abs(dx) + Math.abs(dy) > 3) tap = 0; p[0] = e.clientX; p[1] = e.clientY;
       if (pts.size === 1) { if (e.shiftKey || e.buttons & 6) pan(dx, dy); else { const k = Math.min(1, cam.zoom * 1.3); cam.yaw -= dx * .0085 * k; cam.pitch += dy * .0075 * k; vel = [-dx * .0085 * k, dy * .0075 * k]; } }
@@ -151,7 +159,7 @@
     });
     const up = e => { pts.delete(e.pointerId); pinch = null; if (still) vel = [0, 0]; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('wheel', e => { e.preventDefault(); cam.zoom *= Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .0022); lim(); }, { passive: false });
-    c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => cam.zoom *= .88, '=': () => cam.zoom *= .88, '-': () => cam.zoom *= 1.13, 0: resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
+    c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => cam.zoom *= .88, '=': () => cam.zoom *= .88, '-': () => cam.zoom *= 1.13, 0: guest ? home : resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
   }
 
   // ---- drawing loop with resolution that adapts to the device
@@ -159,8 +167,8 @@
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
-    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || !!act || !!bud; last = t;
-    if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(-1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
+    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || !!act || !!bud || !!guest; last = t;
+    if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
       if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
       if (--settle < STILL) paint(L, STILL - 1 - settle); return;
@@ -169,11 +177,11 @@
       if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
       if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
     }
-    clock += Math.min(dt, 60) / 1000; dirty = false; if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
+    clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
   }
-  function paint(L, sample) { // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
-    const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)), ss = Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality]));
-    const c = camNow(), y = bud && bud.now; if (y) L = tender(L, y.T); R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
+  function fineness(sample) { const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)); return Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality])); } // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
+  function paint(L, sample) {
+    const ss = fineness(sample), c = camNow(), y = bud && bud.now; if (y) L = tender(L, y.T); R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
   }
 
   // ---- compare styles
@@ -188,8 +196,8 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['right', 'Rendering', 'Drawing style, line, light and colour']], other = { left: ['breed', 'learn'], breed: ['left', 'learn'], learn: ['left', 'breed'], right: [] };
-  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); touch(); }
+  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
+  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); if (on && k === 'battle') Battle.open(); touch(); }
   function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
   function buildMenu() {
     for (const [k, name, note] of MENU) { const b = el('button', {}, el('strong', { textContent: name }), el('span', { textContent: note })); b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', 'false'); b.tabIndex = -1; b.onclick = () => { menu(false); panel(k, $(k).hidden); $('b-menu').focus(); }; $('menu').append(b); }
@@ -214,13 +222,13 @@
     $('text').addEventListener('paste', () => setTimeout(growText, 0));
     $('copy-genome').onclick = e => copy($('text').value, e.currentTarget, () => { $('text').select(); msg('Copying is blocked here. The text is selected, so you can copy it yourself.'); });
     $('reset').onclick = () => setLook(S.look); $('copy-look').onclick = e => { const j = JSON.stringify({ style: look().name, changes: S.over }, null, 1); copy(j, e.currentTarget, () => { const t = $('look-json'); t.hidden = false; t.value = j; t.select(); }); };
-    addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
-    addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id !== S.id && DATA.some(d => d.id === id)) show(id); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !guest && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
+    addEventListener('hashchange', () => { const id = location.hash.slice(1); if (!guest && id !== S.id && DATA.some(d => d.id === id)) show(id); });
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
 
   // ---- nothing is stored: a refresh starts over. This state is only handed across when the page itself is updated while open
-  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, learn: S.learn, right: S.right, cam: { ...cam } });
+  const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, learn: S.learn, battle: S.battle, right: S.right, cam: { ...cam } });
   async function start(kept) {
     const s = kept && kept.id ? kept : null; try { localStorage.removeItem('genome-viewer-1'); } catch { } // left by earlier versions
     const nav = performance.getEntriesByType('navigation')[0]; if (!s && nav && nav.type === 'reload') history.replaceState(null, '', location.pathname + location.search); // a link opens its creature, a refresh does not
@@ -231,10 +239,11 @@
     Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker';
     Learning.init({ current: () => cur, thumb, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
-    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
+    Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
+    buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
-    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
+    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
   }
   window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };

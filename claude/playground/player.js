@@ -92,6 +92,21 @@ const Player = (() => {
     body(1, fill, w * .5, w * .35); body(.56, core, -w * .3, w * .2); E(1).forEach(([p, c, q], i) => { const m = [.25 * p[0] + .5 * c[0] + .25 * q[0], .25 * p[1] + .5 * c[1] + .25 * q[1]]; pen(g, [p, m, q], w * (.8 + .45 * rnd(s + i + 60)), s + i, ink, { ends: i % 2 ? [.75, .3] : [.3, .75], bend: .012 }); });
   }
 
+  // the mark of a hit at x, y. r: its size, w: the weight of its line, q: seconds since the hit, seed: which of many shapes
+  const LIFE = .46;
+  function impact(g, x, y, r, w, q, seed, poison, ink) {
+    const t = q / LIFE, grow = t < .22 ? mix(.55, 1.08, ease(t / .22)) : mix(1.08, .96, ease((t - .22) / .3)); g.globalAlpha = show(q, LIFE, .07, .2);
+    burst(g, x, y, r * grow, seed, ink, w, poison ? '#b9c95f' : '#f0a04b', poison ? '#e6eba6' : '#fbd98a');
+    for (let i = 0; i < 9; i++) { if (rnd(seed + i * 3) < .18) continue; const b = (i + .6 * rnd(seed + i + 40)) / 9 * TAU, r0 = r * (1.28 + .2 * rnd(seed + i + 9) + .35 * t), l = r * (.28 + .4 * rnd(seed + i + 19)) * (1 - .5 * t), at = (a, d) => [x + Math.cos(a) * d, y + Math.sin(a) * d]; pen(g, [at(b, r0), at(b + .05 * (rnd(seed + i) - .5), r0 + l)], w * .85, seed + i, ink, { ends: [.8, .1], bend: .09 }); }
+    if (poison) for (let i = 0; i < 7; i++) { const b = rnd(seed + i + 5) * TAU, l = r * (.6 + 1.1 * t) * (.6 + .6 * rnd(i + 15)); blob(g, x + Math.cos(b) * l, y + Math.sin(b) * l + r * t * t, r * .1 * (.7 + .7 * rnd(i + 25)), i, ...COL.venom, w * .5, { tall: 1.25 }); } g.globalAlpha = 1;
+  }
+
+  // strokes that close in on x, y in three waves: something is being squeezed. d: seconds since the grip closed
+  function press(g, x, y, unit, w, d) {
+    const q = (d + .1) / .85; if (q <= 0 || q >= 1) return; const k = frac(q * 3), n = Math.floor(q * 3), at = (a, r) => [x + Math.cos(a) * r, y + Math.sin(a) * r]; g.globalAlpha = show(d + .1, .85, .1, .2) * Math.min(1, 4 * k, 4 * (1 - k));
+    for (let i = 0; i < 9; i++) { const a = (i + .5 * rnd(i + n * 9)) / 9 * TAU, r1 = unit * (2.7 - 1.1 * k + .3 * rnd(i + 5)); pen(g, [at(a, r1), at(a + .04, r1 - unit * (.4 + .3 * rnd(i + n)))], w, i + n * 9, COL.squeeze[0], { ends: [.15, .9], bend: .09 }); } g.globalAlpha = 1;
+  }
+
   // g: 2D context in CSS pixels, w and h its size. s: { clip, state, t, project(point) -> [x, y, depth], tip(segment, end) -> point, centre, unit: pixels per metre, w: how far the move has faded in, dark, weight }
   function draw(g, W, H, s) {
     const c = s.clip, o = s.state, S = c.size, ink = s.dark ? '#eef4f6' : '#34262f', px = s.unit * S, lw = Math.max(1, Math.min(2.2, px * .006)) * (s.weight || 1), P = s.project, beat = Math.floor(s.t * 8), far = (x, y, a, r) => [x + Math.cos(a) * r, y + Math.sin(a) * r]; // beat: held marks are redrawn a few times a second, like a cartoon
@@ -107,11 +122,8 @@ const Player = (() => {
     // the harder the attack, the bigger the mark and the thicker its line, between a smallest and a largest size that can be read on any screen
     const hard = f.power ?? .5, view = clamp(Math.min(W, H) / 640, .62, 1.25), T = o.total * o.u + o.after * REST, hit = (f.at ?? c.hit ?? .5) * o.total, d = T - hit, src = P(s.tip(f.from, f.end ?? 1)), unit = clamp(px * .16, 16, 70) * mix(.62, 1.25, hard), thick = lw * mix(.8, 2, hard);
     if (f.type === 'hit' || f.type === 'poison') {
-      const life = .46, q = d + .05; if (q > 0 && q < life) {
-        const r = Math.min(mix(14, 72, Math.pow(hard, 1.25)) * view, .25 * px + 8), w = mix(1.3, 5.2, Math.pow(hard, 1.3)) * view * (s.weight || 1), mid = P(s.centre), a = Math.atan2(src[1] - mid[1], src[0] - mid[0]), x = src[0] + Math.cos(a) * r * (f.bite ? .95 : .4), y = src[1] + Math.sin(a) * r * (f.bite ? .95 : .4), t = q / life, grow = t < .22 ? mix(.55, 1.08, ease(t / .22)) : mix(1.08, .96, ease((t - .22) / .3)), seed = 11 * o.round + 3 + f.from, poison = f.type === 'poison'; g.globalAlpha = show(q, life, .07, .2);
-        burst(g, x, y, r * grow, seed, ink, w, poison ? '#b9c95f' : '#f0a04b', poison ? '#e6eba6' : '#fbd98a');
-        for (let i = 0; i < 9; i++) { if (rnd(seed + i * 3) < .18) continue; const b = (i + .6 * rnd(seed + i + 40)) / 9 * TAU, r0 = r * (1.28 + .2 * rnd(seed + i + 9) + .35 * t), l = r * (.28 + .4 * rnd(seed + i + 19)) * (1 - .5 * t); pen(g, [far(x, y, b, r0), far(x, y, b + .05 * (rnd(seed + i) - .5), r0 + l)], w * .85, seed + i, ink, { ends: [.8, .1], bend: .09 }); }
-        if (poison) for (let i = 0; i < 7; i++) { const b = rnd(seed + i + 5) * TAU, l = r * (.6 + 1.1 * t) * (.6 + .6 * rnd(i + 15)); blob(g, x + Math.cos(b) * l, y + Math.sin(b) * l + r * t * t, r * .1 * (.7 + .7 * rnd(i + 25)), i, ...COL.venom, w * .5, { tall: 1.25 }); } g.globalAlpha = 1;
+      const q = d + .05; if (q > 0 && q < LIFE) {
+        const r = Math.min(mix(14, 72, Math.pow(hard, 1.25)) * view, .25 * px + 8), w = mix(1.3, 5.2, Math.pow(hard, 1.3)) * view * (s.weight || 1), mid = P(s.centre), a = Math.atan2(src[1] - mid[1], src[0] - mid[0]), out = r * (f.bite ? .95 : .4); impact(g, src[0] + Math.cos(a) * out, src[1] + Math.sin(a) * out, r, w, q, 11 * o.round + 3 + f.from, f.type === 'poison', ink);
       }
     }
     else if (f.type === 'spray') {
@@ -135,13 +147,13 @@ const Player = (() => {
       else { g.globalAlpha = .85 * v; for (let i = 0; i < 16; i++) { const k = beat * 3 + i, a = (i + .5 * rnd(i + 3)) / 16 * TAU + .03 * (rnd(k) - .5), r = px * (.52 + .05 * rnd(i + 23)) + unit * .12 * Math.sin(s.t * 9 + i * 2), l = unit * (.4 + .4 * rnd(i + 43)), at = q => [m[0] + Math.cos(a) * q, m[1] + Math.sin(a) * q * .7]; pen(g, [at(r), at(r + l)], lw * (1.7 + 1.1 * rnd(i + 53)), k, ink, { ends: [.85, .1], bend: .09 }); } } g.globalAlpha = 1;
     }
     else if (f.type === 'zap') { const L = f.hold ? 1.1 : .7; if (d > 0 && d < L) { const tick = Math.floor(s.t * 16), m = s.tip(f.from, 1), v = show(d, L, .05, .2); for (let i = 0; i < 9; i++) { const k = tick * 13 + i, th = rnd(k) * TAU, a = P(s.tip(Math.floor(rnd(k + 5) * s.count), 1)), r = f.reach * S * (.5 + .5 * rnd(k + 3)), b = P([m[0] + Math.cos(th) * r, m[1] + Math.sin(th) * r, m[2] + (rnd(k + 8) - .4) * r * .8]), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, Z = Array.from({ length: 7 }, (_, j) => { const q = j / 6, off = j % 6 ? (rnd(k * 31 + j) - .5) * Math.min(unit * .8, l * .34) : 0; return [a[0] + dx * q - dy / l * off, a[1] + dy * q + dx / l * off]; }); g.globalAlpha = v; const fat = thick * (.6 + .7 * rnd(k + 17)); pen(g, Z, fat * 1.35 + lw * 1.5, k, s.dark ? '#103050' : '#34262f', { sharp: 1, bend: .05, shake: 0, ends: [.8, .12] }); pen(g, Z, fat * 1.35, k, '#ffe07a', { sharp: 1, bend: .05, shake: 0, ends: [.8, .04] }); } g.globalAlpha = 1; } }
-    else if (f.type === 'squeeze') { const q = (d + .1) / .85; if (q > 0 && q < 1) { const m = P(s.tip(f.from, .5)), k = frac(q * 3), n = Math.floor(q * 3); g.globalAlpha = show(d + .1, .85, .1, .2) * Math.min(1, 4 * k, 4 * (1 - k)); for (let i = 0; i < 9; i++) { const a = (i + .5 * rnd(i + n * 9)) / 9 * TAU, r1 = unit * (2.7 - 1.1 * k + .3 * rnd(i + 5)); pen(g, [far(m[0], m[1], a, r1), far(m[0], m[1], a + .04, r1 - unit * (.4 + .3 * rnd(i + n)))], thick * 2, i + n * 9, COL.squeeze[0], { ends: [.15, .9], bend: .09 }); } g.globalAlpha = 1; } }
+    else if (f.type === 'squeeze') { const m = P(s.tip(f.from, .5)); press(g, m[0], m[1], unit, thick * 2, d); }
     else if (f.type === 'jet') { const m = s.tip(f.from, .5); for (let i = 0; i < 16; i++) { const age = frac(o.u - (f.at || 0) + .25 * rnd(i)), q = age / .55; if (q > 1) continue; const p = P([m[0] + S * .8 * q * (.6 + .5 * rnd(i + 9)), m[1] + (rnd(i + 19) - .5) * .3 * S * q, m[2] + (rnd(i + 29) - .5) * .3 * S * q]); g.globalAlpha = Math.min(1, 8 * q) * (1 - q) * .9; bubble(g, p[0], p[1], unit * (.08 + .16 * q), i, lw * 1.2, s.dark ? ink : '#2c4350', s.dark ? ink : '#f2fafc'); } g.globalAlpha = 1; }
   }
   // places outside the body that should be in the picture as well, given the pose in which the effect happens
   function around(c, tip, centre) {
     const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; return [];
   }
-  return { at, loose, draw, length, around, REST };
+  return { at, loose, draw, impact, press, length, around, REST, LIFE };
 })();
 if (typeof module !== 'undefined') module.exports = Player;

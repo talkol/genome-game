@@ -1,0 +1,142 @@
+// The Battle panel, and the battle on the stage: choosing two creatures, choosing their moves, the bars above them, and playing out each turn.
+// The rules are in fight.js and the staging in arena.js. Nothing here is stored.
+const Battle = (() => {
+  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, soft = t => t * t * (3 - 2 * t);
+  const HOLD = ['Left', 'Right'], num = v => v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(2)), metre = v => v < .01 ? num(v * 1000) + ' mm' : v < 1 ? num(v * 100) + ' cm' : num(v) + ' m', kilo = v => v < .001 ? num(v * 1e6) + ' mg' : v < 1 ? num(v * 1000) + ' g' : v < 1000 ? num(v) + ' kg' : num(v / 1000) + ' t';
+  const cast = [{ id: null, who: 'player', auto: true }, { id: null, who: 'computer' }], facts = new Map(); let app, wish = null, job = null, slot = 0, B = null, speed = 1;
+  const rec = i => cast[i].id ? app.find(cast[i].id) : null, fact = r => { if (!facts.has(r.text)) { let b = null; try { b = Motor.body(r.text); } catch { } facts.set(r.text, b); } return facts.get(r.text); };
+
+  // ---- the panel
+  const tell = (t, bad) => { $('bt-msg').textContent = t; $('bt-msg').classList.toggle('bad', !!bad); };
+  function radios(box, items, now, pick, label) { // a row of buttons of which one is on. items: [key, text, disabled]
+    box.textContent = ''; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label); for (const [k, t, off] of items) { const b = el('button', { textContent: t, disabled: !!off }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === now); b.tabIndex = k === now ? 0 : -1; b.dataset.k = k; b.onclick = () => { pick(k); box.querySelector(`[data-k=${k}]`).focus(); }; box.append(b); }
+    box.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const L = items.filter(i => !i[2]), n = L[(L.findIndex(i => i[0] === now) + d + L.length) % L.length]; pick(n[0]); box.querySelector(`[data-k=${n[0]}]`).focus(); };
+  }
+  const places = () => { const F = [0, 1].map(i => rec(i) && fact(rec(i))).filter(Boolean); return { land: F.every(b => Fight.lives(b).land), wet: [0, 1].filter(i => rec(i) && fact(rec(i)) && !Fight.lives(fact(rec(i))).land).map(i => rec(i).name) }; };
+  const arena = () => wish && (wish === 'water' || places().land) ? wish : places().land ? 'land' : 'water';
+  function sync() {
+    if (!app) return; if (cast[0].auto) { const c = app.current(); cast[0].id = app.find(c) && c !== 'custom' ? c : null; }
+    for (const i of [0, 1]) {
+      const r = rec(i), b = $('bt-' + i), t = b.querySelector('.th'); if (!r) cast[i].id = null; t.className = 'th'; t.textContent = ''; t.style.cssText = r ? app.thumb(r) : ''; if (!r) { t.classList.add('none'); t.append(el('span', { textContent: 'Choose' })); }
+      b.querySelector('strong').textContent = r ? r.name : 'Choose a creature'; b.disabled = !!job; const f = r && fact(r); $('bt-f' + i).textContent = f ? `${kilo(f.mass)}, ${metre(f.length)} long` : ''; radios($('bt-w' + i), [['player', 'Player', job], ['computer', 'Computer', job]], cast[i].who, k => { cast[i].who = k; sync(); }, `Who plays the ${HOLD[i].toLowerCase()} creature`);
+    }
+    const p = places(); radios($('bt-place'), [['land', 'Land', job || !p.land], ['water', 'Water', job]], arena(), k => { wish = k; sync(); }, 'Where they meet'); $('bt-where').textContent = p.wet.length ? `${p.wet.join(' and ')} can only breathe under water.` : '';
+    const ready = rec(0) && rec(1); $('bt-go').disabled = !ready; $('bt-go').textContent = job ? 'Stop' : 'Start battle'; $('bt-go').classList.toggle('main', !job); $('bt-run').hidden = !job; const n = ready ? [...new Set([0, 1].filter(i => !Learning.get(rec(i).text)).map(i => rec(i).name))] : []; $('bt-note').hidden = !!job; $('bt-note').textContent = !ready ? 'A battle needs two creatures.' : n.length ? `${n.join(' and ')} will first learn to use ${n.length > 1 ? 'their bodies' : 'its body'}. That takes a few seconds.` : 'Both know their moves.';
+  }
+  // choosing a creature: from the library, from the ones bred or pasted in this session, or from a pasted text
+  function pick(i) { slot = i; cast[i].auto = false; $('bt-main').hidden = true; $('bp').hidden = false; $('bp-t').textContent = `Choose the ${HOLD[i].toLowerCase()} creature`; $('bp-find').value = ''; $('bp-msg').textContent = ''; $('bp-text').value = (rec(i) || { text: '' }).text; tab('list'); list(); $('bp-back').focus(); }
+  const list = () => app.fill($('bp-list'), $('bp-find').value, cast[slot].id, choose);
+  function back() { $('bp').hidden = true; $('bt-main').hidden = false; sync(); $('bt-' + slot).focus(); }
+  function choose(id) { cast[slot].id = id; tell(''); back(); }
+  function tab(k) { for (const n of ['list', 'text']) { const on = n === k; $('bpt-' + n).setAttribute('aria-selected', on); $('bpt-' + n).tabIndex = on ? 0 : -1; $('bpp-' + n).hidden = !on; } }
+  async function paste() {
+    const text = $('bp-text').value, say = (t, bad) => { $('bp-msg').textContent = t; $('bp-msg').classList.toggle('bad', !!bad); }; if (!text.trim()) return say('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); const same = app.all().find(r => r.text.trim() === text.trim()); if (same) return choose(same.id);
+    try { Genetics.inspect(text); say('Growing it'); const id = await app.adopt(text); say(''); choose(id); } catch (e) { say(e.message, true); }
+  }
+
+  // ---- learning first, then the battle
+  async function go() {
+    if (job) { job.stop(); job = null; tell('Stopped.'); sync(); return; } const R = [rec(0), rec(1)], my = job = { stop() { for (const t of my.tasks) t.stop(); }, tasks: [] }; Learning.halt(); tell(''); const texts = [...new Set(R.map(r => r.text))].filter(t => !Learning.get(t)), part = texts.map(() => 0);
+    sync(); const show = s => { const v = part.length ? part.reduce((a, b) => a + b, 0) / part.length : 1; $('bt-bar').style.setProperty('--v', (100 * v).toFixed(1) + '%'); $('bt-bar').setAttribute('aria-valuenow', Math.round(100 * v)); if (s) $('bt-doing').textContent = s; }; show('Learning to use their bodies'); $('bt-busy').textContent = texts.map(t => R.find(r => r.text === t).name).join(' and ');
+    try {
+      my.tasks = texts.map((t, i) => Learning.teach(t, s => { part[i] = s.done; show(); })); await Promise.all(my.tasks.map(t => t.done)); if (job !== my) return; show('Walking into the arena'); await app.wait(); if (job !== my) return;
+      const known = R.map(r => Learning.get(r.text)), where = arena(), st = Fight.start(known[0], known[1], where); if (!st.side.some(f => f.attacks.length)) throw Error(`Neither of them learned an attack that works ${where === 'land' ? 'on land' : 'in water'}.`); job = null; enter(R, known, where);
+    } catch (e) { my.stop(); if (job !== my && job) return; job = null; tell(e.message, true); } sync();
+  }
+
+  // ---- time. Everything on the stage waits for the battle's own clock, which stands still while the page is hidden and runs faster on request
+  const pass = s => { const b = B; return new Promise(ok => b.waits.push({ at: b.now + s, ok })); }, until = T => { const b = B; return new Promise(ok => b.waits.push({ T, ok })); };
+  function tween(i, k, to, dur = .5) { const from = B.show[i][k]; B.tweens = B.tweens.filter(t => t.i !== i || t.k !== k); if (from !== to) B.tweens.push({ i, k, from, to, t: 0, dur }); }
+  const fade = (to, s) => { B.dim = { from: B.dark, to, t: 0, dur: s }; return pass(s); };
+
+  function enter(R, known, where) {
+    app.enter({ frame, restore }); const L = app.base(), name = R.map(r => r.name); if (name[0] === name[1]) { name[0] += ', left'; name[1] += ', right'; }
+    const actors = R.map((r, i) => Arena.actor(r, known[i], Body.build(Genome.develop(Genome.parse(r.text), { curl: L.pose > .5 && !app.plain(r) }), L), i));
+    B = { R, known, where, name, actors, who: cast.map(c => c.who), now: 0, T: 0, clock: 0, waits: [], tweens: [], dark: 1, dim: null, show: [], plan: [{}, {}], open: false, shot: null, out: null, room: null, spot: [null, null], cards: [], phase: '' }; restore();
+    $('bt').hidden = false; $('stage').dataset.mode = 'battle'; play(B);
+  }
+  function restore() { const R = app.renderer; for (const a of B.actors) { a.slot = R.slot(); R.load(a.slot, a.body); } }
+  function leave() { if (!B) return; const b = B; B = null; for (const a of b.actors) app.renderer.drop(a.slot); $('bt').hidden = true; delete $('stage').dataset.mode; dock(null); $('bt-end').hidden = true; app.leave(); sync(); $('bt-go').focus(); }
+
+  // ---- the course of a battle
+  async function play(b) {
+    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand(); say(`${b.name[0]} meets ${b.name[1]}`); turn(); await fade(0, .8); await pass(.7);
+    while (alive()) {
+      turn(); b.plan = [{}, {}]; b.open = false; const picks = []; say('');
+      for (const i of [0, 1]) { if (b.who[i] === 'player') { picks[i] = await ask(i); if (!alive()) return; } } for (const i of [0, 1]) if (b.who[i] === 'computer') picks[i] = Fight.choose(st, i, rnd);
+      b.plan = picks.map(p => ({ ...p })); b.open = true; const f = Fight.order(st, rnd), both = picks[0].attack && picks[1].attack; cards(); say(picks[0].attack || picks[1].attack ? both ? `${b.name[f]} is quicker this time` : '' : 'Both catch their breath'); await pass(both ? 1.7 : 1.4); if (!alive()) return;
+      for (const i of [f, 1 - f]) {
+        const guess = picks[i].attack ? Fight.expect(st, i, picks[i].attack, picks[1 - i].defence).damage : 0, out = Fight.act(st, i, picks, rnd), end = Fight.over(st); if (out.end === 'rest') continue; if (out.end === 'stunned') { await calmly(); if (!alive()) return; say(`${b.name[i]} is stunned and cannot strike`); b.plan[i].attack = null; cards(); await pass(1.2); if (!alive()) return; continue; }
+        await strike(b, i, out, guess); if (!alive()) return; if (end) return over(end);
+      }
+      await calmly(); if (!alive()) return; b.plan = [{}, {}]; cards(); say(''); // the turn ends: poison and wounds first, then rest
+      const hurt = Fight.finish(st); if (hurt.length) { const seen = {}; for (const [i, k, n] of hurt) { seen[i] = (seen[i] || 0) + n; pop(i, `−${n}, ${Fight.MARKS[k][0].toLowerCase()}`); } for (const i in seen) tween(+i, 'health', st.side[i].health, .6); await pass(1.1); if (!alive()) return; }
+      marks(); const end = Fight.over(st); if (end) { st.side.forEach((s, i) => { if (s.health <= 0) b.actors[i].fall = b.T; }); await pass(1.6); if (alive()) over(end); return; }
+      Fight.recover(st); say('Catching their breath'); $('bt').dataset.rest = 'on'; st.side.forEach((s, i) => { tween(i, 'energy', s.energy, 1.8); for (const g in s.glands) tween(i, g, s.glands[g], 1.8); }); await pass(2.1); if (!alive()) return; delete $('bt').dataset.rest;
+    }
+  }
+  const turn = () => { $('bt-turn').textContent = `Turn ${B.st.turn}`; }, marks = () => { B.marks = B.st.side.map(f => ({ ...f.marks })); cards(); };
+  async function stand() { B.shot = Arena.standoff(B.actors[0], B.actors[1], B.where); B.out = null; B.phase = 'stand'; B.T = 0; B.cut = true; }
+  async function calmly() { if (B.phase === 'stand') return; const b = B; await fade(1, .3); if (B !== b) return; await stand(); await fade(0, .45); } // back to where they face each other
+  async function strike(b, i, out, guess) { // one attack: into the dark, take up positions, and out of it again
+    const me = b.actors[i], foe = b.actors[1 - i], st = b.st, a = out.attack, d = out.defence; if (st.side[1 - i].health <= 0) out.down = 1 - i; else if (st.side[i].health <= 0) out.down = i; await fade(1, .3); if (B !== b) return; say(''); await app.wait(); if (B !== b) return;
+    b.shot = Arena.stage(me, foe, out, b.where); b.out = out; b.phase = 'shot'; b.T = 0; b.cut = true; say(`${b.name[i]}: ${a.name}${d ? `. ${b.name[1 - i]}: ${d.name}` : ''}`); fade(0, .5); await until(b.shot.t0); if (B !== b) return;
+    const pay = k => { const f = st.side[k]; tween(k, 'energy', f.energy, .5); for (const g in f.glands) tween(k, g, f.glands[g], .5); }; b.plan[i].attack = null; b.aim = { on: 1 - i, damage: guess }; pay(i); if (d) { b.plan[1 - i].defence = null; pay(1 - i); } cards(); await until(b.shot.hit); if (B !== b) return; b.aim = null;
+    const foeName = b.name[1 - i]; if (out.landed) { pop(1 - i, `−${out.damage}`, true); tween(1 - i, 'health', st.side[1 - i].health, .45); say(out.down === 1 - i ? `${a.name} brings ${foeName} down` : `${a.name} hits for ${out.damage}${out.blocked ? `, ${out.blocked}% blocked` : ''}${out.scared ? ', held back in fright' : ''}`); } else { pop(1 - i, out.end === 'evaded' ? 'Dodged' : 'Missed'); say(out.end === 'evaded' ? `${foeName} gets out of the way` : `${a.name} misses`); }
+    if (out.back) { tween(i, 'health', st.side[i].health, .45); pop(i, `−${out.back}`, true); } for (const [k, m] of out.marks) pop(k, Fight.MARKS[m][0]); marks(); await until(b.shot.end);
+  }
+  function over(end) { const b = B, w = end.winner, h = w < 0 ? 0 : b.st.side[w].health; say(''); b.phase = 'end'; $('bt-end').hidden = false; $('bt-won').textContent = w < 0 ? 'Nobody is left standing' : `${b.name[w]} wins`; $('bt-how').textContent = `After ${b.st.turn} turn${b.st.turn > 1 ? 's' : ''}${w < 0 ? '' : `, with ${Math.round(h)} of 100 health left`}.`; $('bt-again').focus({ preventScroll: true }); }
+
+  // ---- choosing moves
+  const both = (f, a, d) => !a || !d || a.cost + d.cost <= f.energy && !(a.gland && a.gland === d.gland && f.glands[a.gland] < 2 * Fight.GLAND);
+  function ask(i) { return new Promise(ok => dock(i, ok)); }
+  function dock(i, done) {
+    const box = $('bt-dock'); if (i === null) { box.hidden = true; return; } const st = B.st, f = st.side[i], p = B.plan[i] = { attack: null, defence: null }; $('dk-t').textContent = B.who[1 - i] === 'player' ? `${B.name[i]}, your turn to choose` : `Choose for ${B.name[i]}`; box.dataset.side = i; box.hidden = false;
+    const line = o => { const m = []; if (o.move.kind === 'attack') { const e = Fight.expect(st, i, o); m.push(`Damage ${e.damage}, hits ${Math.round(100 * e.chance)}%`); if (o.mark) m.push(`May leave it ${Fight.MARKS[o.mark][0].toLowerCase()}`); } else { m.push([o.evade >= .1 && `Dodges ${Math.round(100 * o.evade)}%`, o.block >= .1 && `Blocks ${Math.round(100 * o.block)}%`, o.scare >= .1 && 'Startles', o.back && 'Hurts back', o.mark === 'dazzled' && 'Dazzles'].filter(Boolean).slice(0, 2).join(', ') || 'Steadies the body'); } return m; };
+    const draw = () => {
+      for (const [k, id, L] of [['attack', 'dk-a', f.attacks], ['defence', 'dk-d', f.defences]]) {
+        const box = $(id); if (!box.children.length || box.dataset.for !== i + ':' + st.turn) { box.dataset.for = i + ':' + st.turn; box.scrollTop = 0; box.textContent = ''; for (const o of L) { const b = el('button', { className: 'op' }, el('strong', { textContent: o.name }), ...line(o).map(t => el('span', { textContent: t })), el('span', { className: 'cost', textContent: '' })); b.onclick = () => { p[k] = p[k] === o ? null : o; draw(); cards(); app.touch(); }; box.append(b); } if (!L.length) box.append(el('p', { textContent: k === 'attack' ? 'It knows no attack that works here.' : 'It knows no defence that works here.' })); }
+        L.forEach((o, n) => { const b = box.children[n], on = p[k] === o, why = Fight.why(f, o) || (!on && !both(f, k === 'attack' ? o : p.attack, k === 'defence' ? o : p.defence) ? 'Not enough energy for both' : ''); b.setAttribute('aria-pressed', on); b.disabled = !!why; b.lastChild.textContent = why || `Energy ${o.cost}${o.gland ? `, ${o.gland.toLowerCase()} ${Fight.GLAND}` : ''}`; });
+      }
+      $('dk-go').textContent = p.attack && p.defence ? 'Attack and defend' : p.attack ? 'Attack' : p.defence ? 'Defend' : 'Rest this turn';
+    }; draw(); cards(); $('dk-go').onclick = () => { box.hidden = true; const pick = { ...p }; B.plan[i] = {}; cards(); done(pick); }; const first = $('dk-a').querySelector('button:not(:disabled)') || $('dk-go'); if (document.activeElement === document.body || !document.activeElement.closest('input,textarea')) first.focus({ preventScroll: true });
+  }
+
+  // ---- the bars above the creatures
+  const say = t => { $('bt-say').textContent = t; $('bt-say').hidden = !t; };
+  function pop(i, t, big) { const e = el('b', { className: 'pop' + (big ? ' big' : ''), textContent: t }), box = $('bc-' + i).querySelector('.pops'); box.append(e); setTimeout(() => e.remove(), 1700 / Math.sqrt(speed)); }
+  function cards() { // the parts that change now and then; the bars themselves move in frame()
+    const b = B; if (!b || !b.st) return; b.st.side.forEach((f, i) => {
+      const c = $('bc-' + i), G = Object.keys(f.glands).slice(0, 2), key = b.name[i] + G; if (c.dataset.key !== key) { c.dataset.key = key; c.textContent = ''; c.append(el('strong', { textContent: b.name[i] }), ...[['health', 'Health'], ['energy', 'Energy'], ...G.map(g => [g, g])].map(([k, t], n) => { const r = el('div', { className: 'bar b' + n }, el('span', { textContent: t }), el('i', {}, el('u'), el('s')), el('output')); r.dataset.k = k; r.setAttribute('role', 'meter'); r.setAttribute('aria-label', `${b.name[i]}, ${t.toLowerCase()}`); r.setAttribute('aria-valuemin', 0); r.setAttribute('aria-valuemax', 100); return r; }), el('p', { className: 'tags' }), el('div', { className: 'pops' })); }
+      const p = b.plan[i], foe = b.plan[1 - i], T = c.querySelector('.tags'), tags = [...Object.keys(b.marks[i]).map(k => [Fight.MARKS[k][0], 'mark', Fight.MARKS[k][3]]), ...(b.open ? [p.attack, p.defence].filter(Boolean).map(o => [o.name, '']) : [])]; T.textContent = ''; T.append(...tags.map(([t, k, h]) => el('em', { textContent: t, className: k, title: h || '' })));
+      const hit = b.aim && b.aim.on === i ? b.aim : foe.attack ? Fight.expect(b.st, 1 - i, foe.attack, b.open ? p.defence : null) : null; b.cost ||= [{}, {}]; const o = b.cost[i] = { health: hit ? hit.damage : 0, energy: 0 }; for (const m of [p.attack, p.defence]) if (m) { o.energy += m.cost; if (m.gland) o[m.gland] = (o[m.gland] || 0) + Fight.GLAND; }
+    });
+  }
+  function bars() { B.st.side.forEach((f, i) => { for (const r of $('bc-' + i).querySelectorAll('.bar')) { const k = r.dataset.k, v = B.show[i][k], cut = Math.min(v, B.cost[i][k] || 0), n = Math.ceil(v - 1e-6), t = cut ? `${n} −${Math.round(cut)}` : String(n), u = r.children[1]; u.style.setProperty('--v', v.toFixed(1) + '%'); u.style.setProperty('--c', cut.toFixed(1) + '%'); if (r.lastChild.textContent !== t) { r.lastChild.textContent = t; r.setAttribute('aria-valuenow', n); r.setAttribute('aria-valuetext', cut ? `${n}, expected to lose ${Math.round(cut)}` : String(n)); r.classList.toggle('cut', cut > 0); } } }); }
+
+  // ---- every frame. dt in seconds
+  function frame(dt, dirty) {
+    const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.tweens.length || b.dim || b.cut || b.moving || L.motion > 0 || L.boil > 0 || L.bg === 2; if (!alive && !dirty) return;
+    b.now += d; b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.damage / 50) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
+    if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * soft(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : soft(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
+    for (const a of b.actors) Arena.pose(a, b.T, b.clock, L.motion, step);
+    // keep the creatures clear of the bars, the buttons and the line of text
+    const card = $('bc-0'), dk = $('bt-dock').hidden ? $('bt-end').hidden ? 64 : $('bt-end').offsetHeight + 24 : $('bt-dock').offsetHeight + 8, ch = Math.max(card.offsetHeight, $('bc-1').offsetHeight), want = [60 + ch + 8, dk], k = b.cut || quiet ? 1 : 1 - Math.exp(-dt * 6); b.room = b.room ? b.room.map((x, i) => x + (want[i] - x) * k) : want; b.moving = b.room.some((x, i) => Math.abs(x - want[i]) > .5); const [top, foot] = b.room, free = Math.max(.24, (H - top - foot) / H), cam = app.cam;
+    const shot = Arena.shot(s, b.T, { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, pan: [cam.px, cam.py], asp: W / H, all: b.actors, free, low: (foot - top) / H, calm: quiet }); app.draw(shot, L, b.actors); const [g] = app.layer(), P = p => app.renderer.project(p, W, H); Arena.effects(g, W, H, { shot: s, T: b.T, cast: b.actors, project: P, arena: b.where, out: b.phase === 'stand' ? null : b.out, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth, time: b.clock });
+    $('bt-dark').style.opacity = b.dark.toFixed(3); bars(); hang(W, H, foot, P, k); b.cut = false; const now = b.waits.filter(w => w.T !== undefined ? b.T >= w.T : b.now >= w.at); if (now.length) { b.waits = b.waits.filter(w => !now.includes(w)); for (const w of now) w.ok(); }
+  }
+  function hang(W, H, foot, P, k) { // each card hangs above its creature, inside the stage and beside the other card
+    const b = B, w = $('bc-0').offsetWidth, m = 10, X = [], Y = []; b.actors.forEach((a, i) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9; for (const p of Arena.points(a)) { const q = P(p); if (q[2] <= 0) continue; const x = clamp(q[0], 0, W); if (x < x0) x0 = x; if (x > x1) x1 = x; if (q[1] < y0) y0 = q[1]; } X[i] = (x0 + x1) / 2 - w / 2; Y[i] = y0; });
+    const gap = w + 8, l = X[1] < X[0] - (b.flip ? -30 : 30) ? 1 : 0, r = 1 - l; b.flip = l === 1; if (X[r] - X[l] < gap) { const c = (X[l] + X[r]) / 2; X[l] = c - gap / 2; X[r] = c + gap / 2; } if (X[l] < m) { X[l] = m; X[r] = Math.max(X[r], m + gap); } if (X[r] > W - m - w) { X[r] = W - m - w; X[l] = Math.min(X[l], X[r] - gap); }
+    [0, 1].forEach(i => { const c = $('bc-' + i), y = clamp(Y[i] - c.offsetHeight - 14, 60, Math.max(60, H - foot - c.offsetHeight - 8)), o = b.spot[i], s = b.spot[i] = o ? [o[0] + (X[i] - o[0]) * k, o[1] + (y - o[1]) * k] : [X[i], y]; c.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px)`; });
+  }
+
+  return {
+    sync, leave, get on() { return !!B; }, get now() { return B; }, set rate(v) { speed = v; $('bt-speed').textContent = `Speed ${v}×`; }, setup: (a, b, place) => { [a, b].forEach((c, i) => { if (c) Object.assign(cast[i], { auto: false }, c); }); wish = place || null; sync(); },
+    open() { if (!cast[0].id && !cast[0].auto) cast[0].auto = true; if (cast[0].auto && app.current() === 'custom') { cast[0].id = app.own(); cast[0].auto = false; } sync(); },
+    init(a) {
+      app = a; for (const i of [0, 1]) $('bt-' + i).onclick = () => pick(i); $('bt-go').onclick = go; $('bt-leave').onclick = leave; $('bt-again').onclick = () => { const b = B; b.waits = []; play(b); }; $('bt-other').onclick = leave; $('bt-speed').onclick = () => { Battle.rate = speed >= 4 ? 1 : speed * 2; };
+      $('bp-back').onclick = back; $('bp-find').oninput = list; $('bp-use').onclick = paste; $('bpt-list').onclick = () => tab('list'); $('bpt-text').onclick = () => tab('text'); $('bpt-list').parentNode.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const k = $('bpp-list').hidden ? 'list' : 'text'; tab(k); $('bpt-' + k).focus(); } };
+    }
+  };
+})();

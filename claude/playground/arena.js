@@ -1,0 +1,135 @@
+// The staging of a battle: puts two bodies into one world, true to size, and works out where they have to stand and when they have to start
+// so that the part that strikes meets the other body at the moment of the hit. Poses come from clips (see player.js). No interface; also runs in Node.
+// The world has x to the right, z up and the ground at 0. Side 0 stands on the left and side 1 on the right.
+const Arena = (() => {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, D = Math.PI / 180;
+  // a turn and a shift in three rows of four
+  const mul = (a, b) => { const o = Array(12); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) o[4 * i + j] = a[4 * i] * b[j] + a[4 * i + 1] * b[4 + j] + a[4 * i + 2] * b[8 + j] + (j === 3 ? a[4 * i + 3] : 0); return o; }, app = (m, p) => [0, 4, 8].map(i => m[i] * p[0] + m[i + 1] * p[1] + m[i + 2] * p[2] + m[i + 3]);
+  const back = m => { const t = [m[3], m[7], m[11]], o = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0]; for (let i = 0; i < 3; i++) o[4 * i + 3] = -(o[4 * i] * t[0] + o[4 * i + 1] * t[1] + o[4 * i + 2] * t[2]); return o; };
+  const about = (z, y, x) => { const a = Math.cos(z), b = Math.sin(z), c = Math.cos(y), d = Math.sin(y), e = Math.cos(x), f = Math.sin(x); return [a * c, a * d * f - b * e, a * d * e + b * f, 0, b * c, b * d * f + a * e, b * d * e - a * f, 0, -d, c * f, c * e, 0]; }, shift = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
+
+  function actor(rec, result, body, side) {
+    const { rig, els } = body, { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
+    for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); }
+    const strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
+    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, gape: 0, lips: undefined, state: null, w: 0 };
+  }
+  function clear(a) { a.track = a.shove = a.fall = a.state = null; a.w = a.gape = 0; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
+
+  // puts a body into the pose it has T seconds into the shot. time and idle: the clock and the strength of its idle movement, dt: seconds since the last frame, null for a look ahead
+  function pose(a, T, time = 0, idle = 0, dt = null) {
+    const { rig, body, track: k } = a, sg = a.side ? 1 : -1; let play = null, go = [0, 0, 0]; a.w = a.gape = 0; a.state = null; let X = null;
+    if (k && T >= k.t0) {
+      const c = k.clip, len = Player.length(c), t = T - k.t0, s = Player.at(c, Math.min(t, len + Player.REST - .002), a.n); a.w = ease(t / .28) * (1 - ease((t - len - .3) / .5)); if (k.part) { s.go = s.go.map(v => v * k.part); s.off = s.off.map(v => v * k.part); } a.state = s; go = s.go.slice(); if (k.pass && t > k.pass.at) { const p = k.pass; if (p.back) go[0] = p.from - .5 * (go[0] - p.from); go[1] += p.side * ease((t - p.at) / .55); } if (dt) a.loose.step(s, dt); a.gape = (s.mouth || 0) * a.w; a.lips = s.lips; play = { ...s, w: a.w, size: c.size, shell: c.tuck, loose: dt === null ? null : a.loose };
+      const g = k.aim ? ease((t - k.aim.from) / (k.aim.to - k.aim.from)) * (1 - ease((t - k.aim.until) / .5)) : 0;
+      if (g > .001) { // reach up or down by bending the joints between the part that strikes and the trunk, and hold the trunk where it was
+        const o = 12 * k.aim.anchor, A = Array.from(rig.pose(time, idle, { ...play, loose: null }).subarray(o, o + 12)), q = s.angles.slice(); for (const [i, v] of k.aim.turns) q[i] += v * g; play.angles = q; X = mul(A, back(rig.pose(time, idle, play).subarray(o, o + 12)));
+      }
+    }
+    const raw = X ? rig.pose(time, idle * (1 - a.w), play) : rig.pose(time, idle, play); let dx = 0, tip = 0, roll = 0;
+    if (a.shove && T > a.shove.t0) { const u = T - a.shove.t0, v = a.shove; dx = v.far * ease(u / .13) * (1 - .4 * ease((u - .18) / .6)); tip = v.spin * Math.sin(u * 13) * Math.exp(-u * 4.5); } // knocked back
+    if (a.fall !== null && T > a.fall) roll = ease((T - a.fall) / .85) * (a.swims ? 150 : 84) * D * sg;
+    const c = body.center, h = c[2] - body.ground, z = about(a.face, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h), z), mul(about(0, tip, roll), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
+    const put = () => { a.world = W; const B = a.bones; for (let i = 0; i < a.n; i++) { const o = 12 * i; for (let r = 0; r < 12; r += 4) { const x = W[r], y = W[r + 1], w = W[r + 2]; for (let j = 0; j < 4; j++) B[o + r + j] = x * raw[o + j] + y * raw[o + 4 + j] + w * raw[o + 8 + j] + (j === 3 ? W[r + 3] : 0); } } }; put();
+    if (roll) { const low = points(a).reduce((m, p) => Math.min(m, p[2]), 1e9), floor = a.alt * (1 - ease((T - a.fall) / 1.6)); W = mul(shift(0, 0, floor - low), W); put(); } // a body that has fallen lies on the ground
+    return a;
+  }
+  const spot = (a, i, f) => app(a.world, a.rig.tip(i, f)); // where a point of a segment is
+  const points = a => a.skin.map(s => { const B = a.bones, p = [0, 0, 0]; for (let j = 0; j < 3; j++) { const w = s[6 + j], o = s[3 + j]; if (w) for (let i = 0; i < 3; i++) p[i] += w * (B[o + 4 * i] * s[0] + B[o + 4 * i + 1] * s[1] + B[o + 4 * i + 2] * s[2] + B[o + 4 * i + 3]); } return p; });
+  // the skin itself, for an exact touch: the first place a line along x at height z and depth y meets it, coming from the side the attacker is on
+  function surface(a, dir) {
+    const { data, stride, lists } = a.body, B = a.bones, n = data.length / stride, at = new Float32Array(3 * n); for (let v = 0; v < n; v++) for (let j = 0, o = v * stride; j < 3; j++) { const w = data[o + 20 + j]; if (!w) continue; const b = 12 * Math.round(data[o + 16 + j]); for (let i = 0; i < 3; i++) at[3 * v + i] += w * (B[b + 4 * i] * data[o] + B[b + 4 * i + 1] * data[o + 1] + B[b + 4 * i + 2] * data[o + 2] + B[b + 4 * i + 3]); }
+    return (y, z) => { let best = null; for (const L of [lists.solid, lists.clear]) for (let i = 0; i < L.length; i += 3) { const p = 3 * L[i], q = 3 * L[i + 1], r = 3 * L[i + 2], pz = at[p + 2] - z, qz = at[q + 2] - z, rz = at[r + 2] - z; if (pz < 0 && qz < 0 && rz < 0 || pz > 0 && qz > 0 && rz > 0) continue; const py = at[p + 1] - y, qy = at[q + 1] - y, ry = at[r + 1] - y; if (py < 0 && qy < 0 && ry < 0 || py > 0 && qy > 0 && ry > 0) continue; const d = (qy - py) * (rz - pz) - (ry - py) * (qz - pz); if (!d) continue; const u = (py * (pz - rz) - (ry - py) * -pz) / d, v = ((qy - py) * -pz + py * (qz - pz)) / d; if (u < 0 || v < 0 || u + v > 1) continue; const x = at[p] + u * (at[q] - at[p]) + v * (at[r] - at[p]); if (best === null || dir * x < dir * best) best = x; } return best; };
+  }
+  const span = (P, i) => { let a = 1e9, b = -1e9; for (const p of P) { if (p[i] < a) a = p[i]; if (p[i] > b) b = p[i]; } return [a, b]; };
+  const float = a => .3 * a.size; // how high something that swims hangs above the bottom
+
+  // ---- waiting, face to face
+  function standoff(A, B, arena) {
+    for (const a of [A, B]) { clear(a); if (arena === 'water' && a.swims) a.alt = float(a); pose(a, 0); } const gap = .16 * (A.size + B.size), [, r] = span(points(A), 0), [l] = span(points(B), 0); A.at = [-gap / 2 - r, 0]; B.at = [gap / 2 - l, 0]; for (const a of [A, B]) pose(a, 0);
+    const P = [...points(A), ...points(B)]; return { t: 1e9, end: 1e9, first: P, then: P, base: middle(P), scale: reach(P), yaw: -.16 };
+  }
+  const middle = P => [0, 1, 2].map(i => { const [a, b] = span(P, i); return (a + b) / 2; }), reach = P => { const c = middle(P); return Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]))); };
+
+  // ---- one attack. out: what Fight.act returned. Sets both actors up and returns the times and the views
+  function stage(A, B, out, arena) {
+    clear(A); clear(B); const c = out.attack.move.clip, d = out.defence && out.defence.move.clip, len = Player.length(c), fx = c.fx, H = (fx.at ?? c.hit ?? .5) * len + (fx.type === 'spray' ? .28 : 0), dir = A.side ? -1 : 1, wet = arena === 'water', small = Math.min(A.size, B.size), ratio = B.size / A.size;
+    for (const a of [A, B]) if (wet && a.swims) a.alt = float(a); A.track = { clip: c, t0: 0 }; pose(A, H);
+    // which way it strikes: some bite or spray with the far end, and then have to turn their back
+    const L = A.rig.tip(fx.from, fx.end ?? 1); if (fx.type === 'spray' ? fx.end !== 0 : /hit|poison/.test(fx.type) && L[0] - (A.body.center[0] + A.state.off[0]) > .12 * A.size) { A.face += Math.PI; pose(A, H); }
+    // how the other body stands when it is hit. Something that dodges in time has left; something that dodges too late is still there
+    const slip = d && (d.scroll || d.turn || d.rise || d.repeat), dl = d ? Player.length(d) : 0, held = d && !slip; let ready = .5 * dl; if (slip) { const far = u => { const s = Player.at(d, u * dl, B.n); return Math.hypot(...s.go.map((v, i) => v + s.off[i])); }; let m = 0; for (let i = 0; i <= 20; i++) m = Math.max(m, far(i / 20)); for (let i = 0; i <= 20; i++) if (far(i / 20) > .7 * m) { ready = i / 20 * dl; break; } }
+    if (d) B.loose.use(d); if (held) { B.track = { clip: d, t0: 0 }; pose(B, ready); } else pose(B, 0); let Q = points(B); let [low, high] = span(Q, 2); const [near, far] = dir > 0 ? span(Q, 0) : span(Q, 0).reverse(), deep = Math.abs(far - near);
+    // the point of the attacker that has to arrive
+    let tip = spot(A, fx.from, fx.end ?? 1), skin = points(A); const front = () => skin.reduce((m, p) => dir * p[0] > dir * m[0] ? p : m); let kind = 'touch';
+    if (fx.type === 'spray') { tip = [tip[0] + dir * .72 * Math.min(fx.reach, 1) * A.size, tip[1], tip[2] - .1 * A.size * Math.min(fx.reach, 1)]; kind = 'far'; } else if (fx.type === 'zap') { const f = front(); tip = [f[0] + dir * .16 * A.size, f[1], f[2]]; kind = 'far'; } else if (fx.type === 'squeeze') { const [a, b] = span(skin, 1), w = b - a; if (B.size < 1.1 * w) { tip = middle(skin); kind = 'coil'; } else tip = front(); }
+    // the height it meets the other body at: its own if that is possible. Swimmers rise or sink to it, others bend
+    let aimed = 0; const inside = z => clamp(z, low + .12 * (high - low), high - .1 * (high - low)), free = wet && A.swims, lift = z => { const [m] = span(skin, 2); A.alt = Math.max(A.alt - m + .01 * A.size, A.alt + z - tip[2]); };
+    if (free) lift(lerp(low, high, .55)); else if (wet && B.swims) { const d = Math.max(Math.min(.02 * B.size, .4 * A.size) - low, tip[2] - lerp(low, high, .55)); B.alt += d; low += d; high += d; } else if (!/zap|squeeze/.test(fx.type) && Math.abs(inside(tip[2]) - tip[2]) > .02 * small) { const was = spot(A, fx.from, fx.end ?? 1); A.track.aim = bend(A, fx, H, inside(tip[2]) - tip[2]); pose(A, H); const now = spot(A, fx.from, fx.end ?? 1); tip = tip.map((v, i) => v + now[i] - was[i]); aimed = now[2] - was[2]; }
+    // what is still too low jumps, or drifts up in water; under water the other body can also hang where it is struck
+    if (!free && kind !== 'coil') { const want = Math.min(wet ? 9 : 1.6, (lerp(low, high, B.size > 2 * A.size ? .1 : .2) - tip[2]) / A.size) * A.size, m = low + .5 * Math.max(0, high - low); if (want > .04 * A.size) { const high = Math.min(want, m); A.track.hop = { high, at: H, time: Math.min(.9 * H + .1, .34 * Math.max(1, Math.sqrt(high / A.size))) }; tip = [tip[0], tip[1], tip[2] + A.track.hop.high]; } }
+    if (wet && (free || !B.swims) && B.size < A.size * (B.swims ? 9 : .6)) { const t = free ? tip[2] + A.alt - float(A) : tip[2]; if (t > high) B.alt += t - lerp(low, high, .55); }
+    pose(A, H); if (free) { tip = [tip[0], tip[1], tip[2] + A.alt - float(A)]; } if (held) pose(B, ready); else pose(B, 0); Q = points(B); skin = points(A);
+    // where on the other body: from the points of its skin that face the attacker at that height, the one that lets the two overlap least
+    let hitAt, off = [0, 0]; if (kind === 'coil') { hitAt = middle(Q); off = [hitAt[0] - tip[0], hitAt[1] - tip[1]]; } else {
+      const band = Math.max(.05 * (high - low), .015 * B.size), R = Q.filter(p => Math.abs(p[2] - tip[2]) < band), pool = R.length > 5 ? R : Q.slice().sort((p, q) => Math.abs(p[2] - tip[2]) - Math.abs(q[2] - tip[2])).slice(0, 24), cell = .05 * B.size, map = new Map(), key = (y, z) => Math.round(y / cell) * 4096 + Math.round(z / cell);
+      for (const p of Q) for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(p[1] + i * cell, p[2] + j * cell), v = map.get(k); if (v === undefined || dir * p[0] < v) map.set(k, dir * p[0]); }
+      const wide = span(Q, 1), by0 = ratio > 2.2 ? lerp(wide[0], wide[1], .25) : 0, order = pool.map(p => [dir * p[0] - dir * near + .7 * Math.abs(p[1] - by0), p]).sort((p, q) => p[0] - q[0]), n = Math.min(14, order.length); let best = 1e9; for (let i = 0; i < n; i++) {
+        const [cost, p] = order[Math.floor(i / n * Math.min(order.length, 3 * n))], ox = p[0] - tip[0], oy = p[1] - tip[1], over = []; for (const s of skin) { const v = map.get(key(s[1] + oy, s[2])); if (v !== undefined) { const e = dir * (s[0] + ox) - v; if (e > 0) over.push(e); } } over.sort((x, y) => y - x); const e = Math.max(0, (over[Math.floor(.012 * skin.length)] || 0) - .1 * small), v = cost + 1.6 * e; if (v < best) { best = v; hitAt = p; off = [ox - dir * Math.min(e, .3 * small), oy]; }
+      }
+      if (ratio > 2.2) { // on something far larger the net of points is too coarse: feel along its skin, first on the side that faces the viewer
+        const ray = surface(B, dir), few = skin.filter((p, i) => i % 29 === 0), list = []; for (let i = 0; i < 40; i++) { const y = lerp(wide[0], wide[1], ((i >> 1) + .5) / 20), x = ray(y, tip[2] + (i & 1 ? .22 * A.size : 0)); if (x !== null) list.push([dir * x - dir * near + .7 * Math.abs(y - by0), x, y]); } list.sort((p, q) => p[0] - q[0]); let best = 1e9;
+        for (const [cost, x, y] of list.slice(0, 4)) { let e = 0; for (const s of few) { const h = ray(s[1] + y - tip[1], s[2] + (A.track.hop ? A.track.hop.high : 0)); if (h !== null) e = Math.max(e, dir * (s[0] + x - tip[0] - h)); } e = Math.max(0, e - .08 * A.size); if (cost + 1.6 * e < best) { best = cost + 1.6 * e; hitAt = [x, y, tip[2]]; off = [x - tip[0] - dir * Math.min(e, .3 * small), y - tip[1]]; } }
+      } else if (B.size > .4 * A.size) { const ray = surface(B, dir), y0 = hitAt[1], gap = dir * hitAt[0] - dir * (off[0] + tip[0]); for (const y of [y0, .5 * y0, 0, 1.3 * y0]) { const x = ray(y, tip[2]); if (x === null || Math.abs(x - hitAt[0]) > .5 * B.size) continue; hitAt = [x, y, tip[2]]; off = [x - tip[0] - dir * gap, y - tip[1]]; break; } }
+    }
+    if (kind === 'touch' && Math.abs(hitAt[2] - tip[2]) > .4 * A.size) { // hardly anything to strike at this height: go for the nearest part of the other body, however far up that is
+      const n = Q.reduce((m, q) => Math.abs(q[2] - tip[2]) < Math.abs(m[2] - tip[2]) ? q : m), p = [n[0], n[1], Math.max(n[2], tip[2])], up = Math.max(0, p[2] - tip[2]), high = (A.track.hop ? A.track.hop.high : 0) + up; A.track.hop = { high, at: H, time: Math.min(.9 * H + .1, .34 * Math.max(1, Math.sqrt(high / A.size))) }; tip = [tip[0], tip[1], tip[2] + up]; hitAt = p; off = [p[0] - tip[0], p[1] - tip[1]];
+    }
+    // when each of them starts
+    const lead = .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } const hit = t0 + H; A.at = off; A.track.t0 = t0; if (d) B.track = { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 }; else B.track = null; // a dodge that comes too late does not get far
+    // a miss stops short of the skin, and a dodge has to clear it
+    let short = 0; if (!out.landed) { pose(A, hit); pose(B, hit); const P = points(B), t = kind === 'touch' ? [spot(A, fx.from, fx.end ?? 1)] : [hitAt], gap = Math.min(...P.map(p => Math.hypot(...p.map((v, i) => v - t[0][i])))), want = (slip ? .1 : .24) * small + .02 * A.size; if (gap < want || !slip) short = Math.max(0, slip ? want - gap : want); A.at = [off[0] - dir * short, off[1]]; if (!slip && B.size < 6 * A.size) B.shove = { t0: hit - .12, far: dir * .07 * B.size, spin: .05 * dir }; }
+    else if (out.damage) { const q = Math.min(1, out.damage / 60), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
+    if (c.swoop) A.track.pass = { at: H, from: Player.at(c, H, A.n).go[0], back: ratio > 1.8, side: ratio > 1.8 ? 0 : (A.side ? -1 : 1) * -.6 * (span(skin, 1)[1] - span(skin, 1)[0]) - (A.side ? -1 : 1) * .5 * (span(Q, 1)[1] - span(Q, 1)[0]) }; // a swoop flies on past the other, or turns back from something large
+    if (out.back) A.shove = { t0: hit + .06, far: -dir * A.size * .08, spin: .1 };
+    const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + .16; if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + 2 : 0);
+    for (const a of [A, B]) if (a.track) { a.loose = Player.loose(a.rig).use(a.track.clip); }
+    // what the camera has to hold: the attacker on its way, then both. Of something far bigger only what is near the hit
+    const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...see(A, Math.min(end, hit + .5)), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5)))];
+    pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, first, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
+  }
+
+  // which joints to turn, and how far, to move the striking part up or down by rise
+  function bend(A, fx, H, rise) {
+    const { els, rig } = A, S = rig.spine, path = []; let h = els[fx.from]; for (; h.ch.host; h = h.prev || h.host) path.push(h.id); /* h: the segment of the trunk that carries it */ const limb = path.length > 2 || path.length && rig.front >= 0 && h.k >= rig.front && h.k <= rig.back, turns = []; let anchor, most = 26, total = 95;
+    if (limb) { for (const i of path) turns.push(3 * i, 3 * i + 1); anchor = h.id; most = 38; total = 200; }
+    else if (rig.back >= 0 && h.k > rig.back) { for (let k = rig.back + 1; k <= h.k; k++) turns.push(3 * S[k]); anchor = S[rig.back]; } else { const a = rig.front >= 0 ? rig.front : Math.floor(S.length * .4); for (let k = h.k + 1; k <= a; k++) turns.push(3 * S[k]); anchor = S[a]; }
+    const aim = { anchor, turns: turns.map(i => [i, 0]), from: .12 * H, to: .82 * H, until: H + .12 }; if (!turns.length) return null; A.track.aim = aim; const z = () => { pose(A, H); return spot(A, fx.from, fx.end ?? 1)[2]; }, z0 = z(); let good = aim.turns.map(t => t[1]), least = Math.abs(rise), stride = 1;
+    for (let it = 0; it < 9; it++) { let now = z(), left = rise - (now - z0); if (Math.abs(left) < least) { least = Math.abs(left); good = aim.turns.map(t => t[1]); } else if (it) { aim.turns.forEach((t, i) => { t[1] = good[i]; }); stride *= .45; now = z(); left = rise - (now - z0); } if (least < .01 * A.size || stride < .15) break; const J = aim.turns.map(t => { t[1] += 2; const v = (z() - now) / 2; t[1] -= 2; return v; }), sum = J.reduce((s, v) => s + v * v, 0) + 1e-9 * A.size * A.size; aim.turns.forEach((t, i) => { t[1] = clamp(t[1] + stride * clamp(J[i] * left / sum, -14, 14), -most, most); }); const all = aim.turns.reduce((s, t) => s + Math.abs(t[1]), 0); if (all > total) aim.turns.forEach(t => { t[1] *= total / all; }); } aim.turns.forEach((t, i) => { t[1] = good[i]; }); return aim;
+  }
+
+  // ---- the camera: where to look and from how far to hold the given points
+  function frame(P, yaw, pitch, asp, free = 1, pad = 1.1) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), bk = [sy * cp, -cy * cp, sp], rt = [cy, sy, 0], up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ty = Math.tan(13 * D) * Math.max(asp, 1) / asp, tx = ty * asp, q = P.map(p => [dot(rt, p), dot(up, p), dot(bk, p)]), m = [0, 1, 2].map(i => { const [a, b] = span(q, i); return (a + b) / 2; }); let dist = 0;
+    for (const p of q) dist = Math.max(dist, Math.abs(p[0] - m[0]) * pad / tx + p[2] - m[2], Math.abs(p[1] - m[1]) * pad / ty / free + p[2] - m[2]); return { at: [0, 1, 2].map(i => rt[i] * m[0] + up[i] * m[1] + bk[i] * m[2]), dist, rt, up, bk, ty };
+  }
+  const blend = (a, b, t) => ({ ...b, at: a.at.map((v, i) => lerp(v, b.at[i], t)), dist: Math.exp(lerp(Math.log(a.dist), Math.log(b.dist), t)) });
+  // everything the renderer needs for one moment of a shot. yaw and pitch come on top of those of the shot; free: the part of the height that is not covered by bars and buttons
+  function shot(s, T, { yaw = 0, pitch = .13, asp = 1.5, all, free = 1, low = 0, zoom = 1, pan = [0, 0], calm = false }) {
+    const y = yaw + s.yaw; pitch = Math.min(1.35, pitch + (s.pitch || 0)); const k = calm || s.first === s.then ? 1 : ease((T - s.t0 - .1 * (s.hit - s.t0)) / (.75 * (s.hit - s.t0) + .01)), v = k >= 1 ? frame(s.then, y, pitch, asp, free) : k <= 0 ? frame(s.first, y, pitch, asp, free) : blend(frame(s.first, y, pitch, asp, free), frame(s.then, y, pitch, asp, free), k), dist = v.dist * zoom, un = dist * v.ty; let a = -1e9, b = 1e9, r = 0;
+    for (const q of all) for (const p of points(q)) { const e = p.map((x, i) => x - v.at[i]), z = e[0] * v.bk[0] + e[1] * v.bk[1] + e[2] * v.bk[2]; if (z > a) a = z; if (z < b) b = z; r = Math.max(r, Math.hypot(...p.map((x, i) => x - s.base[i]))); }
+    return { cam: { yaw: y, pitch, dist, at: v.at, pan: [pan[0] * un, pan[1] * un + un * low] }, opt: { full: v.dist, scale: s.scale, base: s.base, reach: Math.min(1.05 * r, 3.5 * s.scale), near: Math.max(.03 * dist, dist - a - .3 * s.scale), far: dist - b + .4 * s.scale } };
+  }
+  // the marks over the picture: what each clip brings along, bubbles under water, and the mark of a hit, whose size and line follow the damage that was done. A miss leaves none
+  function effects(g, W, H, { shot: s, T, cast, project, arena, out, dark, weight, time = T }) {
+    const px = q => { const m = q.map((v, i) => v), a = project(m), k = s.scale / 4, f = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(d => { const b = project(m.map((v, i) => v + d[i])); return Math.hypot(b[0] - a[0], b[1] - a[1]) / k; }); return Math.max(...f); };
+    if (arena === 'water') Player.draw(g, W, H, { clip: { place: 'water', size: 1.1 * s.scale, fx: null }, state: { go: [0, 0, 0], u: 0, after: 0 }, t: time, project, tip: null, count: 0, centre: s.base, unit: px(s.base), w: 1, dark, weight });
+    const done = out && out.damage ? clamp(out.damage / 60, .02, 1) : 0, v = clamp(Math.min(W, H) / 640, .62, 1.25), r = (11 + 80 * done) * v, w = (1.2 + 5.2 * done) * v * (weight || 1); for (const a of cast) {
+      if (!a.state) continue; const c = a.track.clip, by = out && out.by === a.side, f = c.fx && (by ? !/hit|poison|squeeze/.test(c.fx.type) ? { ...c.fx, power: out.landed ? done : .15 } : null : c.fx), m = a.body.center; if (!f && !c.swoop && !c.rise && !c.dash) continue;
+      Player.draw(g, W, H, { clip: { ...c, fx: f, place: c.swoop || c.rise ? c.place : 'land' }, state: a.state, t: T - a.track.t0, project: p => project(app(a.world, p)), tip: a.rig.tip, count: a.n, centre: [m[0] + a.state.off[0] * .6, m[1] + a.state.off[1] * .6, m[2] + a.state.off[2] * .6], unit: px(a.world ? app(a.world, m) : m), w: a.w, dark, weight });
+    }
+    const q = T - s.hit + .05; if (done && out.landed) { const p = project(s.at); if (s.kind === 'coil') Player.press(g, p[0], p[1], r * .85, w * 1.1, q); else if (q > 0 && q < Player.LIFE) Player.impact(g, p[0], p[1], r, w, q, Math.round(s.hit * 97) % 61, out.attack.type === 'poison' || out.attack.type === 'acid', dark ? '#eef4f6' : '#34262f'); }
+  }
+  return { shot, effects, surface, actor, pose, spot, points, span, standoff, stage, frame, blend, clear, app, ease };
+})();
+if (typeof module !== 'undefined') module.exports = Arena;

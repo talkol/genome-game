@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Genome viewer</title>
-<meta name="claude:search" content="Interactive 3D viewer for creatures written in the Genome genetic language, version 3. Holds the 50 showcase genomes and seven concept sheet creatures, and grows any genome pasted into it. Creatures can be bred, and can learn named moves with animations. Offers ten drawing styles, a side-by-side style comparison and settings for every rendering effect.">
+<meta name="claude:search" content="Interactive 3D viewer for creatures written in the Genome genetic language, version 3. Holds the 50 showcase genomes and seven concept sheet creatures, and grows any genome pasted into it. Creatures can be bred, can learn named moves with animations, and can fight turn-based battles. Offers ten drawing styles, a side-by-side style comparison and settings for every rendering effect.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
@@ -37,7 +37,7 @@
       <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><p id="born-what"></p><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div></section>
       <section id="fam"><div class="sub"><h3>Family tree</h3><button id="fam-open">Expand</button></div><div class="tree" id="tree"></div><button id="over">Start over</button></section>
     </div>
-    <div id="pick" hidden>
+    <div id="pick" class="picker" hidden>
       <div class="sub"><button id="pick-back" class="x" aria-label="Back to breeding"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="pick-t"></h3></div>
       <div class="tabs" role="tablist" aria-label="Where the genome comes from"><button role="tab" id="pt-list" aria-controls="pp-list" aria-selected="true">Creatures</button><button role="tab" id="pt-text" aria-controls="pp-text" aria-selected="false" tabindex="-1">Genome text</button></div>
       <div id="pp-list" role="tabpanel" aria-labelledby="pt-list"><button id="pick-none">No donor</button><input id="pick-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="pick-list" class="list"></div></div>
@@ -55,6 +55,25 @@
       <div id="ln-out" hidden><div id="ln-moves"></div><section id="ln-fail"><h3>Beyond this body</h3><ul id="ln-no"></ul></section><p id="ln-sum"></p><button id="ln-copy">Copy moves as JSON</button><textarea id="ln-json" hidden readonly aria-label="Moves as JSON"></textarea></div>
     </div>
   </aside>
+  <aside id="battle" aria-label="Battle" hidden>
+    <div class="head"><h2>Battle</h2><button class="x" data-close="battle" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="bt-main" class="scroll">
+      <div id="duel"><div class="duelist"><button class="parent" id="bt-0"><i class="th"></i><small>Left</small><strong></strong></button><p id="bt-f0"></p><div class="seg" id="bt-w0"></div></div><div class="duelist"><button class="parent" id="bt-1"><i class="th"></i><small>Right</small><strong></strong></button><p id="bt-f1"></p><div class="seg" id="bt-w1"></div></div></div>
+      <h3>Where they meet</h3>
+      <div class="seg" id="bt-place"></div>
+      <p id="bt-where"></p>
+      <button id="bt-go" class="main">Start battle</button>
+      <p id="bt-msg" role="status"></p>
+      <p id="bt-note"></p>
+      <div id="bt-run" hidden><div id="bt-bar" class="fillbar" role="progressbar" aria-label="Learning" aria-valuemin="0" aria-valuemax="100"></div><strong id="bt-doing"></strong><p id="bt-busy"></p></div>
+    </div>
+    <div id="bp" class="picker" hidden>
+      <div class="sub"><button id="bp-back" class="x" aria-label="Back to battle"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="bp-t"></h3></div>
+      <div class="tabs" role="tablist" aria-label="Where the genome comes from"><button role="tab" id="bpt-list" aria-controls="bpp-list" aria-selected="true">Creatures</button><button role="tab" id="bpt-text" aria-controls="bpp-text" aria-selected="false" tabindex="-1">Genome text</button></div>
+      <div id="bpp-list" role="tabpanel" aria-labelledby="bpt-list"><input id="bp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="bp-list" class="list"></div></div>
+      <div id="bpp-text" role="tabpanel" aria-labelledby="bpt-text" hidden><label for="bp-text">Paste a genome, or edit this one.</label><textarea id="bp-text" class="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><p id="bp-msg" role="status"></p><button id="bp-use" class="main">Use this genome</button></div>
+    </div>
+  </aside>
   <main id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="3D creature. Drag to turn, scroll or pinch to zoom."></canvas>
     <canvas id="fx" aria-hidden="true"></canvas>
@@ -63,6 +82,13 @@
     <div id="foot"><h1 id="name">Genome viewer</h1><p id="blurb">57 creatures, each grown from its genome text.</p>
       <div id="styles"><button id="b-cmp">Compare all</button><div id="chips" role="radiogroup" aria-label="Drawing style"></div></div></div>
     <p id="load" role="status">Loading genomes</p>
+    <div id="bt" hidden>
+      <div class="bc" id="bc-0"></div><div class="bc" id="bc-1"></div><div id="bt-dark"></div>
+      <div id="bt-top"><button id="bt-leave">Leave battle</button><strong id="bt-turn"></strong><button id="bt-speed" aria-label="Speed of the battle">Speed 1×</button></div>
+      <p id="bt-say" role="status" hidden></p>
+      <section id="bt-dock" aria-labelledby="dk-t" hidden><div class="dk-head"><h2 id="dk-t"></h2><button id="dk-go" class="main">Rest this turn</button></div><div class="dk-cols"><div role="group" aria-labelledby="dk-ta"><h3 id="dk-ta">Attack</h3><div class="ops" id="dk-a"></div></div><div role="group" aria-labelledby="dk-td"><h3 id="dk-td">Defence</h3><div class="ops" id="dk-d"></div></div></div></section>
+      <section id="bt-end" aria-labelledby="bt-won" hidden><h2 id="bt-won"></h2><p id="bt-how"></p><div class="btns"><button id="bt-again" class="main">Fight again</button><button id="bt-other">Other creatures</button></div></section>
+    </div>
     <section id="cmp" hidden aria-label="Compare styles"><div class="head"><h2 id="cmp-t"></h2><button class="x" id="cmp-x" aria-label="Close comparison"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="tiles"></div></section>
     <section id="fam-full" hidden aria-label="Family tree"><div class="head"><h2>Family tree</h2><button class="x" id="fam-x" aria-label="Close family tree"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div class="tree big" id="tree-big"></div></section>
   </main>
@@ -72,6 +98,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js"></script><script src="genetics.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="breeding.js"></script><script src="motor.js"></script><script src="player.js"></script><script src="learning.js"></script><script src="app.js"></script>
+<script src="genome.js"></script><script src="genetics.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="breeding.js"></script><script src="motor.js"></script><script src="player.js"></script><script src="learning.js"></script><script src="fight.js"></script><script src="arena.js"></script><script src="battle.js"></script><script src="app.js"></script>
 </body>
 </html>

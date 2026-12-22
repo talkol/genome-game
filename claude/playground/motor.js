@@ -570,7 +570,7 @@ const Motor = (() => {
     const top = parts[0] || {}, fast = goal === 'dart'; if (top.wave === 'side') return fast ? (B.gills ? 'Dart' : 'Thrash Swim') : B.spine.length > 14 && !B.tail ? 'Eel Swim' : 'Tail Swim'; if (top.wave === 'arch') return fast ? 'Surge' : 'Dolphin Kick'; if (top.group === undefined) return 'Drift';
     const l = B.groups[top.group][0], p = partName(B, l), sync = near(o.g[gi.mirror], 0), wing = l.vane; if (l.ring && p === 'fins') return fast ? 'Fin Dash' : 'Fin Flutter'; if (l.ring) return p === 'tentacles' || l.web ? (fast ? 'Jet Pulse' : 'Pulse Swim') : 'Ring Paddle'; if (wing) return p === 'wings' ? (fast ? (B.M > 30 * B.size ** 3 ? 'Underwater Flight' : 'Wing Surge') : 'Wing Row') : fast ? 'Fin Dash' : sync ? 'Fin Glide' : 'Fin Row'; return sync ? (fast ? 'Frog Kick' : 'Breaststroke') : fast ? 'Paddle Sprint' : 'Dog Paddle';
   }
-  function trait(B) { return { mass: fig(B.M), length: fig(B.size), legs: B.legs.length, gills: B.gills, lungs: B.lungs, muscle: pct(B.muscle / B.M) }; }
+  function trait(B) { return { mass: fig(B.M), length: fig(B.size), legs: B.legs.length, gills: B.gills, lungs: B.lungs, muscle: pct(B.muscle / B.M), armour: pct(sum(B.E.map((e, i) => e.hard * B.r[i] * e.L)) / sum(B.E.map((e, i) => B.r[i] * e.L))) }; }
 
   function* learn(text, opt = {}) {
     const seed = hash(text) + (opt.seed || 0) * 7919 | 0, r = random(seed), B = analyse(text), G = goals(B), S = B.size, moves = [], failed = []; let trials = 0; const count = G => { for (const k in G) { const f = G[k].test; G[k].test = g => { trials++; return f(g); }; } }; count(G);
@@ -725,7 +725,7 @@ const Motor = (() => {
     const val = m => Math.max(m.params.block, m.params.evade * 1.05, (m.params.retaliate || 0) * .8 + m.params.block * .5, (m.params.intimidate || 0) * .8); return out.sort((a, b) => val(b) - val(a)).slice(0, 6);
   }
 
-  return { learn, analyse, clip, K, AIR };
+  return { learn, analyse, clip, K, AIR, body: text => trait(analyse(text)) }; // body: weight, size and breathing, without any learning
 })();
 if (typeof module !== 'undefined') module.exports = Motor;
 if (typeof importScripts === 'function') onmessage = ({ data }) => {

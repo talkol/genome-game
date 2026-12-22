@@ -31,7 +31,7 @@ void skin(out vec3 P,out vec3 N){vec3 b0=a0.xyz,n0=a1.xyz;
   if(uGrow>.5){vec3 a=r0.xyz,b=r1.xyz,c=r2.xyz;float k=1./max(max(length(a),max(length(b),length(c))),1e-6);a*=k;b*=k;c*=k;vec3 n=vec3(dot(cross(b,c),n0),dot(cross(c,a),n0),dot(cross(a,b),n0));float l=length(n);N=l>1e-9?n/l:n0;
     float w=uBean[0].w;if(w>0.&&a4.w>2.5)P=mix(P,onBean(a8.x,a8.y,a8.z),w);else if(w>0.&&a4.w>.5&&a4.w<1.5){float s=a3.y,g=a0.w*6.2831853,d=(uEnds.y-uEnds.x)*.004,m=clamp(s,uEnds.x+d*3.,uEnds.y-d*3.);vec3 B=onBean(s,g,1.),t=cross(onBean(m,g+.02,1.)-onBean(m,g-.02,1.),onBean(m+d,g,1.)-onBean(m-d,g,1.)),x=onBean(m,g,1.)-onBean(m,g,0.);if(dot(t,x)<0.)t=-t;P=mix(P,B,w);N=normalize(mix(N,t/max(length(t),1e-12),w));}}} // a growing body is stretched unevenly
 `;
-  const shadowVS = HEAD + SKINVS + `void main(){vec3 P,N;skin(P,N);gl_Position=uVP*vec4(P,1);}`;
+  const shadowVS = HEAD + SKINVS + `void main(){vec3 P,N;skin(P,N);gl_Position=uVP*vec4(P,1);gl_Position.z=max(gl_Position.z,-.999);}`; // what stands even nearer to the light still casts its shadow
   const shadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
 
   const surfVS = HEAD + SKINVS + `
@@ -40,7 +40,7 @@ void main(){vec3 P,N;skin(P,N);vLips=lips;vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat
 
   const surfFS = HEAD + NOISE + `
 in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap; in vec3 vLips;
-uniform sampler2D uMarkTex; uniform float uR,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
+uniform sampler2D uMarkTex; uniform float uR,uScale,uSelf,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 // lines below one pixel stop shrinking and fade instead, so they never break into dots
 float lu(){return max(uLine,.8);}
@@ -129,7 +129,7 @@ void main(){
   // hatch coordinate: distance to the nearest contour line, with a density that follows screen size
   float hc=web?k*20.:s/uR*60.+top*1.2;float fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),fr=lod-l0;float c0=hc*exp2(-l0);float t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.;float hat=max(1.-t0-fr*.0,0.);hat=mix(1.-t0,max(1.-t1*2.,0.)*1.,smoothstep(.5,1.,fr));
   o0=vec4(clamp(alb,0.,1.),clamp(ink,0.,1.)*D*min(uLine/.8,1.));
-  o1=vec4(N.xy,(-vP.z-uCam)/uR,vI.y+1.);
+  o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),vI.y+1.+uSelf); // 5 and more means nothing is there
   o2=vec4(clamp(gloss,0.,1.),clamp(alpha,0.,1.),(min(kind,7.)/16.)+glow*.5,hat);
 }`;
 
@@ -148,12 +148,12 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uTintAmt,uDpx,uNight,uXray;
+uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uTintAmt,uDpx,uNight,uXray;
 uniform vec2 uGo;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
-float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}return s/8.;}
+float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}vec2 e=abs(c.xy-.5)*2.;return mix(s/8.,1.,uEdge>0.?smoothstep(uEdge,1.,length(e)):0.);}
 vec3 bg(vec2 u){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
   if(uBg==1){float x=p.x+uYaw*.35,y=u.y-.5-uPitch*.32;vec3 c=mix(uBgB,uBgA,smoothstep(-.18,.62,y+.03*(fb2(vec2(x*2.,y*9.))-.5)));

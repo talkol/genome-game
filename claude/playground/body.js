@@ -295,7 +295,7 @@ const Body = (() => {
       return [0, 1, 2].map(i => b.M[i] + b.X[i] * h + b.Y[i] * y + b.Z[i] * d);
     }
     // play: { w: how far a learned move has taken over, 0 to 1, angles: flex, swing and twist of every segment, root: place and turn of the first segment, size, off, yaw, pitch, roll }
-    const self = { planted: planted.size > 1, pose(time, amt, play, young1) {
+    const self = { planted: planted.size > 1, spine: root.map(e => e.id), front: a0, back: a1, /* the first and the last segment of the trunk that carry legs, -1 without legs */ pose(time, amt, play, young1) {
       if (young1) { mature(young1.T, time); amt *= ease((young1.T - .55) / .45); } else { S = one; size = 1; }
       const pw = play ? play.w : 0; amt *= 1 - pw;
       for (const e of els) {
