@@ -1,7 +1,7 @@
 // Interface: library, genome text, camera, styles and settings.
 (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)'), KEY = 'genome-viewer-1';
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
   const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, right: false };
   let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, still = calm.matches;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
@@ -50,7 +50,7 @@
     const l = look(), n = Object.keys(S.over).length; $('look-name').textContent = l.name + (n ? ', adjusted' : ''); $('look-note').textContent = l.note; $('reset').disabled = !n; $('look-json').hidden = true;
     const bg = val('bg'); $('stage').dataset.ui = bg === 2 ? 'dark' : l.v.ui === 'dark' && (bg === 2 || bg === 3 || S.look !== 'xray') ? 'dark' : 'light';
     for (const b of $('chips').children) { const on = b.dataset.k === S.look; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && scroll) { const c = $('chips'); c.scrollTo({ left: b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); } }
-    rows.forEach(f => f()); save();
+    rows.forEach(f => f());
   }
   const copy = async (text, btn, fail) => { const t = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); } catch { fail(); } };
 
@@ -73,7 +73,7 @@
     if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
     if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
     try { grow(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
-    save(); if (!$('cmp').hidden) compare();
+    if (!$('cmp').hidden) compare();
   }
   function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !cur.id?.startsWith('c-') }); R.setBody(Body.build(dev, L)); builtFor = REBUILD.map(k => L[k]).join(); refit(); touch(); }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
@@ -98,7 +98,7 @@
       else { const [a, b] = [...pts.values()], q = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { cam.zoom *= pinch[0] / Math.max(q[0], 1); pan(q[1] - pinch[1], q[2] - pinch[2]); } pinch = q; }
       lim();
     });
-    const up = e => { pts.delete(e.pointerId); pinch = null; if (still) vel = [0, 0]; save(); }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
+    const up = e => { pts.delete(e.pointerId); pinch = null; if (still) vel = [0, 0]; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('wheel', e => { e.preventDefault(); cam.zoom *= Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .0022); lim(); }, { passive: false });
     c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => cam.zoom *= .88, '=': () => cam.zoom *= .88, '-': () => cam.zoom *= 1.13, 0: resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
   }
@@ -137,7 +137,7 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  function panel(side, on) { if (on && phone.matches) panel(side === 'left' ? 'right' : 'left', false); S[side] = on; $(side).hidden = !on; $(side === 'left' ? 'b-lib' : 'b-set').setAttribute('aria-expanded', on); touch(); save(); }
+  function panel(side, on) { if (on && phone.matches) panel(side === 'left' ? 'right' : 'left', false); S[side] = on; $(side).hidden = !on; $(side === 'left' ? 'b-lib' : 'b-set').setAttribute('aria-expanded', on); touch(); }
   function tab(which) { for (const k of ['lib', 'paste']) { const on = k === which; $('tab-' + k).setAttribute('aria-selected', on); $('tab-' + k).tabIndex = on ? 0 : -1; $('pane-' + k).hidden = !on; } }
   function growText() {
     const text = $('text').value; if (!text.trim()) { msg('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); return; }
@@ -160,11 +160,12 @@
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
 
-  // ---- state that survives reloads and new versions
+  // ---- nothing is stored: a refresh starts over. This state is only handed across when the page itself is updated while open
   const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, right: S.right, cam: { ...cam } });
-  let st = 0; function save() { clearTimeout(st); st = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state())); } catch { } }, 300); }
   async function start(kept) {
-    let s = kept && kept.id ? kept : null; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch { }
+    const s = kept && kept.id ? kept : null; try { localStorage.removeItem('genome-viewer-1'); } catch { } // left by earlier versions
+    const nav = performance.getEntriesByType('navigation')[0]; if (!s && nav && nav.type === 'reload') history.replaceState(null, '', location.pathname + location.search); // a link opens its creature, a refresh does not
+    for (const e of document.querySelectorAll('input,textarea,select')) e.autocomplete = 'off'; $('text').value = '';
     if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
     try { const r = await fetch('genomes.json'); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
     const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; if (S.id === 'custom' ? !S.custom : !DATA.some(d => d.id === S.id)) S.id = 'c-reedwalker';
