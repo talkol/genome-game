@@ -50,8 +50,8 @@ canvas#view:active{cursor:grabbing}
 #name{font-size:21px;line-height:1.3;letter-spacing:.16em;margin-right:-.16em;padding:0 16px;text-transform:uppercase}
 #blurb{margin:4px auto 12px;max-width:56ch;padding:0 16px;color:var(--off);text-wrap:pretty}
 #name,#blurb{transition:color .3s}
-#stage[data-ui=light][data-sea=pale] #blurb{color:var(--on)}
-#stage[data-ui=light][data-sea=deep] :is(#name,#blurb){color:#f6fafb}
+#stage[data-ui=light] #blurb{color:var(--on);text-shadow:0 0 5px rgba(251,241,225,.6),0 0 12px rgba(251,241,225,.45)}/* dark, with a soft light behind it, so it can be read on the ground */
+#stage[data-ui=light][data-sea=deep] :is(#name,#blurb){color:#f6fafb;text-shadow:none}
 #styles{display:flex;gap:8px;padding:0 12px;pointer-events:auto;justify-content:center;min-width:0}
 #b-cmp{flex:none}
 #chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px;min-width:0}

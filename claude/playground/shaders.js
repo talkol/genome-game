@@ -148,7 +148,7 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uTintAmt,uDpx,uNight,uXray;
+uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uTintAmt,uDpx,uNight,uXray;
 uniform vec2 uGo;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
@@ -183,6 +183,11 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   if(glow>.5){float pu=.85+.15*sin(uTime*2.4);c=mix(c,a*1.25+.25,.85)*(1.15+.9*pu*uNight);drawn=1.;}
   if(uNight>.5&&c0.a<.01&&kind<3.5){float v=fb(P/uR*9.);c+=uRimCol*.16*smoothstep(.6,.66,v)*(.6+.4*sin(uTime*1.5+v*30.));}
   return vec4(c,drawn);}
+// grass: a green tint, and on it short blades. The ray is followed down through layers above the ground; the first blade it meets is seen
+vec3 grass(vec3 c,vec2 g,vec3 rd,float a,float deep){float px=max(fwidth(g.x),fwidth(g.y))*14.,near=smoothstep(.8,.3,px)*(1.-.8*smoothstep(.4,.85,-rd.z)),left=1.,lit=0.;vec2 back=rd.xy/max(-rd.z,.14);
+  if(a*near>.01)for(int i=15;i>=0;i--){if(left<.03)break;float z=(float(i)+.5)/16.;vec2 k=(g+back*z*.12)*14.;k=mat2(.82,.57,-.57,.82)*k;k.x+=.5*mod(floor(k.y),2.);vec2 id=floor(k),f=fract(k)-.5;float h=(.25+.75*h2(id+61.))*(.5+.5*a);
+    vec2 o=(vec2(h2(id+5.),h2(id+13.))-.5)*.55,bend=(vec2(h2(id+23.),h2(id+37.))-.5)*1.1*z*z;float w=.24*(1.-z/h),v=step(z,h)*smoothstep(px*.5,-px*.5,length(f-o-bend)-w)*left;lit+=v*(.15+.9*z/h)*(.75+.5*h2(id+71.));left-=v;}
+  vec3 green=mix(vec3(.82,.92,.6),vec3(.73,.87,.5),deep);green*=mix(1.,mix(.84,.76+.6*lit/max(1.-left,.01),1.-left),near);return c*mix(vec3(1),green,a);}
 void main(){
   vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;
   vec3 c=bg(uv);float tone=1.;
@@ -192,11 +197,12 @@ void main(){
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(bg(uv),c,1.-uDeferTone);
     if(uMarksGround>.01){float E=uEarth,r1=r/mix(1.,uWide,E),out1=smoothstep(1.35+.95*E,.6+.2*E,r1)*up,M=uMarksGround;g+=uGo/uR;
-      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;if(uBg==1)a*=smoothstep(-.02,-.14,uv.y-.5); /* not over the painted sky */vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q)));
+      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;if(uBg==1)a*=smoothstep(-.02,-.14,uv.y-.5); /* not over the painted sky */vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q))*(1.-uGrass));
+        if(uGrass>.01)c=grass(c,g,rd,a*uGrass*smoothstep(.43,.47,q),smoothstep(.53,.6,q));
         vec2 k3=g*vec2(24.,30.),i3=floor(k3),f3=fract(k3)-.5;float hg=h2(i3+53.);vec2 o3=(vec2(h2(i3+3.),h2(i3+11.))-.5)*.6;float d3=length((f3-o3)*vec2(1.,1.4))-(.07+.1*h2(i3+7.)),w3=fwidth(d3)+1e-4;c=mix(c,vec3(.42,.33,.31),step(hg,.24)*smoothstep(w3,-w3,d3)*smoothstep(1.2,.3,w3*4.)*.6*out1*E*M);}
       vec2 k=g*7.,id=floor(k),f=fract(k)-.5;float h=h2(id+2.),h0=h2(id+17.);vec2 o=(vec2(h2(id+5.),h2(id+9.))-.5)*.5;vec2 e=(f-o)*vec2(1.,1.5);float sz=.022+.075*h0*h0*h0+.02*E;float d=length(e)+.02*sin(atan(e.y,e.x)*3.+h*20.)-sz;float aa=fwidth(d)+1e-4;float keep=step(h,.15+.1*E)*out1*mix(1.,smoothstep(.3,.12,aa),E);
-      vec3 stone=mix(c,uShTint*uBgA,.28+.27*E);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*(.55+.3*E)*uMarksGround);
-      vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07+.07*E)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*out1;c=mix(c,vec3(.45,.36,.34),da*(.4+.3*E)*uMarksGround);}
+      vec3 stone=mix(c,uShTint*uBgA,.28+.27*E);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*(.55+.3*E)*uMarksGround*uLines);
+      vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07+.07*E)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*out1;c=mix(c,vec3(.45,.36,.34),da*(.4+.3*E)*uMarksGround*uLines);}
   }
   if(a1.z<5.){vec4 r=shade(texture(uA0,uv),a1,texture(uA2,uv),ao);c=r.rgb;tone=r.a;}
   if(uClear>.5&&b1.z<a1.z&&b1.z<5.){vec4 b2=texture(uB2,uv);vec4 r=shade(texture(uB0,uv),b1,b2,ao);if(uXray>.01){vec3 n=vec3(b1.xy,sqrt(max(0.,1.-dot(b1.xy,b1.xy))));float f=1.-n.z;r.rgb=mix(r.rgb*.9,uRimCol,.35+.5*f);c+=uRimCol*(.035+.5*pow(f,3.));}c=mix(c*mix(vec3(1),r.rgb*.3+.75,.5),r.rgb,b2.y);tone=mix(tone,r.a,b2.y);}
