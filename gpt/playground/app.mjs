@@ -1,11 +1,16 @@
+import {learningPanel} from './learning/panel.mjs?v=1'
+import {previewMotion,paintEffect} from './learning/player.mjs?v=1'
 import {raster} from './software.mjs'
 import * as T from './three.module.min.js'
-import {grow} from './grow.mjs?v=57'
-import {body} from './mesh.mjs?v=57'
+import {grow} from './grow.mjs?v=58'
+import {body} from './mesh.mjs?v=58'
 const $=s=>document.querySelector(s),view=$('#view'),main=$('main'),panel=$('#panel'),editor=$('dialog'),dna=$('#dna'),warning=$('#warning')
 const lib=await (await fetch('library.json?v=claude57')).json(),options={'Smooth joints':true,'Illustrative pose':true,'Ink outlines':true,'Surface texture':true,'Rim light':true,'Contact shading':true,'Soft bloom':true,'Paper grain':true,'Ground shadow':true}
 let index=lib.findIndex(d=>d.id==='c-reedwalker'),text=lib[index].text,style=0,filter='',model,g,renderer,scale=1,angle=.7,tilt=.39,spin=false,base=1,dirty=true
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,20),screen=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
+// Keep the camera transform separate from the learned root motion.
+const stage=new T.Group(),fx=$('#moveFx')
+scene.add(stage)
 cam.position.z=5
 const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:0})
 let playing=false,clock=0,frame=0,blendFrame=0
@@ -47,6 +52,8 @@ let cpu,settle
 if(view.getContext('webgl2',{alpha:true,preserveDrawingBuffer:true}))renderer=new T.WebGLRenderer({canvas:view,alpha:true,preserveDrawingBuffer:true})
 else cpu=view.getContext('2d')
 function resize(){
+ if(!view.clientHeight||!view.clientWidth)return
+ if(!fx.hidden){fx.width=view.clientWidth;fx.height=view.clientHeight}
  if(cpu){fit();return}
  let w=view.clientWidth,h=view.clientHeight,d=Math.min(2.4,Math.max(1.55,devicePixelRatio),Math.sqrt(4700000/(w*h)))
  renderer.setSize(Math.round(w*d),Math.round(h*d),false);target.setSize(view.width,view.height)
@@ -56,31 +63,42 @@ function resize(){
 function fit(){
  if(!model)return
  let a=view.clientWidth/view.clientHeight,small=innerWidth<=900,short=innerHeight<625
- model.pivot.position.set(0,0,0)
- let box=new T.Box3().setFromObject(model.pivot,true),s=box.getSize(new T.Vector3)
- model.pivot.position.copy(box.getCenter(new T.Vector3)).negate()
- base=Math.min((small?.91:.78)*2*a/s.x,(short?.64:small?.46:.61)*2/s.y,2.25)
+ stage.rotation.set(tilt,angle,0,'XYZ')
+ stage.position.set(0,0,0)
+ const heightFraction=T.MathUtils.clamp(1-(small||short?123:190)/view.clientHeight,.44,.785)
+ if(clip){
+  base=clip.fit(stage,a,heightFraction)
+  renderProgress(progress)
+  return
+ }
+ let box=new T.Box3().setFromObject(stage,true),s=box.getSize(new T.Vector3)
+ stage.position.copy(box.getCenter(new T.Vector3)).negate()
+ base=lesson.open?Math.min(1.66*a/s.x,2*heightFraction/s.y,2.55):Math.min((small?.91:.78)*2*a/s.x,(short?.64:small?.46:.61)*2/s.y,2.25)
  dirty=true
 }
 function draw(quality=false){
  if(!model)return
  let a=view.clientWidth/view.clientHeight
  cam.left=-a;cam.right=a;cam.zoom=base*scale;cam.updateProjectionMatrix()
- model.pivot.rotation.set(tilt,angle,0,'XYZ')
+ stage.rotation.set(tilt,angle,0,'XYZ')
+ if(!fx.hidden){
+  stage.updateMatrixWorld(true)
+  paintEffect(fx,g,model,lesson.move,pulse,cam.zoom)
+ }
  const width=param('widthPx')*Math.pow(Math.min(scale,2.5),param('follow'))
  uniforms.lineRadius.value=Math.max(view.clientWidth/view.width*.6,width*.55)
  uniforms.coverage.value=Math.min(1,width*view.width/view.clientWidth*.85)
  if(cpu){
- let fast=!quality&&(spin||playing||pointers.size>0),d=Math.min(fast?(playing?1.1:.77):2,Math.sqrt((fast?(playing?780000:440000):3600000)/(view.clientWidth*view.clientHeight)))
+ let active=playing||lesson.playing,fast=!quality&&(spin||active||pointers.size>0),d=Math.min(fast?(active?1.1:.77):2,Math.sqrt((fast?(active?780000:440000):3600000)/(view.clientWidth*view.clientHeight)))
  let w=Math.round(view.clientWidth*d),h=Math.round(view.clientHeight*d)
  if(w!==view.width||h!==view.height){view.width=w;view.height=h}
- let pix=raster(model.pivot,cam.zoom,w,h,style,options,+$('#exposure').value,fast,width*d)
+ let pix=raster(stage,cam.zoom,w,h,style,options,+$('#exposure').value,fast,width*d)
  cpu.putImageData(new ImageData(pix,w,h),0,0)
  if(options['Soft bloom']&&!fast){cpu.save();cpu.globalCompositeOperation='screen';cpu.globalAlpha=style>=3?.37:.055;cpu.filter='blur(13px)';cpu.drawImage(view,0,0);cpu.restore()}
- dirty=false;clearTimeout(settle);if(fast&&!spin&&!playing)settle=setTimeout(()=>{dirty=true},140)
+ dirty=false;clearTimeout(settle);if(fast&&!spin&&!active)settle=setTimeout(()=>{dirty=true},140)
  return
  }
- let box=new T.Box3().setFromObject(model.pivot),size=box.getSize(new T.Vector3)
+ let box=new T.Box3().setFromObject(stage),size=box.getSize(new T.Vector3)
  uniforms.foot.value.set(Math.min(.44,size.x*cam.zoom*.24/a),.495+box.min.y*.49*cam.zoom)
  renderer.setRenderTarget(target);renderer.render(scene,cam)
  renderer.setRenderTarget(null);renderer.render(screen,flat);dirty=false
@@ -102,20 +120,24 @@ function reset(){
  angle=g.chains.some(c=>c.f>=4&&c.depth===1)?1.07:.66;tilt=.42
  if(g.panels.length>0&&!g.chains.some(c=>c.f>=4)){tilt=.82;angle=.42}
  if(lib[index]?.view){angle=-lib[index].view[0];tilt=lib[index].view[1]}
- scale=1;spin=false;$('#orbit').classList.remove('active');model.pivot.rotation.set(tilt,angle,0);fit()
+ scale=1;spin=false;$('#orbit').classList.remove('active');stage.rotation.set(tilt,angle,0);fit()
 }
 function rebuild(src,idx,initial=true){
  let next=grow(src,options['Illustrative pose']),obj=body(next,options['Smooth joints'],param('blend'))
  if(!isFinite(obj.size.length()))throw Error('Invalid body dimensions')
- if(model){scene.remove(model.pivot);model.pivot.traverse(o=>o.geometry?.dispose());model.cache.forEach(m=>m.dispose())}
- model=obj;scene.add(obj.pivot);g=next;text=src;index=idx
+ if(model){stage.remove(model.pivot);model.pivot.traverse(o=>o.geometry?.dispose());model.cache.forEach(m=>m.dispose())}
+ const changed=src!==text||idx!==index
+ model=obj;stage.add(obj.pivot);g=next;text=src;index=idx
+ clip=null
  $('#tag').textContent=idx<0?'Custom genome':lib[idx].group+'  /  Specimen '+String(idx+1).padStart(2,'0')
  $('h1').textContent=idx<0?g.D.name.replaceAll('-',' '):lib[idx].name
  $('#description').textContent=lib[idx]?.blurb||''
  $('#meta').innerHTML=g.elements.length+' segments<i></i>'+g.organs.length+' organs<i></i>'+g.panels.length+' membranes'
- if(initial){clock=0;reset()}
- else {obj.pivot.rotation.set(tilt,angle,0);fit()}
- if(playing||clock)pose()
+ if(changed)lesson.changed()
+ else if(lesson.move)clip=previewMotion(model,g,lesson.move)
+ if(initial){clock=0;reset();if(lesson.open)wasSpinning=false}
+ else {stage.rotation.set(tilt,angle,0);fit()}
+ if(!lesson.open&&(playing||clock))pose()
  update();dirty=true
  document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('active',+b.dataset.i===index))
 }
@@ -160,6 +182,40 @@ for(let k of Object.keys(options)){
  let l=document.createElement('label');l.textContent=k;let el=document.createElement('input');el.type='checkbox';el.checked=true
  el.onchange=()=>{options[k]=el.checked;if(['Illustrative pose','Smooth joints'].includes(k))rebuild(text,index,false);else update()};l.append(el);$(['Illustrative pose','Smooth joints','Ink outlines'].includes(k)?'#shapeOptions':'#options').append(l)
 }
+let clip=null,progress=0,pulse=0,wasPlaying=false,wasSpinning=false
+function renderProgress(t){
+ progress=t
+ if(clip)pulse=clip.pose(t).pulse
+ dirty=true
+}
+const lesson=learningPanel({
+ specimen:()=>({source:text,name:$('h1').textContent,segments:g.elements.length,organs:g.organs.length}),
+ opened(on){
+  panel.hidden=true
+  main.classList.toggle('learning',on)
+  if(on){
+   wasPlaying=playing;wasSpinning=spin;playback(false);spin=false;scale=1
+   model.animate(0,0,0)
+  }else{
+   spin=wasSpinning;$('#orbit').classList.toggle('active',spin)
+   if(clock||wasPlaying)pose()
+   playback(wasPlaying)
+  }
+  resize()
+ },
+ select(move){
+  clip=move?previewMotion(model,g,move):null
+  fx.hidden=!move?.effect
+  if(!clip){
+   model.pivot.position.set(0,0,0)
+   model.pivot.rotation.set(0,0,0)
+   model.animate(0,0,0)
+  }
+  progress=0
+  resize()
+ },
+ renderProgress,home:reset
+})
 $('#settings').onclick=()=>panel.hidden=!panel.hidden
 $('#panel .close').onclick=()=>panel.hidden=true
 const ranges=[...panel.querySelectorAll('input[type=range]')]
@@ -220,9 +276,13 @@ view.onpointermove=e=>{
  if(d)zoom(dist()/d)
  else{angle+=(e.x-p.x)*.009;tilt+=(e.y-p.y)*.009;dirty=true}
 }
-view.onlostpointercapture=view.onpointerup=view.onpointercancel=e=>pointers.delete(e.pointerId)
+view.onlostpointercapture=view.onpointerup=view.onpointercancel=e=>{
+ if(pointers.delete(e.pointerId)&&!pointers.size&&clip)fit()
+}
 view.ondblclick=reset
-window.onkeydown=e=>{if(editor.open||['INPUT','SELECT'].includes(e.target.tagName))return
+window.onkeydown=e=>{if(editor.open)return
+ if(e.key==='Escape'&&lesson.open&&!document.body.classList.contains('open')){lesson.close();return}
+ if(e.key!=='Escape'&&['INPUT','SELECT'].includes(e.target.tagName))return
  if(e.key==='Escape'){panel.hidden=true;closeLib();document.body.classList.remove('focus')}
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const buttons=[...document.querySelectorAll('#list button')]
  const j=buttons.findIndex(b=>+b.dataset.i===index),dir=e.key==='ArrowRight'?1:-1
@@ -233,7 +293,11 @@ if(matchMedia("(pointer:coarse)").matches||innerWidth<=900)$("#hint").innerHTML=
 $('#list .active').scrollIntoView({block:'center'})
 let last=0
 function loop(now){
- if(playing&&!editor.open&&!document.hidden&&now-frame>=(cpu?50:16)){
+ if(lesson.open){
+  if(lesson.playing&&!editor.open&&!document.hidden&&!document.body.classList.contains('open')){
+   if(now-frame>=(cpu?50:16)){lesson.tick(Math.min(100,now-frame)/1000);frame=now}
+  }else frame=now
+ }else if(playing&&!editor.open&&!document.hidden&&now-frame>=(cpu?50:16)){
   clock+=Math.min(100,now-frame)*.0023*param('speed')
   frame=now;pose()
  }else if(!playing||editor.open)frame=now

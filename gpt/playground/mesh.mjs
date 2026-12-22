@@ -1,6 +1,6 @@
-import {rig} from './motion.mjs'
+import {rig} from './motion.mjs?v=58'
 import * as T from './three.module.min.js'
-import {val} from './grow.mjs?v=57'
+import {val} from './grow.mjs?v=58'
 const vec=(...v)=>new T.Vector3(...v),pi=Math.PI,at=(p,d,l)=>p.clone().addScaledVector(d,l),hsl=(h,s,l)=>new T.Color().setHSL(h/360,s,l),lerp=T.MathUtils.lerp
 export function body(g,smooth=true,blend=.55){
  smooth=smooth&&blend>0;let anchor=null

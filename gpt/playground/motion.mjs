@@ -38,13 +38,23 @@ export function rig(g,root){
   point.copy(e.p).applyMatrix4(rot).negate().add(e.p)
   e.bone.multiply(rot.setPosition(point))
  }
- return function animate(t,body,limbs){
+ // Learned moves supply two reusable angle buffers. Framing needs only the bones.
+ return function animate(t,body,limbs,bonesOnly=false){
+  const pose=typeof t==='object'?t:null
+  let i=0
   for(const {e,parent,axis,phase,strength,wing,flex,swing} of bones){
    e.bone.copy(parent)
+   if(pose){
+    rotate(e,e.z,pose.flex[i],flex)
+    rotate(e,e.y,pose.swing[i],swing)
+    i++
+    continue
+   }
    let a=strength*(axis?body:limbs),q=t*(axis?1:wing?2.6:1.65)-phase
    rotate(e,e.z,a*(axis?.44:wing?.32:1)*Math.sin(q),flex)
    rotate(e,e.y,a*(wing||axis?1:.67)*Math.cos(q),swing)
   }
+  if(bonesOnly)return
   for(let [o,base,bone] of rigid)o.matrix.multiplyMatrices(bone,base)
   for(let {p,n,P,N,rows} of skins){
    let k=0

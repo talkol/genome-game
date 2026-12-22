@@ -1,6 +1,6 @@
 // Adapt the v3 developer from claude/playground to the viewer's Y-up mesh and rig.
 import {Vector3} from './three.module.min.js'
-import Genome from './develop.mjs'
+import Genome from './develop.mjs?v=58'
 
 export const val=(o,k,d=0)=>o?.[k]?.[0]??d
 const vec=([x,y,z])=>new Vector3(x,z,-y)

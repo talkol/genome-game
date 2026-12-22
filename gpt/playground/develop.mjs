@@ -48,7 +48,7 @@ const Genome = (() => {
         const flush = !/^\s/.test(l);
         if (flush && t[0] === 'genome') { G.name = t[1] || 'unnamed'; seen = true; return; }
         if (flush && t[0] === 'size') { G.size = clamp(+t[1] || .01, .0005, .5); return; }
-        const top = flush && t[0] in HEAD && t.length > 1;
+        const top = flush && Object.hasOwn(HEAD,t[0]) && t.length > 1;
         if (top) {
           let a = t.slice(2); const off = a[0] === 'off'; if (off) a = a.slice(1);
           if (a.length < HEAD[t[0]]) throw Error(`"${t[0]} ${t[1]}" is missing its ${t[0] === 'org' ? 'type or host' : 'target'}`);
@@ -83,7 +83,6 @@ const Genome = (() => {
         else if (g === 'feeds') cur.feeds = a;
         else if (g === 'spec') readFields(cur.spec, a);
         else if (g === 'cover' || g === 'form') { cur[g] = a[0]; readFields(cur, a.slice(1)); }
-        else if (k === 'mus') { /* read by physics only */ }
         else readFields(cur, a, k);
       } catch (e) { throw Error(`Line ${n + 1}: ${e.message}`); }
     });
@@ -103,7 +102,8 @@ const Genome = (() => {
     let m = 1; if (s.includes('/')) { const q = s.split('/'); s = q[0]; m = Math.max(1, +q[1]); }
     let [a, b] = s.includes('..') ? s.split('..').map(Number) : [+s, +s];
     if (a < 0) a += n; if (b < 0) b += n;
-    for (let i = a; i <= b; i += m) if (i >= 0 && i < n) r.add(i);
+    if (a < 0) a = (a % m + m) % m;
+    for (let i = a; i <= Math.min(b, n-1); i += m) r.add(i);
     return r;
   }
 
@@ -125,13 +125,19 @@ const Genome = (() => {
   function develop(G, opts = {}) {
     const notes = [], els = [], chains = [];
     const on = k => G.ins.filter(i => i.kind === k && !i.off);
-    const segs = {}; G.ins.forEach(i => { if (i.kind === 'seg') segs[i.id] = i; });
+    const segs = Object.create(null); G.ins.forEach(i => { if (i.kind === 'seg') segs[i.id] = i; });
     const buds = on('bud'), vs = on('vary'), skins = {}; G.ins.forEach(i => { if (i.kind === 'skin') skins[i.id] = i; });
     const roots = buds.filter(b => b.args[0] === '-');
     if (roots.length !== 1) throw Error(roots.length ? 'This genome has more than one root growth rule.' : 'This genome has no active root growth rule (a "bud" hosted on "-").');
-    const byHost = {}; buds.forEach(b => (byHost[b.args[0]] ??= []).push(b));
+    const byHost = Object.create(null); buds.forEach(b => (byHost[b.args[0]] ??= []).push(b));
     const makes = b => [...b.parts.map(p => p.seg), ...vs.filter(v => v.args[0] === b.id).flatMap(v => v.swap.map(s => s[1]))];
-    const cyc = (s, st) => (byHost[s] || []).some(b => makes(b).some(m => st.includes(m) || cyc(m, [...st, m])));
+    const safe = new Set();
+    function cyc(s, st) {
+      if (safe.has(s)) return false;
+      if ((byHost[s] || []).some(b => makes(b).some(m => st.includes(m) || cyc(m, [...st, m])))) return true;
+      safe.add(s);
+      return false;
+    }
     if (Object.keys(segs).some(s => cyc(s, [s]))) throw Error('A segment module grows itself, directly or through another rule, so this body would never finish.');
 
     function chain(b, host, F0, pos, unit, tauB, side, fan, extra, median, depth, sk) {
@@ -143,6 +149,7 @@ const Genome = (() => {
       const curl = !host && opts.curl && N >= 16;
       let k = 0, F = F0, prev = null, along = 0;
       outer: for (const p of b.parts) for (let i = 0; i < p.n; i++) {
+        if (els.length > 256) break outer;
         let m = swap[p.seg] || p.seg, l = 1, g = 1, fl = 1, bend = 0;
         for (const v of own) if ((v.side === 'any' || v.side === side) && pick(v.sel, N).has(k)) { l *= v.len; g *= v.girth; fl *= v.flat; bend += v.bend; const s = v.swap.find(x => x[0] === m); if (s) m = s[1]; }
         const S = segs[m]; if (!S) { notes.push(`"${b.id}" asks for a segment "${m}" that is not in the genome.`); break outer; }
@@ -211,6 +218,7 @@ const Genome = (() => {
     // membranes: pairs of rails, each { ch, from, upto }
     const panels = [];
     for (const w of on('web')) {
+      if (panels.length > 512) throw Error("Too many membranes");
       const rows = w.args[0].split(','), R = live.filter(c => c.host && rows.includes(c.bud.row)), gp = new Map();
       const put = (key, c) => gp.has(key) ? gp.get(key).push(c) : gp.set(key, [c]);
       if (w.to === 'next') {
