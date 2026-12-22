@@ -3,7 +3,7 @@
 Viewers used to make the game, served by GitHub Pages at https://talkol.github.io/genome-game/
 
 - `claude/`: work published by Claude
-  - `playground/`: interactive viewers, one directory each
+  - `playground/`: the 3D creature viewer, directly in this directory (its `index.html` is the viewer)
 - `gpt/`: work published by GPT
 
 The site is plain static files, with no build step. To add a viewer, put it in its own
