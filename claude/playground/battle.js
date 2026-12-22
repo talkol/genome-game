@@ -133,13 +133,13 @@ const Battle = (() => {
   const CRY = 1.5; // how long they stay, in seconds
   function cry(i, lines, { hurt, at } = {}) { // lines: [text, size: c large, n a number or a word, m small]. at: where in the world they come from, else the upper part of the body
     lines = lines.filter(Boolean); if (!lines.length) return; const b = B, e = el('div', { className: 'cry' + (hurt ? ' hurt' : '') }, ...lines.map(([t, c]) => el('b', { className: c, textContent: t }))); $('bt-words').append(e);
-    if (!at) { const Q = Arena.points(b.actors[i]), [x, y, z] = [0, 1, 2].map(k => Arena.span(Q, k)); at = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0] + .7 * (z[1] - z[0])]; e.dataset.from = 'body'; } e.dataset.side = i; b.words.push({ e, at, far: e.dataset.from ? 0 : 1, shot: b.shot, t0: b.T, way: 0 });
+    if (!at) { const Q = Arena.points(b.actors[i]), [x, y, z] = [0, 1, 2].map(k => Arena.span(Q, k)); at = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0] + .7 * (z[1] - z[0])]; e.dataset.from = 'body'; } e.dataset.side = i; b.words.push({ e, at, far: e.dataset.from ? 0 : 1, shot: b.shot, t0: b.T });
   }
-  function shout(W, H, top, foot, P, quiet) { // They set out towards the side with more room, up or down, and fade on the way. They cover neither the bars nor the line of text, and two creatures send theirs opposite ways
+  function shout(W, H, top, foot, P, quiet) { // They rise and fade on the way. They cover neither the bars nor the line of text. Where a blow lands so high that there is little room above it, they set out lower and to the side, and the words of two creatures stay one below the other
     const b = B, s = b.shot; b.words = b.words.filter(w => { if (w.shot === s && b.T - w.t0 < CRY) return true; w.e.remove(); return false; });
-    for (const o of b.words) {
-      const e = o.e, t = b.T - o.t0, p = P(o.at), w = e.offsetWidth, h = e.offsetHeight, em = parseFloat(getComputedStyle(e).fontSize), r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, other = b.words.find(q => q !== o && q.way), way = o.way ||= other ? -other.way : p[1] - top > low - p[1] ? -1 : 1, u = quiet ? .3 : t / CRY, far = r + em * (2 * u + 1.4 * u * u), f = Math.min(1, t / .12);
-      const x = clamp(p[0] + (o.far ? s.dir * .5 * em * u : 0), w / 2 + 12, W - w / 2 - 12), y = clamp(p[1] + way * far, top + h / 2, low - h / 2);
+    const set = []; for (const o of b.words) {
+      const e = o.e, t = b.T - o.t0, p = P(o.at), w = e.offsetWidth, h = e.offsetHeight, em = parseFloat(getComputedStyle(e).fontSize), r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, u = quiet ? .3 : t / CRY, f = Math.min(1, t / .12), room = Math.max(0, low - top - h), rise = Math.min(room, em * 3.4, Math.max(em * 2, p[1] - r - top - h / 2)), y0 = clamp(p[1] - r, top + h / 2 + rise, low - h / 2), over = o.far * clamp((y0 + h / 2 - p[1]) / h + .2, 0, 1);
+      const x = clamp(p[0] + (o.far ? s.dir * (.5 * em * u + over * (w / 2 + r)) : 0), w / 2 + 12, W - w / 2 - 12); let y = y0 - rise * (.6 * u + .4 * u * u); for (const q of set) if (Math.abs(q.x - x) < (q.w + w) / 2 && y < q.y + (q.h + h) / 2) y = q.y + (q.h + h) / 2 + 4; set.push({ x, y, w, h });
       e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - w / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
     }
   }
