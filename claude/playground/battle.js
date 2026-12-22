@@ -115,7 +115,7 @@ const Battle = (() => {
 
   // ---- every frame. dt in seconds
   function frame(dt, dirty) {
-    const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.words.length || b.tweens.length || b.dim || b.cut || b.moving || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2; if (!alive && !dirty) return;
+    const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.words.length || b.tweens.length || b.dim || b.cut || b.moving || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !quiet; if (!alive && !dirty) return;
     b.now += d; b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.part / 45) + (b.out.critical ? .04 : 0) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
     if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * soft(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : soft(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
     for (const a of b.actors) Arena.pose(a, b.T, b.clock, L.motion, step);

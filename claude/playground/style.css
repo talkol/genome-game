@@ -52,6 +52,7 @@ canvas#view:active{cursor:grabbing}
 #name,#blurb{transition:color .3s}
 #stage[data-ui=light] #blurb{color:var(--on);text-shadow:0 0 5px rgba(251,241,225,.6),0 0 12px rgba(251,241,225,.45)}/* dark, with a soft light behind it, so it can be read on the ground */
 #stage[data-ui=light][data-sea=deep] :is(#name,#blurb){color:#f6fafb;text-shadow:none}
+#stage[data-ui=light][data-sea=grass] :is(#name,#blurb){color:#fbfdf2;text-shadow:0 0 4px rgba(16,40,10,.85),0 0 12px rgba(16,40,10,.75)}
 #styles{display:flex;gap:8px;padding:0 12px;pointer-events:auto;justify-content:center;min-width:0}
 #b-cmp{flex:none}
 #chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px;min-width:0}

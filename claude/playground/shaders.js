@@ -170,17 +170,56 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uNeon,uTintAmt,uDpx,uNight,uXray;
-uniform vec2 uGo,uSun;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB;uniform int uBg;
+uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
+uniform vec2 uGo,uSun;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
 float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}vec2 e=abs(c.xy-.5)*2.;return mix(s/8.,1.,uEdge>0.?smoothstep(uEdge,1.,length(e)):0.);}
+// Backdrops that are places stand still while the camera turns: everything lies in a fixed direction. Returns the height above the skyline in heights of the picture. D: the way out to there, seen from above
+float outward(vec2 u,out vec2 D){float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);vec2 t=(u*2.-1.)*uTan;vec3 d=vec3(cy,sy,0)*t.x+vec3(-sp*sy,sp*cy,cp)*t.y-vec3(sy*cp,-cy*cp,sp);float len=max(length(d.xy),1e-4);D=d.xy/len;return atan(d.z,len)*2.166+.258;}
+#define SIDE(v) (atan(D.x*v.y-D.y*v.x,dot(D,v))*2.166)
+vec3 h3(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
+// one row of rainforest: n trees of one kind round the circle, their feet at the height foot, about size high. Straight trunks with wide roots, crowns in three tiers that grow into each other. sun: which side is lit
+vec4 forest(vec2 D,float y,float n,float seed,float foot,float size,float sun,vec3 dark,vec3 light){vec4 o=vec4(0);if(y>foot+size*1.5||y<foot-.01)return o;float an=atan(D.y,D.x)*n/6.2831853,cw=13.609/n,e=.0024;
+  for(int j=-1;j<=1;j++){float id=floor(an)+float(j);vec3 h=h3(vec2(mod(id+n*2.,n),seed));float S=size*(.78+.42*h.y);vec2 q=vec2((an-id-.3-.4*h.x)*cw,y-foot)/S;if(q.y>1.24||abs(q.x)>.52)continue;float E=e/S,sway=.012*sin(uTime*.7+h.z*40.);
+    float x=q.x-(h.z-.5)*.16*q.y*q.y,up=clamp((q.y-.5)/.36,0.,1.),side=.2*pow(up,1.4),w=.017*(1.25-.5*q.y)+.05*exp(-q.y*17.),wd=min(abs(x)-w,min(abs(x+side),abs(x-side*.9))-.009),wood=smoothstep(E,-E,wd)*step(q.y,1.);
+    o.rgb=mix(o.rgb,mix(dark*1.15,mix(light,vec3(.8,.78,.68),.42),smoothstep(-.3,.5,x/w*sun)*.75),wood);o.a=max(o.a,wood);if(q.y<.5)continue;
+    x-=sway;float lump=fb2(vec2(x,q.y)*11.+h.xy*50.)-.5,leaf=vn2(vec2(x,q.y)*62.+h.yz*50.)-.5;
+    for(int k=0;k<3;k++){vec2 c=k==0?vec2(.02,1.):k==1?vec2(-.21,.82+.07*h.x):vec2(.2,.86-.07*h.x),R=k==0?vec2(.27,.17):vec2(.24,.135),d=(vec2(x,q.y)-c)/R;d.y*=d.y<0.?1.7:1.;float m=length(d)+lump*1.25+leaf*.34,cov=smoothstep(.06,-.06,m-.92),t=d.y*.75+d.x*.3*sun-lump*2.2+leaf*.9;
+      vec3 col=mix(dark,mix(dark,light,.55),smoothstep(-.42,-.34,t));col=mix(col,light,smoothstep(.3,.38,t));o.rgb=mix(o.rgb,col,cov);o.a=max(o.a,cov);}}
+  return o;}
+// plants with broad arching leaves at the edge of the forest
+vec4 broad(vec2 D,float y,float n,float seed,float foot,float size,vec3 dark,vec3 light){vec4 o=vec4(0);if(y>foot+size*1.3||y<foot-.03)return o;float an=atan(D.y,D.x)*n/6.2831853,cw=13.609/n,e=.0024;
+  for(int j=-1;j<=1;j++){float id=floor(an)+float(j);vec3 h=h3(vec2(mod(id+n*2.,n),seed));float S=size*(.7+.55*h.y);vec2 q=vec2((an-id-.25-.5*h.x)*cw,y-foot)/S;if(abs(q.x)>1.||q.y>1.1)continue;float E=e/S;q.y+=.85*q.x*q.x;q.x+=.03*sin(uTime*1.2+h.z*30.+q.y*2.)*q.y;
+    float R=length(q),th=atan(q.y,q.x)/3.1415927*7.+h.z;for(int i=0;i<2;i++){float f=th+float(i)*.5,k=floor(f),g=h3(vec2(k,id*3.+float(i))).x,L=.72+.36*g,l=(fract(f)-.5)*.4488*R,w=.115*sin(3.1415927*pow(clamp(R/L,0.,1.),.75));float in1=smoothstep(E,-E,abs(l)-w)*step(R,L);
+      vec3 col=mix(dark,light,(.25+.55*g+.2*float(i))*(l>0.?1.:.72)*(.5+.5*min(1.,R*1.6)));col=mix(col,light*1.12,smoothstep(E,-E,abs(l)-.004)*.6);o.rgb=mix(o.rgb,col,in1);o.a=max(o.a,in1);}}
+  return o;}
+vec3 jungle(vec2 u){vec2 D;float y=outward(u,D),toSun=dot(D,uSun),sun=clamp(1.6*(D.x*uSun.y-D.y*uSun.x),-1.,1.),e=.0024,E=uEarth,ring=atan(D.y,D.x)*2.166;vec3 mist=mix(uBgB,vec3(1),.35),dark=uGroundCol*vec3(.36,.5,.5),lit=uGroundCol*vec3(.86,1.,.74),c;
+  if(y<-.2){float tuft=vn(vec3(D*430.,y*44.)),field=vn(vec3(D*24.,y*20.));return mix(mix(dark,lit,.34+E*(.2*smoothstep(.35,.6,tuft)+.3*smoothstep(.3,.7,field))),mist,.36+.22*smoothstep(-.34,-.2,y));} // more grass, down the slope
+  c=mix(uBgB,uBgA,smoothstep(-.12,.75,y));c=mix(c,vec3(1.,.99,.9),.35*pow(max(toSun,0.),3.)*smoothstep(1.3,0.,y));
+  if(y>0.&&y<1.7){float cl=fb(vec3(D*3.,y*4.5+uTime*.003)),cu=smoothstep(-.02,.22,y)*smoothstep(1.7,.8,y)*E;c=mix(c,vec3(1.,.995,.97),smoothstep(.53,.57,cl)*cu*.75);c=mix(c,vec3(1),smoothstep(.6,.63,cl)*cu*.8);}
+  float roll=y<.4?.05*(vn(vec3(D*3.+uTime*.006,uTime*.02))-.5):0.,wisp=y<.4?.35+.65*smoothstep(.3,.7,.6*vn(vec3(D*3.2+vec2(uTime*.012,-uTime*.008),y*4.))+.4*vn(vec3(D*9.-uTime*.01,y*9.))):0.;
+  #define FOG(at,wd,k) c=mix(c,mist,(k)*exp(-pow((y-(at)-roll)/(wd),2.))*wisp);
+  if(y<.4)for(int i=0;i<2;i++){float f=float(i),h=.2-f*.07+(fb(vec3(D*(2.6+f),f*7.+1.))-.5)*(.42-.12*f)+.05*(vn(vec3(D*(30.+14.*f),f))-.5)+.022*(vn(vec3(D*(75.+30.*f),f))-.5);if(y<h+.01){ // far hills under trees
+      vec2 p=vec2(ring,y*1.5)*(15.-3.*f),id=floor(p);float best=9.,t=0.;p.x+=.2*sin(p.y*2.);for(int j=0;j<9;j++){vec2 n=id+vec2(j%3-1,j/3-1);vec3 a=h3(n+f*31.);vec2 d=p-n-.15-.7*a.xy;float m=dot(d,d);if(m<best){best=m;t=d.y+.3*d.x*sun+.35*(a.z-.5);}}
+      vec3 far=mix(mix(dark,lit,.3+.32*smoothstep(-.12,.06,t)+.38*smoothstep(.22,.36,t)),mix(uBgA,mist,.55),.68-.2*f);c=mix(c,far,smoothstep(e,-e,y-h));}
+    FOG(.05-.06*f,.1,.8)}
+  if(E>.01){vec4 t=forest(D,y,158.,3.,-.09,.34,sun,mix(dark,mist,.42),mix(lit,mist,.36));c=mix(c,t.rgb,t.a*E);FOG(-.07,.09,.75)
+    t=forest(D,y,96.,11.,-.15,.5,sun,mix(dark,mist,.1),mix(lit,mist,.08));c=mix(c,t.rgb,t.a*E);FOG(-.14,.07,.6)
+    if(y<.07){float bush=-.1+.1*(fb(vec3(D*13.,5.))-.5);c=mix(c,mix(dark,lit,.25*step(.52,vn(vec3(D*46.,y*44.)))),smoothstep(e*2.,-e*2.,y-bush)*E);t=broad(D,y,96.,41.,-.17,.2,mix(dark,mist,.12),mix(lit,mist,.1));c=mix(c,t.rgb,t.a*E);t=broad(D,y,61.,23.,-.21,.21,dark,lit);c=mix(c,t.rgb,t.a*E);}
+    // a few giants close by: a trunk with buttress roots that leaves the picture, its leaves overhead, and lianas
+    float an=ring*9./13.609,top=9.;vec3 bark=mix(dark,vec3(.42,.34,.24),.55);for(int j=0;j<2;j++){float id=floor(an-.5)+float(j);vec3 h=h3(vec2(mod(id+18.,9.),51.));float x=(an-id-.32-.36*h.x)*1.512,w=.034+.018*h.y+.1*exp(-(y+.2)*11.)*(.8+.2*sin(atan(x,.02)*6.));top=min(top,.74-.36*exp(-x*x*(2.2+2.*h.z)));
+      if(abs(x)<w+.01&&y>-.22){float g=vn2(vec2(x*70.+.8*sin(y*9.),y*7.+h.z*9.)),t=x/w*sun+.9*(g-.5);vec3 col=mix(bark*.72,bark*1.18,smoothstep(-.35,-.25,t));col=mix(col,mix(bark,vec3(.86,.8,.62),.4),smoothstep(.42,.52,t));float climb=.62*vn2(vec2(x*46.+3.,y*34.+h.x*20.))+.38*vn2(vec2(x*110.,y*90.))+.12*sin(y*16.+h.y*9.+x*18.);col=mix(col,mix(dark,lit,.35+.5*smoothstep(.62,.66,climb)),smoothstep(.53,.55,climb));float bd=abs(x)-w-.004*(g-.5);c=mix(c,col,smoothstep(e,-e,bd)*E);}}
+    if(y>.05){float vn1=ring*70./13.609,id=floor(vn1);vec3 h=h3(vec2(id,31.));float x=(fract(vn1)-.5-.12*sin(y*7.+h.x*20.+uTime*.5))*.1944,end=top-.06-.3*h.y,k=floor(y*30.+h.x),s=mod(k,2.)*2.-1.;vec2 l=vec2(x*s-.012,(fract(y*30.+h.x)-.45)/30.);l.y+=l.x*.5;
+      float on=step(.52,h.z)*step(end,y);c=mix(c,dark*1.1,on*smoothstep(e,-e,abs(x)-.0026)*E);c=mix(c,mix(dark,lit,.45),on*smoothstep(e,-e,length(l*vec2(1.,2.1))-.0125)*E);
+      float big=vn(vec3(D*8.,y*4.))-.5,lump=fb(vec3(D*30.,y*15.))-.5,leaf=vn(vec3(D*170.,y*80.))-.5,edge=top+.14*big+.13*lump+.035*leaf-y,t=lump*2.2+leaf*.75+big*.8-.25*smoothstep(0.,-.2,edge);vec3 col=mix(dark*.92,mix(dark,lit,.45),smoothstep(-.1,-.04,-t));col=mix(col,mix(dark,lit,.85),smoothstep(.36,.42,-t));c=mix(c,col,smoothstep(e*1.4,-e*1.4,edge)*E);}}
+  return c;}
 vec3 bg(vec2 u){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
-  if(uBg==1){ // a desert at dusk that stands still while the camera turns: everything lies in a fixed direction. y: height above the skyline in heights of the picture, D: the way out to there, seen from above
-    float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);vec2 t=(u*2.-1.)*uTan;vec3 d=vec3(cy,sy,0)*t.x+vec3(-sp*sy,sp*cy,cp)*t.y-vec3(sy*cp,-cy*cp,sp);float len=max(length(d.xy),1e-4),y=atan(d.z,len)*2.166+.258,sun=dot(d.xy/len,uSun);vec2 D=d.xy/len;
-    #define SIDE(v) (atan(D.x*v.y-D.y*v.x,dot(D,v))*2.166)
+  if(uBg==4)return jungle(u);
+  if(uBg==1){ // a desert at dusk
+    vec2 D;float y=outward(u,D),sun=dot(D,uSun);
     vec3 c=mix(uBgB,uBgA,smoothstep(-.18,.62,y+.03*(fb(vec3(D*4.3,y*9.))-.5)));c=mix(c,uBgB*vec3(1.1,1.04,.92),.6*pow(max(sun,0.),2.)*smoothstep(1.1,-.1,y));c*=mix(vec3(1),vec3(.93,.9,1.),.5*smoothstep(.3,-1.,sun));
     vec2 m=vec2(SIDE(vec2(.596,.803)),y-.26);float md=length(m)-.17,e=.0028;c=mix(c,mix(uBgB*1.12+.05,vec3(1.,.93,.82),.55),smoothstep(e,-e,md)*uEarth);c=mix(c,c*vec3(.94,.88,.9),smoothstep(e,-e,md)*smoothstep(.5,.55,fb2(m*14.))*uEarth);c=mix(c,mix(uBgB,vec3(1,.95,.9),.35),smoothstep(e,-e,length(m-vec2(-.33,.07))-.035)*uEarth);
     vec2 n=vec2(SIDE(uSun),y-.2);float nd=length(n);c+=uBgB*.3*exp(-nd*3.2);c=mix(c,vec3(1.,.97,.86),smoothstep(e,-e,nd-.1)*uEarth); // no sun, moon or clouds under water
@@ -201,7 +240,7 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));vec3 c=mix(dk,lit,tone);
   c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
-  float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*smoothstep(.55,.85,fr)*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
+  float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*(uNight>.5?1.15*smoothstep(.58,.88,fr)*(1.-.45*tone) /* at night a thinner edge, or smooth bodies turn white */:smoothstep(.55,.85,fr))*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
   vec3 H=normalize((transpose(mat3(uInvV))*uL)+V);float sp=max(dot(N,H),0.),gl=c2.x;
   if(kind==4.){vec3 h2v=normalize(vec3(-.42,.52,.74));c+=vec3(1.,.98,.94)*smoothstep(.955,.97,dot(N,h2v))*1.0;c+=vec3(.5,.5,.55)*smoothstep(.985,.992,dot(N,normalize(vec3(.4,-.38,.8))))*.7;}
   else if(uGloss>.01&&gl>.12){float e=mix(.995,.955,gl);float w=uBands<.5?pow(sp,mix(20.,130.,gl))*gl*.6:smoothstep(e,e+.012,sp+ww*.02)*.55*min(gl*1.5,1.);c+=vec3(1.,.97,.9)*w*uGloss*sh;}
@@ -222,29 +261,54 @@ vec3 neon(vec3 c,vec2 g,float r,float up,float s){float w,w2,fade=smoothstep(3.3
   vec3 hue=mix(uNeonA,uNeonB,smoothstep(.38,.62,fb2(g*.8+31.))),col=mix(hue,vec3(1),.25);
   vec2 k=g*5.,id=floor(k),f=fract(k)-.5;float h=h2(id+71.),dot1=length(f-(vec2(h2(id+3.),h2(id+8.))-.5)*.7),wd=fwidth(k.x)+fwidth(k.y),on=step(h,.3)*(.45+.55*sin(uTime*1.4+h*90.))*smoothstep(.9,.3,wd);
   float spot=on*(smoothstep(.05+wd*.4,.02,dot1)*1.5+.4*exp(-dot1*11.));
-  c=mix(c,c*.62+uNeonA*.045+uNeonB*.03,fade);return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
+  c=mix(c,c*.5+vec3(.105,.035,.2)*(.75+.5*fb2(g*1.3+5.)),fade*(.35+.65*uEarth)); /* violet earth */return c+(hue*l.y*.24+col*l.x*1.65)*wave*fade*(.2+.8*s)+mix(uNeonB,uNeonA,step(.15,h))*spot*fade*(.4+.6*s)+hue*.10*exp(-r*1.6)*fade;}
+float rim0(vec2 g,float r){return 3.*(.72+.56*fb(vec3(g/max(r,1e-4)*1.6,2.)))*mix(1.,1.5,step(1.5,uWide));} // how far the ground of a place reaches in this direction
+// the ground of an engraving: lines cut across it that swell where it is darker, and a second set across them in the shadow
+vec3 engrave(vec3 paper,vec3 earth,vec2 g,float dk,float sh){float cut=0.;for(int i=0;i<2;i++){float x=i==0?g.y*30.+g.x*7.+2.6*fb2(g*1.6):g.x*30.-g.y*11.+2.2*fb2(g*1.9+7.),fw=max(length(vec2(dFdx(x),dFdy(x))),1e-5)*uDpx*4.6,lod=log2(fw),l0=floor(lod),fr=lod-l0,v=x*exp2(-l0),t0=1.-abs(fract(v)-.5)*2.,t1=1.-abs(fract(v*.5+.25)-.5)*2.,t=mix(t0,max(1.-(1.-t1)*2.,0.),smoothstep(.5,1.,fr)),d=i==0?max(dk,sh*.62):sh*.5;t=1.-t;cut=max(cut,smoothstep(d+.12,d-.12,t)*smoothstep(.02,.08,d));}
+  vec3 line=earth*pow(clamp(earth/max(paper,vec3(.05)),.3,1.),vec3(1.5))*.86;return mix(mix(paper,earth,.62),mix(line,uInkCol*1.1,sh),cut*.9);}
+float s1(vec2 u){float z=9.;for(int k=0;k<4;k++){float a=float(k)*1.5708+.4;vec2 q=u+vec2(cos(a),sin(a))*3.*uDpx/uRes;z=min(z,texture(uA1,q).z);if(uClear>.5)z=min(z,texture(uB1,q).z);}return z<5.?z*uR+uCam:0.;} // how far away the body beside this point is
+// tall grass. The ray runs through the layer of grass from front to back and meets the blades one by one, each a thin leaf that faces the camera, bends, and moves in the wind.
+// far: where something solid stops the ray. Returns colour and cover. shown: the cover by blades that stand in front of the body next to this point
+vec4 blades(vec3 rd,float far,float body,out float shown){shown=0.;bool wide=uWide>1.5;float H=(wide?.085:.17)*uBlades,cell=wide?.026:.042,top=uGz+H*1.15*uR,vl=length(rd.xy);if(vl<.05||(rd.z>-.004&&uEye.z>top))return vec4(0);
+  float t0=uEye.z>top?(top-uEye.z)/rd.z:0.,t1=min(rd.z<-.001?(uGz-uEye.z)/rd.z:1e9,far);if(t0>=t1)return vec4(0);
+  vec2 vh=rd.xy/vl,side=vec2(vh.y,-vh.x),go=uGo/uR,p0=(uEye.xy+rd.xy*t0-uCtr.xy)/uR,root1=vec2(0);float z0=(uEye.z+rd.z*t0-uGz)/uR,slope=-rd.z/vl,um=(t1-t0)*vl/uR,left=1.,px=max(t0,.2*uR)*2.*uTan.x/uRes.x/uR,ub=body>0.?(body-t0)*vl/uR:0.;vec3 sum=vec3(0);bool met=false;
+  bool ax=abs(vh.x)>abs(vh.y);vec2 k0=(p0+go)/cell;if(!ax)k0=k0.yx;vec2 v2=ax?vh:vh.yx;float dir=sign(v2.x),row0=floor(k0.x)-dir;
+  for(int i=0;i<40;i++){float row=row0+dir*float(i),u=(row+.5-k0.x)/v2.x;if(u*cell>um+cell||left<.05)break;float at0=k0.y+v2.y*u,first=floor(at0-.5);
+    for(int j=0;j<2;j++){ /* zn: how far up the bent blade the ray meets it */ vec2 c=vec2(row,first+float(j));if(!ax)c=c.yx;vec3 rn=h3(c+vec2(3.,711.));float a=rn.x,b=rn.y,e=rn.z;vec2 at=(c+.1+.8*vec2(a,b))*cell-go,d=at-p0;float du=dot(d,vh),z=z0-du*slope;if(z<0.||du<0.||du>um+H)continue;
+      vec2 tilt=vec2(.8,.6)*(.12+.42*(.5+.5*sin(dot(at,vec2(2.4,1.5))-uTime*1.35)))+(vec2(a,e)-.5)*.95;float R=length(at);if(uBg==4||uBg==1){float o=R*(.5+.5*dot(at,vh)/max(R,1e-4));if(o>2.05&&o>rim0(at,R))continue;}
+      float hg=H*(.42+.58*e)*(.78+.3*sin(at.x*2.3+go.x*2.3+1.6*sin(at.y*1.9)))*(uBg==4||uBg==1?1.:smoothstep(3.,1.6,R)),B=dot(tilt,vh)*hg*slope,q=hg*hg+4.*z*B;if(q<0.)continue;float zn=2.*z/(hg+sqrt(q));du+=dot(tilt,vh)*hg*zn*zn;if(du>um)continue;z=zn*hg;bool fl=b>.965;if(zn>1.12||(zn>1.&&!fl))continue;
+      float lean=dot(tilt,side)*hg+hg*.05*sin(uTime*4.1+e*40.),x=-dot(d,side)-lean*zn*zn,w=cell*.23*sqrt(max(1.-zn,0.))*(1.-.45*zn),v=smoothstep(px,-px,abs(x)-w)*step(zn,1.);
+      vec3 col=mix(uGroundCol*vec3(.36,.5,.42),uGroundCol*vec3(1.16,1.24,.78),zn*(.75+.35*a))*(x*(a-.5)>0.?1.:.84)*(.86+.28*b);
+      if(fl){float hd=length(vec2(-dot(d,side)-lean,z-hg));float o=smoothstep(px,-px,hd-cell*.24);col=mix(col,hd<cell*.09?vec3(.98,.82,.3):a<.4?vec3(1.,.97,.93):a<.7?vec3(.95,.55,.66):vec3(.98,.72,.3),o);v=max(v,o);}
+      if(v>.5&&!met){met=true;root1=at;}sum+=v*left*col;left*=1.-v;if(du<ub)shown=1.-left;}}
+  float cover=1.-left;if(cover<.003)return vec4(0);vec3 c=sum/cover;if(met){float s=shad(vec3(root1*uR+uCtr.xy,uGz+uR*.03));c*=mix(vec3(1),uShTint*vec3(.8,.9,.95),(1.-s)*.62);}
+  if(uBg==4){float R=length(root1);c=mix(c,mix(uBgB,vec3(1),.35),met?.5*smoothstep(1.1,rim0(root1,R),R*(.5+.5*dot(root1,vh)/max(R,1e-4))):0.);}
+  return vec4(c,cover);}
 void main(){
   vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;
-  vec3 c=bg(uv);float tone=1.;
   // ground: cast shadow, pebbles and scratches. On land (uEarth) there is more of it and it reaches further, on patches of darker earth with fine grit
-  vec3 rd=normalize(mat3(uInvV)*vec3((uv*2.-1.)*uTan,-1.));
+  vec3 rd=normalize(mat3(uInvV)*vec3((uv*2.-1.)*uTan,-1.));float tone=1.,rim=1e3;bool place=uBg==1||uBg==4,under=a1.z<5.;
+  if(place&&!under&&min(uGround,1.)*1.5>=1.&&rd.z<-.01&&uEye.z>uGz){vec2 g=(uEye.xy+rd.xy*(uGz-uEye.z)/rd.z-uCtr.xy)/uR;float r=length(g);under=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4))<2.05;} // well inside the ground of a place
+  vec3 c=under?uGroundCol:bg(uv);
   if(uGround>.01&&rd.z<-.01&&uEye.z>uGz){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
-    vec3 beyond=c;float land=1.; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
-    if(uBg==1){float rim=3.*(.72+.56*fb(vec3(g/max(r,1e-4)*1.6,2.)))*mix(1.,1.5,step(1.5,uWide)),q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uGroundCol*mix(1.,1.07,smoothstep(rim-.9,rim,q));}
+    vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
+    if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uGroundCol;if(uBg==1)c=mix(c,uShTint*1.5,.38*uEarth) /* violet dusk on the dune one stands on, so it stands out from those behind */;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
-    c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(bg(uv),c,1.-uDeferTone);
+    c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(beyond,c,1.-uDeferTone);
     if(uNeon>.01)c=mix(c,neon(c,g+uGo/uR,r,up,s),uNeon*uGround);
     if(uMarksGround>.01){float E=uEarth,r1=r/mix(1.,uWide,E),out1=smoothstep(1.35+.95*E,.6+.2*E,r1)*up,M=uMarksGround;g+=uGo/uR;
-      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q))*(1.-uGrass));
+      if(E>.01){float q=fb2(g*vec2(1.7,2.6)+40.)+.05*(fb2(g*vec2(17.,23.))-.5),a=smoothstep(2.9,.9,r1)*up*E*M;if(uBg==4)c*=mix(vec3(.46,.58,.42),vec3(.78,.86,.62),fb2(g*vec2(23.,27.))*fb2(g*3.)*2.);else{vec3 soil=clamp(uGroundCol/max(uBgA,vec3(.05)),.6,1.)*vec3(.95,.92,.87);c*=mix(vec3(1),soil,a*(uBg==1?.35:1.));c*=mix(vec3(1),uBg==1?vec3(.89,.83,.88):vec3(.9,.855,.79),a*(.75*smoothstep(.46,.51,q)+.75*smoothstep(.56,.6,q))*(1.-uGrass));}
         if(uGrass>.01)c=grass(c,g,rd,a*uGrass*smoothstep(.43,.47,q),smoothstep(.53,.6,q));
         vec2 k3=g*vec2(24.,30.),i3=floor(k3),f3=fract(k3)-.5;float hg=h2(i3+53.);vec2 o3=(vec2(h2(i3+3.),h2(i3+11.))-.5)*.6;float d3=length((f3-o3)*vec2(1.,1.4))-(.07+.1*h2(i3+7.)),w3=fwidth(d3)+1e-4;c=mix(c,vec3(.42,.33,.31),step(hg,.24)*smoothstep(w3,-w3,d3)*smoothstep(1.2,.3,w3*4.)*.6*out1*E*M);}
       vec2 k=g*7.,id=floor(k),f=fract(k)-.5;float h=h2(id+2.),h0=h2(id+17.);vec2 o=(vec2(h2(id+5.),h2(id+9.))-.5)*.5;vec2 e=(f-o)*vec2(1.,1.5);float sz=.022+.075*h0*h0*h0+.02*E;float d=length(e)+.02*sin(atan(e.y,e.x)*3.+h*20.)-sz;float aa=fwidth(d)+1e-4;float keep=step(h,.15+.1*E)*out1*mix(1.,smoothstep(.3,.12,aa),E);
       vec3 stone=mix(c,uShTint*uBgA,.28+.27*E);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*(.55+.3*E)*uMarksGround*uLines);
       vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07+.07*E)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*out1;c=mix(c,vec3(.45,.36,.34),da*(.4+.3*E)*uMarksGround*uLines);}
-    c=mix(beyond,c,land);
+    if(uHatch>.5){float dk=1.-dot(c,vec3(.33))/max(dot(beyond,vec3(.33)),.05);c=engrave(beyond,c,g,clamp(dk*2.6,0.,.75),m);tone=1.;}
+    c=mix(beyond,c,land);if(uBg==4)c=mix(c,mix(uBgB,vec3(1),.35),land*.5*smoothstep(1.1,rim,q0)*(.45+.55*smoothstep(.35,.65,fb2(g*1.3+uTime*.03))));
   }
   if(a1.z<5.){vec4 r=shade(texture(uA0,uv),a1,texture(uA2,uv),ao);c=r.rgb;tone=r.a;}
   if(uClear>.5&&b1.z<a1.z&&b1.z<5.){vec4 b2=texture(uB2,uv);vec4 r=shade(texture(uB0,uv),b1,b2,ao);if(uXray>.01){vec3 n=vec3(b1.xy,sqrt(max(0.,1.-dot(b1.xy,b1.xy))));float f=1.-n.z;r.rgb=mix(r.rgb*.9,uRimCol,.35+.5*f);c+=uRimCol*(.035+.5*pow(f,3.));}c=mix(c*mix(vec3(1),r.rgb*.3+.75,.5),r.rgb,b2.y);tone=mix(tone,r.a,b2.y);}
+  if(uBlades>.01&&uEye.z>uGz){vec3 dir=vec3((uv*2.-1.)*uTan,-1.);float len=length(dir),z=min(a1.z,b1.z),shown=0.;vec4 b=blades(rd,z<5.?(z*uR+uCam)*len:1e9,s1(uv)*len,shown);if(b.a>.003){c=mix(c,b.rgb,b.a);if(uDeferTone<.01)tone=2.+shown;}} // 2 and more tells the pen how much of its line lies behind the grass
   o=vec4(c,tone);}`;
 
   // Kuwahara filter: keeps edges, turns the fill into brush dabs
@@ -273,7 +337,7 @@ vec2 edge(sampler2D g,vec2 u,float R){vec4 c=texture(g,u);float e=0.,cr=0.;int K
   return vec2(e,cr);}
 vec3 nearAlb(sampler2D g0,sampler2D g1,vec2 u,float R){vec4 best=texture(g1,u);vec2 bu=u;for(int k=0;k<4;k++){float a=float(k)*1.5708+.6;vec2 q=u+vec2(cos(a),sin(a))*R/uRes;vec4 c=texture(g1,q);if(c.z<best.z-.02){best=c;bu=q;}}return texture(g0,bu).rgb;}
 void main(){
-  float kz=uLine/uDpx,kh=clamp(kz,.55,1.7);vec2 p=gl_FragCoord.xy/uDpx,pz=(gl_FragCoord.xy-.5*uRes)/uLine+300.;vec2 w=(vec2(vn2(pz*.045+uBoil*17.),vn2(pz*.045+40.+uBoil*17.))-.5)*uWob*3.4*uLine/uRes;vec4 sc=texture(uS,uWash>.01?uv+w*uWash*2.:uv);vec3 c=sc.rgb;float tone=sc.a;vec2 u=uv+w;
+  float kz=uLine/uDpx,kh=clamp(kz,.55,1.7);vec2 p=gl_FragCoord.xy/uDpx,pz=(gl_FragCoord.xy-.5*uRes)/uLine+300.;vec2 w=(vec2(vn2(pz*.045+uBoil*17.),vn2(pz*.045+40.+uBoil*17.))-.5)*uWob*3.4*uLine/uRes;vec4 sc=texture(uS,uWash>.01?uv+w*uWash*2.:uv);vec3 c=sc.rgb;float hid=sc.a>1.5?clamp(sc.a-2.,0.,1.):0.,tone=min(sc.a,1.);vec2 u=uv+w;
   float press=mix(1.,.45+1.1*vn2(pz*.021+9.+uBoil*3.),min(uWob,1.));float raw=uW*uLine*press*1.15,R=max(raw,1.),thin=clamp(raw,.35,1.);
   vec4 a1=texture(uA1,u),b1=uClear>.5?texture(uB1,u):vec4(0,0,9,0);bool body=min(a1.z,b1.z)<5.;
   if(uWash>.01){vec2 e=edge(uA1,uv+w*2.,7.*max(uLine,.4*uDpx));if(uClear>.5)e=max(e,edge(uB1,uv+w*2.,7.*max(uLine,.4*uDpx))*.7);float g=fb2(p*.55),bl=fb2(p*.012+4.);bool in1=texture(uA1,uv+w*2.).z<5.||(uClear>.5&&texture(uB1,uv+w*2.).z<5.);
@@ -288,7 +352,7 @@ void main(){
     vec2 e=edge(uA1,u,R);vec3 na=nearAlb(uA0,uA1,u,R);float det=a1.z<5.?texture(uA0,u).a:0.;float L=max(e.x,e.y*uCrease)*uInk,Dt=det*uDetInk;float front=1.-al*.8;L*=front;Dt*=front;if(a1.z<5.){float kd=floor(mod(texture(uA2,u).z*16.+.3,8.));if(kd==5.)L*=.42;}
     vec3 ic=mix(uInkCol,na*na*.42+uInkCol*.30,uInkMix);
     if(uClear>.5){vec2 f=edge(uB1,u,R);float d2=(b1.z<a1.z)?texture(uB0,u).a:0.;float L2=max(f.x,f.y*uCrease*.6)*uInk*step(b1.z,a1.z+.05);if(b1.z>5.)L2=f.x*uInk*step(8.,a1.z)+f.x*uInk*step(a1.z,5.)*0.;if(max(L2,d2*uDetInk)>max(L,Dt)){vec3 nb=nearAlb(uB0,uB1,u,R);ic=mix(uInkCol,nb*nb*.42+uInkCol*.35,uInkMix);}L=max(L,L2*.92);Dt=max(Dt,d2*uDetInk*.85);}
-    float br=mix(1.,.6+.4*smoothstep(.2,.45,vn2(pz*.09+3.)),min(uWob,1.));c=mix(c,ic,clamp(max(L*thin,Dt*.8*br),0.,1.));}
+    float br=mix(1.,.6+.4*smoothstep(.2,.45,vn2(pz*.09+3.)),min(uWob,1.));c=mix(c,ic,clamp(max(L*thin,Dt*.8*br),0.,1.)*(1.-hid));}
   o=vec4(c,tone);}`;
 
   const copyFS = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uS;uniform float uK;void main(){o=vec4(texture(uS,uv).rgb,uK);}`;

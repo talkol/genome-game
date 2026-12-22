@@ -13,7 +13,7 @@
     ['Line', [['ink', 'Outline', 1], ['inkWidth', 'Line width', 'range', .6, 4, .1], ['lineZoom', 'Line width follows zoom', 1], ['creases', 'Fold lines', 1], ['detailInk', 'Scales, folds and barbs', 1], ['inkColour', 'Tinted ink', 1], ['wobble', 'Hand wobble', 2], ['boil', 'Redrawn line', 'switch']]],
     ['Light', [['bands', 'Shadow steps', 'range', 0, 6, 1], ['soft', 'Step softness', 'range', 0, .6, .01], ['lightAngle', 'Light direction', 'range', -180, 180, 1], ['lightHeight', 'Light height', 'range', 12, 85, 1], ['shadow', 'Cast shadow on body', 1], ['ao', 'Contact shading', 1], ['rim', 'Rim light', 1.5], ['gloss', 'Wet highlights', 1.5], ['sss', 'Light through skin', 1.5], ['hatch', 'Engraved hatching', 1], ['halftone', 'Halftone dots', 1]]],
     ['Skin', [['marks', 'Markings', 1], ['mottle', 'Pigment mottling', 2], ['veins', 'Wing veins', 1], ['relief', 'Surface relief', 2], ['emblem', 'Lineage crescents', 1], ['xray', 'See-through skin', 1]]],
-    ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio']], ['ground', 'Ground shadow', 1], ['pebbles', 'Ground texture', 1], ['grass', 'Grass', 1], ['neon', 'Neon ground', 1], ['paper', 'Paper grain', 2]]],
+    ['Setting', [['bg', 'Backdrop', 'pick', ['Plain paper', 'Desert', 'Deep water', 'Studio', 'Jungle']], ['ground', 'Ground shadow', 1], ['pebbles', 'Ground texture', 1], ['grass', 'Grass', 1], ['blades', 'Tall grass', 1], ['neon', 'Neon ground', 1], ['paper', 'Paper grain', 2]]],
     ['Post effects', [['aa', 'Smooth edges', 'switch'], ['wash', 'Watercolor bleed', 1], ['paint', 'Brush strokes', 2], ['bloom', 'Bloom', 3], ['dof', 'Shallow focus', 1], ['misprint', 'Plate misregister', 2], ['fringe', 'Colour fringe', 1], ['pixel', 'Pixel grid', 1], ['grain', 'Film grain', 1], ['vignette', 'Vignette', 1]]],
     ['Colour', [['mute', 'Muted palette', 1], ['sat', 'Saturation', 'range', 0, 2, .05], ['bright', 'Brightness', 'range', .6, 1.5, .01], ['contrast', 'Contrast', 1]]]
   ];
@@ -48,7 +48,7 @@
   function setLook(id) { S.look = id; S.over = {}; if (cur) rebuildSoon(); touch(); syncLook(true); }
   function syncLook(scroll) {
     const l = look(), n = Object.keys(S.over).length; $('look-name').textContent = l.name + (n ? ', adjusted' : ''); $('look-note').textContent = l.note; $('reset').disabled = !n; $('look-json').hidden = true;
-    const bg = val('bg'); $('stage').dataset.ui = bg === 2 ? 'dark' : l.v.ui === 'dark' && (bg === 2 || bg === 3 || S.look !== 'xray') ? 'dark' : 'light';
+    const bg = val('bg'); $('stage').dataset.ui = bg === 2 ? 'dark' : l.v.ui === 'dark' && (bg === 2 || bg === 3 || S.look !== 'xray') ? 'dark' : 'light'; sea();
     for (const b of $('chips').children) { const on = b.dataset.k === S.look; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && scroll) { const c = $('chips'); c.scrollTo({ left: b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); } }
     rows.forEach(f => f());
   }
@@ -70,11 +70,13 @@
 
   let token = 0;
   async function show(id, keep, watch) {
-    const rec = find(id); if (!rec) return; const my = ++token; S.id = id; cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
+    const rec = find(id); if (!rec) return; const my = ++token; S.id = id; $('stage').setAttribute('aria-busy', 'true'); if (!R || !R.body) say('Growing'); await wait(); if (my !== token) return; // until the new body is ready the old one stays, with its name and its view; then everything changes in one frame
+    cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
     const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); Battle.sync(); // only library creatures can be linked to
-    if (!keep) resetCam(); say('Growing'); await wait(); if (my !== token) return;
+    if (!keep) resetCam();
     try { grow(); if (watch) sprout(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
+    $('stage').removeAttribute('aria-busy');
     if (!$('cmp').hidden) compare();
   }
   const plain = r => r.plain ?? r.id.startsWith('c-'); // the concept sheet's creatures are drawn in the pose their genome gives them
@@ -112,7 +114,7 @@
   // ---- a learned move on the stage. The clip says what the body does; this fades it in and out, and keeps all of it in view
   let act = null, eye = null, wall = 0, gone = [0, 0];
   const near = (a, b, dt, k = 7) => a + (b - a) * (1 - Math.exp(-dt * k)), mid = (a, b, f) => ({ dist: a.dist + (b.dist - a.dist) * f, w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f, z: a.z + (b.z - a.z) * f, pan: [0, 1].map(i => a.pan[i] + (b.pan[i] - a.pan[i]) * f) });
-  const sea = () => { const s = $('stage').dataset, v = tone.water < .5 ? '' : val('bg') === 0 ? 'pale' : 'deep'; if (s.sea !== v) s.sea = v; }; // the caption has to be read on dark water too
+  const sea = () => { const s = $('stage').dataset, v = tone.water < .5 ? val('bg') === 4 ? 'grass' : '' : val('bg') === 0 ? 'pale' : 'deep'; if (s.sea !== v) s.sea = v; }; // the caption has to be read on dark water and on grass too
   function rested() { act = null; bud = null; eye = null; tone = { land: 0, water: 0, air: 0 }; sea(); wall = 0; gone = [0, 0]; floor = cur && cur.float ? 0 : 1; const g = $('fx').getContext('2d'); g.clearRect(0, 0, $('fx').width, $('fx').height); }
   function tilt(f) { // climbing is walking on a floor that has been turned upright, with its back away from the camera
     if (f < .002) return null; const y = defView()[0], a0 = Math.atan2(-Math.cos(y), Math.sin(y)), a = [a0 + .95, a0 - .95].sort((p, q) => Math.cos(q) - Math.cos(p))[0], n = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, X = n([1 - f, 0, -f]), z = [Math.cos(a) * f, Math.sin(a) * f, 1 - f], d = X[0] * z[0] + X[1] * z[1] + X[2] * z[2], Z = n(z.map((v, i) => v - d * X[i])), Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]]; return [0, 1, 2].map(i => [X[i], Y[i], Z[i]]);
@@ -167,7 +169,7 @@
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
-    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || !!act || !!bud || !!guest; last = t;
+    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !still || !!act || !!bud || !!guest; last = t;
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
       if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
@@ -246,7 +248,7 @@
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
   }
-  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden); }, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
+  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy')); }, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), draft: $('text').value }));
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 })();
