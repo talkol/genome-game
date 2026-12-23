@@ -53,9 +53,10 @@ const Arena = (() => {
   const float = a => .3 * a.size; // how high something that swims hangs above the bottom
 
   // ---- waiting, face to face
+  const STAND = -.16; // seen a little from one side
   function standoff(A, B, arena) {
     for (const a of [A, B]) { clear(a); a.wet = arena === 'water'; if (a.wet && a.swims) a.alt = float(a); pose(a, 0); } const gap = .16 * (A.size + B.size), [, r] = span(points(A), 0), [l] = span(points(B), 0); A.at = [-gap / 2 - r, 0]; B.at = [gap / 2 - l, 0]; for (const a of [A, B]) pose(a, 0);
-    const P = [...points(A), ...points(B)]; return { t: 1e9, end: 1e9, first: P, then: P, base: middle(P), scale: reach(P), yaw: -.16 };
+    const P = [...points(A), ...points(B)]; return { t: 1e9, end: 1e9, then: P, base: middle(P), scale: reach(P), yaw: STAND };
   }
   const middle = P => [0, 1, 2].map(i => { const [a, b] = span(P, i); return (a + b) / 2; }), reach = P => { const c = middle(P); return Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]))); };
 
@@ -104,7 +105,11 @@ const Arena = (() => {
     for (const a of [A, B]) if (a.track) { a.loose = Player.loose(a.rig).use(a.track.clip); }
     // what the camera has to hold: the attacker on its way, then both. Of something far bigger only what is near the hit
     const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...[.18, .34, .5, .75].flatMap(t => see(A, Math.min(end, hit + t))), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5))), ...(B.fall !== null ? by(see(B, end)) : []), ...(A.fall !== null ? see(A, end) : [])];
-    pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, first, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
+    // Two bodies side by side leave little room for either, so the camera closes in on the attacker: on all of it while it draws back, then on the part that strikes, with most of its body, and the place it hits. After a blow it stays with the two of them; to show a miss, a dodge or a fall it draws back. Beside a giant it keeps more distance, or nobody could tell what is being struck
+    const giant = clamp(Math.log2(ratio) / 3 - .4, 0, 1), within = (P, q, r) => P.filter(p => Math.hypot(...p.map((v, i) => v - q[i])) < r * A.size), coil = kind === 'coil', part = (T, r) => { const P = see(A, T), q = spot(A, fx.from, fx.end ?? 1), far = P.map(p => Math.hypot(...p.map((v, i) => v - q[i]))), most = [...far].sort((x, y) => x - y)[Math.floor(.6 * (far.length - 1))]; r = coil ? 1e9 : Math.max(r * A.size, most); return P.filter((p, i) => far[i] <= r); }, struck = T => within(see(B, T), hitAt, coil ? 2 : .26 + 1.1 * giant), wind = u => part(t0 + u * H, .9);
+    const fell = B.fall !== null || A.fall !== null, blow = [...part(hit - .08, .38), ...part(hit, .38), ...struck(hit), hitAt], after = [...blow, ...part(hit + .45, .38), ...struck(hit + .45)], wide = thin(then), soon = !out.landed || fell, back = hit + (fell ? .3 : .04);
+    const track = [[.1, thin(first)], [t0 + .2 * H, thin([...wind(.1), ...wind(.3)])], [t0 + .65 * H, thin([...wind(.5), ...wind(.7)])], [hit - Math.min(.02, .05 * H), thin(blow)], ...(soon ? [[back, thin(blow)], [back + .45, wide]] : [[hit + .12, thin(blow)], [hit + .5, thin(after)]])], still = soon ? wide : thin([...see(A, hit), ...struck(hit)]);
+    pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, track, close: 2.8 - 1.3 * giant, still, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
   }
 
   // which joints to turn, and how far, to move the striking part up or down by rise
@@ -121,10 +126,16 @@ const Arena = (() => {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), bk = [sy * cp, -cy * cp, sp], rt = [cy, sy, 0], up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ty = Math.tan(13 * D) * Math.max(asp, 1) / asp, tx = ty * asp, q = P.map(p => [dot(rt, p), dot(up, p), dot(bk, p)]), m = [0, 1, 2].map(i => { const [a, b] = span(q, i); return (a + b) / 2; }); let dist = 0;
     for (const p of q) dist = Math.max(dist, Math.abs(p[0] - m[0]) * pad / tx + p[2] - m[2], Math.abs(p[1] - m[1]) * pad / ty / free + p[2] - m[2]); return { at: [0, 1, 2].map(i => rt[i] * m[0] + up[i] * m[1] + bk[i] * m[2]), dist, rt, up, bk, ty };
   }
-  const blend = (a, b, t) => ({ ...b, at: a.at.map((v, i) => lerp(v, b.at[i], t)), dist: Math.exp(lerp(Math.log(a.dist), Math.log(b.dist), t)) });
+  // of many points only the outermost, which are all that a frame depends on
+  const WAYS = [-1, 0, 1].flatMap(x => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [x, y, z]))).filter(d => d.some(v => v)).flatMap(d => [d, d.map((v, i) => v * (i ? .45 : 1))]), thin = P => P.length ? [...new Set(WAYS.map(d => { let m = null, k = -1e9; for (const p of P) { const v = d[0] * p[0] + d[1] * p[1] + d[2] * p[2]; if (v > k) { k = v; m = p; } } return m; }))] : P;
+  // the way of the camera through a shot: from view to view, with the corners rounded off
+  function ride(track, T, view, close) { // it comes no closer than that many times
+    const F = track.map(([, P]) => view(P)), wide = Math.max(F[0].dist, F.at(-1).dist), L = F.map(f => Math.log(Math.max(f.dist, wide / close))); const at = [0, 0, 0]; let log = 0, sum = 0; for (let j = -4; j <= 4; j++) { const t = T + j * .06, w = 1 + Math.cos(Math.PI * j / 5); let i = 0; while (i < track.length - 2 && t > track[i + 1][0]) i++; const k = clamp((t - track[i][0]) / Math.max(track[i + 1][0] - track[i][0], 1e-3), 0, 1); for (let q = 0; q < 3; q++) at[q] += w * lerp(F[i].at[q], F[i + 1].at[q], k); log += w * lerp(L[i], L[i + 1], k); sum += w; }
+    return { ...F[0], at: at.map(v => v / sum), dist: Math.exp(log / sum) };
+  }
   // everything the renderer needs for one moment of a shot. yaw and pitch come on top of those of the shot; free: the part of the height that is not covered by bars and buttons
   function shot(s, T, { yaw = 0, pitch = .13, asp = 1.5, all, free = 1, low = 0, zoom = 1, pan = [0, 0], calm = false }) {
-    const y = yaw + s.yaw; pitch = Math.min(1.35, pitch + (s.pitch || 0)); const k = calm || s.first === s.then ? 1 : ease((T - s.t0 - .1 * (s.hit - s.t0)) / (.75 * (s.hit - s.t0) + .01)), v = k >= 1 ? frame(s.then, y, pitch, asp, free) : k <= 0 ? frame(s.first, y, pitch, asp, free) : blend(frame(s.first, y, pitch, asp, free), frame(s.then, y, pitch, asp, free), k), dist = v.dist * zoom, un = dist * v.ty; let a = -1e9, b = 1e9, r = 0;
+    const y = yaw + s.yaw; pitch = Math.min(1.35, pitch + (s.pitch || 0)); const view = P => frame(P, y, pitch, asp, free), v = s.track && !calm ? ride(s.track, T, view, s.close) : view(s.still || s.then), dist = v.dist * zoom, un = dist * v.ty; let a = -1e9, b = 1e9, r = 0;
     for (const q of all) for (const p of points(q)) { const e = p.map((x, i) => x - v.at[i]), z = e[0] * v.bk[0] + e[1] * v.bk[1] + e[2] * v.bk[2]; if (z > a) a = z; if (z < b) b = z; r = Math.max(r, Math.hypot(...p.map((x, i) => x - s.base[i]))); }
     return { cam: { yaw: y, pitch, dist, at: v.at, pan: [pan[0] * un, pan[1] * un + un * low] }, opt: { full: v.dist, scale: s.scale, base: s.base, reach: Math.min(1.05 * r, 3.5 * s.scale), near: Math.max(.03 * dist, dist - a - .3 * s.scale), far: dist - b + .4 * s.scale } };
   }
@@ -138,6 +149,6 @@ const Arena = (() => {
     }
     if (out && out.landed) for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
   }
-  return { shot, effects, surface, actor, pose, spot, points, span, standoff, stage, frame, blend, clear, app, ease };
+  return { shot, effects, surface, actor, pose, spot, points, span, standoff, stage, STAND, clear, app, ease };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;
