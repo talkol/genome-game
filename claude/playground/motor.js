@@ -13,7 +13,7 @@
 // thousands of them affordable in a browser. Joint angles are only ever kept for the picture.
 //
 // Conventions follow genome.js: x runs head to tail (so forward is -x), y to the right, z up. SI units, radians.
-if (typeof importScripts === 'function') importScripts('genome.js', 'genetics.js');
+if (typeof importScripts === 'function') importScripts('genome.js' + location.search, 'genetics.js' + location.search); // the mark of a published copy
 const Motor = (() => {
   const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js'), Gt = typeof Genetics !== 'undefined' ? Genetics : require('./genetics.js');
   const G0 = 9.81, AIR = 6, WATER = 1000, K = 16, TAU = Math.PI * 2, DEG = 180 / Math.PI;

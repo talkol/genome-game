@@ -56,7 +56,8 @@
 
   // ---- creatures
   const find = id => id === 'custom' ? S.custom : DATA.find(d => d.id === id) || Breeding.find(id);
-  const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(thumbs.jpg);background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
+  const MARK = (document.querySelector('script[src^="app.js?"]')?.getAttribute('src') || '').slice(6), fresh = f => f + MARK; // a published copy asks for its files with a mark that changes with every version (tools/stamp.js)
+  const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(${fresh('thumbs.jpg')});background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
   function fill(box, q, now, pick) {
     const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
     for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
@@ -162,7 +163,7 @@
   let page = null; // the sheet of paper on which the film ends
   const birth = spec => new Promise(done => { // plays the film to its end. It cannot be cut short: the player's own time is what a breeding costs. The picture at its end stays until a tap
     if (still || !R || !fit || guest) return done(); let f; try { f = Dna.film(spec); } catch { return done(); } if (act || bud) rested(); veil(); const over = () => { if (!dna || dna.over) return; dna.over = true; clearTimeout(late); done(); }, late = setTimeout(over, f.len * 2000 + 24000), v = $('film'); // the timer is for a page that no longer draws
-    v.getAnimations().forEach(a => a.cancel()); v.removeAttribute('style'); delete v.dataset.seen; $('fm-next').removeAttribute('style'); f.T.see = f.T.wind[1] + 1.7; $('fm-next').textContent = ' 2'; /* follows the words in style.css: shows which version of the film this is */ dna = { film: f, spec, t: 0, seen: 0, late, over: false, end: over };
+    v.getAnimations().forEach(a => a.cancel()); v.removeAttribute('style'); delete v.dataset.seen; $('fm-next').removeAttribute('style'); f.T.see = f.T.wind[1] + .95; dna = { film: f, spec, t: 0, seen: 0, late, over: false, end: over };
     $('app').dataset.film = ''; $('stage').dataset.mode = 'film'; document.querySelectorAll('aside').forEach(a => { a.inert = true; }); v.hidden = false; $('fm-0').textContent = spec.names[0]; $('fm-1').textContent = spec.names[1] || ''; $('fm-name').textContent = spec.names[2]; $('fm-row').replaceChildren(...(spec.sum ? [Change.row(spec.sum)] : [])); size(); refit(); touch();
     if (spec.sum) { page ||= Change.pane($('fm-pic'), { calm: () => still, top: () => $('stage').clientHeight < 520 ? 6 : 30, foot: () => v.clientHeight - $('fm-out').offsetTop + 10, fail: () => { if (dna) dna.blank = true; } }); page.set(spec.base, spec.child, spec.view); }
   });
@@ -276,11 +277,11 @@
     const nav = performance.getEntriesByType('navigation')[0]; if (!s && nav && nav.type === 'reload') history.replaceState(null, '', location.pathname + location.search); // a link opens its creature, a refresh does not
     for (const e of document.querySelectorAll('input,textarea,select')) e.autocomplete = 'off'; $('text').value = '';
     if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
-    try { const r = await fetch('genomes.json'); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
+    try { const r = await fetch(fresh('genomes.json')); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
     const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; buildMenu();
     Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, birth, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker';
-    Learning.init({ current: () => cur, thumb, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
+    Learning.init({ current: () => cur, thumb, fresh, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
     Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); Breeding.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
     buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
