@@ -16,6 +16,9 @@ aside{width:324px;flex:none;display:flex;flex-direction:column;min-height:0;back
 #left,#breed,#learn,#battle{border-right-width:1px}#right{border-left-width:1px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line);flex:none}
 .head h2{font-size:19px}
+/* a panel that can be made taller (sheet.js): --up is by how much it is taller than usual */
+@property --up{syntax:"<length>";inherits:false;initial-value:0px}
+.title{position:relative}#bt-dock .title{touch-action:none}.drag{transition:none!important}.grab{position:absolute;left:50%;top:0;transform:translateX(-50%);width:76px;min-height:0;height:20px;padding:0;border:0;background:none;touch-action:none;cursor:ns-resize}.grab::before{content:"";position:absolute;left:20px;right:20px;top:6px;height:4px;border-radius:2px;background:var(--line)}.grab:hover::before,.grab:focus-visible::before{background:var(--soft)}
 .x{width:44px;padding:0;border-color:transparent;background:none;flex:none}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
 .tabs{display:flex;gap:18px}
@@ -158,7 +161,7 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #bt-top{position:absolute;left:12px;right:12px;top:12px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}#bt-top button{background:rgba(251,241,225,.92);border-color:rgba(120,90,70,.32);justify-self:start}#bt-top #bt-speed{justify-self:end;font-variant-numeric:tabular-nums}
 #bt-turn{font:500 18px/1.2 var(--serif);background:rgba(251,241,225,.92);border-radius:3px;padding:6px 14px}
 #bt-say{position:absolute;left:50%;bottom:var(--m);transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - 24px);padding:9px 18px;background:rgba(251,241,225,.94);border-radius:3px;font:500 18px/1.35 var(--serif);text-align:center;text-wrap:balance}
-#bt-dock{position:absolute;left:50%;bottom:var(--m);transform:translateX(-50%);width:min(1060px,calc(100% - 24px));max-height:46%;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 30px rgba(60,35,30,.18)}
+#bt-dock{position:absolute;left:50%;bottom:var(--m);transform:translateX(-50%);width:min(1060px,calc(100% - 24px));max-height:calc(46% + var(--up,0px));transition:--up .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:0 10px 30px rgba(60,35,30,.18)}
 .dk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line);flex:none}.dk-head h2{font-size:19px;line-height:1.25}#dk-go{flex:none;min-width:150px}
 .dk-cols{display:grid;grid-template-columns:1.35fr 1fr;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .dk-cols>div{padding:10px 16px 14px;min-width:0}.dk-cols>div+div{border-left:1px solid var(--line)}.dk-cols h3{font:500 16px/1.2 var(--serif);margin:0 0 8px}
@@ -196,8 +199,11 @@ details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
 @media(max-width:820px){
   #app{flex-direction:column}
   #stage{order:0}
+  #menu{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(62px + env(safe-area-inset-top));max-height:calc(100% - 74px);overflow-y:auto}
   #fam-full{position:fixed;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
-  aside{order:1;width:auto;height:54%;border-width:1px 0 0!important}
+  aside{order:1;width:auto;height:calc(54% + var(--up,0px));margin-top:calc(-1*var(--up,0px));transition:--up .3s cubic-bezier(.2,.8,.2,1);position:relative;z-index:1;border-width:1px 0 0!important;border-radius:5px 5px 0 0} /* without the round corners Chrome paints the canvas black under a panel */
+  #app:has(aside:not([hidden])) #stage{flex:none;height:46%}
+  aside .title{touch-action:none}
   #app:has(aside:not([hidden])) #foot{padding-bottom:8px}
   #app:has(aside:not([hidden])) #blurb,#app:has(aside:not([hidden])) #styles{display:none}
   #app:has(#right:not([hidden])) #styles{display:flex}#app:has(#right:not([hidden])) #name{display:none}
@@ -207,13 +213,13 @@ details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
   #tiles{grid-template-columns:repeat(2,1fr);gap:10px;padding:10px}#tiles span{display:none}
 }
 @media(max-width:820px){
-  #bt-dock{max-height:52%}.dk-cols{grid-template-columns:1fr 1fr}.dk-cols>div{padding:8px 8px 10px}.ops{grid-template-columns:1fr;gap:6px}.op{padding:6px 9px 7px;font-size:13px}.dk-head{padding-left:12px}.dk-head h2{font-size:17px}#dk-go{min-width:0}
+  #bt-dock{max-height:calc(52% + var(--up,0px))}.dk-cols{grid-template-columns:1fr 1fr}.dk-cols>div{padding:8px 8px 10px}.ops{grid-template-columns:1fr;gap:6px}.op{padding:6px 9px 7px;font-size:13px}.dk-head{padding-left:12px}.dk-head h2{font-size:17px}#dk-go{min-width:0}
   .bc{padding:5px 8px 6px}#bt-turn{font-size:16px;padding:6px 10px}#bt-say{font-size:16px;padding:8px 14px}#duel{max-width:420px;margin:auto}
 }
 @media(orientation:landscape){.bc{width:min(340px,calc(50% - 18px))}}
-@media(max-height:520px){#blurb{display:none}#name{font-size:16px}#bt-dock{max-height:58%}}
+@media(max-height:520px){#blurb{display:none}#name{font-size:16px}#bt-dock{max-height:calc(58% + var(--up,0px))}}
 @media(orientation:landscape) and (max-height:520px){ /* a phone on its side: low, wide bars, and as much of the picture as possible */
   .bc{width:min(480px,calc(50% - 18px));display:grid;grid-template-columns:1fr 1fr;column-gap:18px;padding:4px 10px 5px}.bc strong{grid-area:1/1;margin:0}.bc .tags{grid-area:1/2;margin:0;justify-content:flex-end;align-items:center}.bar{min-height:17px}
-  #bt-dock{max-height:50%}.dk-head{padding:5px 5px 5px 14px}.dk-cols{grid-template-columns:1.5fr 1fr}.dk-cols>div{padding:5px 12px 10px}.dk-cols h3{font-size:14px;margin:0 0 4px}.ops{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}.op{padding:5px 9px 6px;font-size:13px;line-height:1.25}.op strong{font-size:14px}
+  #bt-dock{max-height:calc(50% + var(--up,0px))}.dk-head{padding:5px 5px 5px 14px}.dk-cols{grid-template-columns:1.5fr 1fr}.dk-cols>div{padding:5px 12px 10px}.dk-cols h3{font-size:14px;margin:0 0 4px}.ops{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}.op{padding:5px 9px 6px;font-size:13px;line-height:1.25}.op strong{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

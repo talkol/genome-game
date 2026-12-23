@@ -56,7 +56,7 @@ const Battle = (() => {
     $('bt').hidden = false; $('stage').dataset.mode = 'battle'; play(B);
   }
   function restore() { const R = app.renderer; for (const a of B.actors) { a.slot = R.slot(); R.load(a.slot, a.body); } }
-  function leave() { if (!B) return; const b = B; B = null; for (const a of b.actors) app.renderer.drop(a.slot); $('bt').hidden = true; delete $('stage').dataset.mode; dock(null); $('bt-end').hidden = true; app.leave(); sync(); $('bt-go').focus(); }
+  function leave() { if (!B) return; const b = B; B = null; for (const a of b.actors) app.renderer.drop(a.slot); $('bt').hidden = true; delete $('stage').dataset.mode; dock(null); Sheet.reset($('bt-dock')); $('bt-end').hidden = true; app.leave(); sync(); $('bt-go').focus(); }
 
   // ---- the course of a battle
   async function play(b) {
@@ -103,7 +103,7 @@ const Battle = (() => {
         L.forEach((o, n) => { const b = box.children[n], on = p[k] === o, why = Fight.why(f, o) || (!on && !both(f, k === 'attack' ? o : p.attack, k === 'defence' ? o : p.defence) ? 'Not enough energy for both' : ''); b.setAttribute('aria-pressed', on); b.disabled = !!why; b.lastChild.textContent = why || `Energy ${o.cost}${o.gland ? `, ${o.gland.toLowerCase()} ${f.dose}` : ''}`; });
       }
       $('dk-go').textContent = p.attack && p.defence ? 'Attack and defend' : p.attack ? 'Attack' : p.defence ? 'Defend' : 'Rest this turn';
-    }; draw(); cards(); $('dk-go').onclick = () => { box.hidden = true; const pick = { ...p }; B.plan[i] = {}; cards(); done(pick); }; const first = $('dk-a').querySelector('button:not(:disabled)') || $('dk-go'); if (document.activeElement === document.body || !document.activeElement.closest('input,textarea')) first.focus({ preventScroll: true });
+    }; draw(); cards(); Sheet.fit(box); app.touch(); $('dk-go').onclick = () => { box.hidden = true; const pick = { ...p }; B.plan[i] = {}; cards(); done(pick); }; const first = $('dk-a').querySelector('button:not(:disabled)') || $('dk-go'); if (document.activeElement === document.body || !document.activeElement.closest('input,textarea')) first.focus({ preventScroll: true });
   }
 
   // ---- the bars
@@ -120,11 +120,11 @@ const Battle = (() => {
   // ---- every frame. dt in seconds
   function frame(dt, dirty) {
     const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.words.length || b.tweens.length || b.dim || b.cut || b.moving || b.turn || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !quiet; if (!alive && !dirty) return;
-    b.now += d; b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.part / 45) + (b.out.critical ? .04 : 0) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
+    b.now += d; if (alive) b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.part / 45) + (b.out.critical ? .04 : 0) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
     if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * soft(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : soft(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
     glide(d); for (const a of b.actors) Arena.pose(a, b.T, b.clock, L.motion, step);
     // keep the creatures clear of the bars, the buttons and the line of text
-    const card = $('bc-0'), dk = $('bt-dock').hidden ? $('bt-end').hidden ? 64 : $('bt-end').offsetHeight + 24 : $('bt-dock').offsetHeight + 8, ch = Math.max(card.offsetHeight, $('bc-1').offsetHeight), want = [line().y + ch + 8, dk], k = b.cut || quiet ? 1 : 1 - Math.exp(-dt * 6); b.room = b.room ? b.room.map((x, i) => x + (want[i] - x) * k) : want; b.moving = b.room.some((x, i) => Math.abs(x - want[i]) > .5); const [top, foot] = b.room, free = Math.max(.1, (H - top - foot) / H), cam = app.cam;
+    const card = $('bc-0'), dk = $('bt-dock').hidden ? $('bt-end').hidden ? 64 : $('bt-end').offsetHeight + 24 : Sheet.low($('bt-dock')) + 8, ch = Math.max(card.offsetHeight, $('bc-1').offsetHeight), want = [line().y + ch + 8, dk], k = b.cut || quiet ? 1 : 1 - Math.exp(-dt * 6); b.room = b.room ? b.room.map((x, i) => x + (want[i] - x) * k) : want; b.moving = b.room.some((x, i) => Math.abs(x - want[i]) > .5); const [top, foot] = b.room, free = Math.max(.1, (H - top - foot) / H), cam = app.cam;
     const shot = Arena.shot(s, b.T, { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, pan: [cam.px, cam.py], asp: W / H, all: b.actors, free, low: (foot - top) / H, calm: quiet }); app.draw(shot, L, b.actors); const [g] = app.layer(), P = p => app.renderer.project(p, W, H); Arena.effects(g, W, H, { shot: s, T: b.T, cast: b.actors, project: P, arena: b.where, out: b.phase === 'stand' ? null : b.out, dark: $('stage').dataset.ui === 'dark', weight: L.inkWidth, time: b.clock });
     $('bt-dark').style.opacity = b.dark.toFixed(3); bars(); hang(k); shout(W, H, top, foot, P, quiet); b.cut = false; const now = b.waits.filter(w => w.T !== undefined ? b.T >= w.T : b.now >= w.at); if (now.length) { b.waits = b.waits.filter(w => !now.includes(w)); for (const w of now) w.ok(); }
   }
@@ -152,7 +152,7 @@ const Battle = (() => {
     sync, leave, get on() { return !!B; }, get now() { return B; }, set rate(v) { speed = v; $('bt-speed').textContent = `Speed ${v}×`; }, setup: (a, b, place) => { [a, b].forEach((c, i) => { if (c) Object.assign(cast[i], { auto: false }, c); }); wish = place || null; sync(); },
     open() { if (!cast[0].id && !cast[0].auto) cast[0].auto = true; if (cast[0].auto && app.current() === 'custom') { cast[0].id = app.own(); cast[0].auto = false; } sync(); },
     init(a) {
-      app = a; for (const i of [0, 1]) $('bt-' + i).onclick = () => pick(i); $('bt-go').onclick = go; $('bt-leave').onclick = leave; $('bt-again').onclick = () => { const b = B; b.waits = []; play(b); }; $('bt-other').onclick = leave; $('bt-speed').onclick = () => { Battle.rate = speed >= 4 ? 1 : speed * 2; };
+      app = a; Sheet.attach($('bt-dock'), [$('bt-dock').firstElementChild], { body: $('bt-dock').lastElementChild, top: () => Math.max($('bc-0').getBoundingClientRect().bottom, $('bc-1').getBoundingClientRect().bottom) + 8 }); for (const i of [0, 1]) $('bt-' + i).onclick = () => pick(i); $('bt-go').onclick = go; $('bt-leave').onclick = leave; $('bt-again').onclick = () => { const b = B; b.waits = []; play(b); }; $('bt-other').onclick = leave; $('bt-speed').onclick = () => { Battle.rate = speed >= 4 ? 1 : speed * 2; };
       $('bp-back').onclick = back; $('bp-find').oninput = list; $('bp-use').onclick = paste; $('bpt-list').onclick = () => tab('list'); $('bpt-text').onclick = () => tab('text'); $('bpt-list').parentNode.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const k = $('bpp-list').hidden ? 'list' : 'text'; tab(k); $('bpt-' + k).focus(); } };
     }
   };

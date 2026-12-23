@@ -70,7 +70,7 @@
 
   let token = 0;
   async function show(id, keep, watch) {
-    const rec = find(id); if (!rec) return; const my = ++token; S.id = id; $('stage').setAttribute('aria-busy', 'true'); if (!R || !R.body) say('Growing'); await wait(); if (my !== token) return; // until the new body is ready the old one stays, with its name and its view; then everything changes in one frame
+    const rec = find(id); if (!rec) return; const my = ++token; if (Sheet.lower()) await new Promise(r => setTimeout(r, 320)); if (my !== token) return; S.id = id; $('stage').setAttribute('aria-busy', 'true'); if (!R || !R.body) say('Growing'); await wait(); if (my !== token) return; // until the new body is ready the old one stays, with its name and its view; then everything changes in one frame
     cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
     const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); Battle.sync(); // only library creatures can be linked to
@@ -126,7 +126,7 @@
     const o = R.body.center; act.reach = Math.sqrt(P.reduce((m, p) => Math.max(m, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 + (p[2] - o[2]) ** 2), 0)); const [y, p] = defView(), v = $('view'), asp = v.width / v.height, was = act.fit; act.fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1, P, c.place === 'wall' ? tilt(1) : null);
     if (act.live && was && act.fit.w < was.w * 1.04 && act.fit.h < was.h * 1.04) act.fit = was; // attempts come and go quickly: do not let the camera follow each one
   }
-  function play(clip, o = {}) { bud = null; const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; if (loose) loose.use(clip); frameMove(); touch(); }
+  function play(clip, o = {}) { if (!o.live) Sheet.lower(); bud = null; const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; if (loose) loose.use(clip); frameMove(); touch(); }
   function stop() { if (act) { act.on = false; act.paused = false; touch(); } }
   function advance(dt) { // dt in seconds
     const c = act.clip, n = dev.els.length; if (!act.paused) act.t += dt; act.w = Math.min(1, Math.max(0, act.w + (act.on ? dt : -dt) / .32)); const s = Player.at(c, act.t, n), m = act.from; if (m) { m.f = Math.min(1, m.f + dt / .3); const f = m.f * m.f * (3 - 2 * m.f), b = m.s, L = (x, y) => x + (y - x) * f; for (let i = 0; i < 3 * n; i++) s.angles[i] = L(b.angles[i], s.angles[i]); s.root = s.root.map((v, i) => L(b.root[i], v)); s.off = s.off.map((v, i) => L(b.off[i], v)); for (const k of ['yaw', 'pitch', 'roll']) s[k] = L(b[k], s[k]); if (m.f >= 1) act.from = null; }
@@ -199,7 +199,7 @@
 
   // ---- panels
   const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
-  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); if (on && k === 'battle') Battle.open(); touch(); }
+  function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; Sheet.reset($(k)); if (on) Sheet.fit($(k)); $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); if (on && k === 'battle') Battle.open(); touch(); }
   function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
   function buildMenu() {
     for (const [k, name, note] of MENU) { const b = el('button', {}, el('strong', { textContent: name }), el('span', { textContent: note })); b.dataset.k = k; b.setAttribute('role', 'menuitemcheckbox'); b.setAttribute('aria-checked', 'false'); b.tabIndex = -1; b.onclick = () => { menu(false); panel(k, $(k).hidden); $('b-menu').focus(); }; $('menu').append(b); }
@@ -217,6 +217,7 @@
     } catch (e) { msg(e.message, true); }
   }
   function wire() {
+    for (const [k] of MENU) Sheet.attach($(k), [...$(k).querySelectorAll('.head,.picker>.sub,.picker>.tabs')], { when: () => phone.matches, top: () => $('top').getBoundingClientRect().bottom + 8 }); new ResizeObserver(Sheet.resized).observe($('app'));
     document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $('b-menu').focus(); }; });
     $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
     $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); $('tab-lib').parentNode.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
