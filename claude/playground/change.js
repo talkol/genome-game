@@ -177,25 +177,24 @@ const Change = (() => {
     return { draw, dots, specks, at };
   }
 
-  // ---- a canvas that shows such a picture, and lets it move while it can be seen. o: { calm: nothing may move, top, foot, hold: wait for play(), fps }
+  // ---- the canvas at the end of a film: works the picture out ahead of time, and lets it move from play() on. o: { calm: nothing may move, top, foot, fail }
   const rest = () => new Promise(ok => setTimeout(ok, 0)), next = () => new Promise(ok => document.hidden ? setTimeout(ok, 50) : requestAnimationFrame(ok));
   function pane(cv, o) {
-    let ask = null, turn = 0, D = null, now = '', start = 0, last = 0, on = false, seen = true, haste = false; const known = new Map(), g = cv.getContext('2d'), calm = () => o.calm && o.calm(), fine = () => Math.min(devicePixelRatio || 1, 2);
-    const loop = t => { if (!on) return; if (!D || !seen || !cv.isConnected || document.hidden) { on = false; return; } requestAnimationFrame(loop); if (t - last < 1000 / (o.fps || 60) - 4) return; last = t; draw(t); }, wake = () => { if (D && start && !on && seen) { if (calm()) draw(0); else { on = true; requestAnimationFrame(loop); } } };
-    function draw(t) { const z = cv.width / D.P.w, a = calm() ? 9 : Math.max(0, (t - start) / 1000); if (calm()) on = false; D.draw(g, calm() ? 3 : t / 1000 % 14, z, soft(0, o.hold ? .9 : .7, a), soft(o.hold ? .5 : .2, o.hold ? 1.5 : 1, a)); }
+    let ask = null, turn = 0, D = null, now = '', start = 0, on = false, haste = false; const g = cv.getContext('2d'), fine = () => Math.min(devicePixelRatio || 1, 2);
+    const loop = t => { if (!on) return; if (!D || document.hidden) { on = false; return; } requestAnimationFrame(loop); draw(t); }, wake = () => { if (D && start && !on) { if (o.calm()) draw(0); else { on = true; requestAnimationFrame(loop); } } };
+    function draw(t) { const calm = o.calm(), a = calm ? 9 : Math.max(0, (t - start) / 1000); if (calm) on = false; D.draw(g, calm ? 3 : t / 1000 % 14, cv.width / D.P.w, soft(0, .9, a), soft(.5, 1.5, a)); }
     async function make() { // works on it for a few thousandths of a second at a time
-      if (!ask) return; const w = cv.clientWidth, h = cv.clientHeight; if (w < 40 || h < 40) return; const top = o.top ? o.top() : 0, foot = o.foot ? o.foot() : 0, key = [mark(ask.base), mark(ask.child), w, h, top, foot].join(); if (key === now) return wake(); const my = ++turn; now = key; let P = known.get(key);
-      if (!P) { D = null; try { const it = paint(ask.base, ask.child, w, h, { top, foot, view: ask.view, fine: fine() }); let was = performance.now(), pace = 16; for (;;) { const t = performance.now(), most = haste ? 40 : clamp(pace * .45, 7, 40); /* where frames take long anyway, a longer share of each */ let s; do s = it.next(); while (!s.done && performance.now() - t < most); if (my !== turn) return; if (s.done) { P = s.value; break; } await next(); if (my !== turn) return; pace = performance.now() - was; was = performance.now(); } } catch (e) { if (my === turn) { now = ''; ask = null; if (o.fail) o.fail(e); } return; } known.set(key, P); if (known.size > (o.keep || 1)) known.delete(known.keys().next().value); }
-      cv.width = Math.round(w * fine()); cv.height = Math.round(h * fine()); D = drift(P); D.P = P; if (o.ready) o.ready(); if (!o.hold || start) { start = start && o.hold ? start : performance.now(); wake(); }
+      if (!ask) return; const w = cv.clientWidth, h = cv.clientHeight; if (w < 40 || h < 40) return; const top = o.top(), foot = o.foot(), key = [w, h, top, foot].join(); if (key === now) return wake(); const my = ++turn; let P; now = key; D = null;
+      try { const it = paint(ask.base, ask.child, w, h, { top, foot, view: ask.view, fine: fine() }); let was = performance.now(), pace = 16; for (;;) { const t = performance.now(), most = haste ? 40 : clamp(pace * .45, 7, 40); /* where frames take long anyway, a longer share of each */ let s; do s = it.next(); while (!s.done && performance.now() - t < most); if (my !== turn) return; if (s.done) { P = s.value; break; } await next(); if (my !== turn) return; pace = performance.now() - was; was = performance.now(); } } catch (e) { if (my === turn) { now = ''; ask = null; o.fail(e); } return; }
+      cv.width = Math.round(w * fine()); cv.height = Math.round(h * fine()); D = drift(P); D.P = P; wake();
     }
-    new ResizeObserver(() => make()).observe(cv); new IntersectionObserver(L => { seen = L.at(-1).isIntersecting; wake(); }).observe(cv); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    new ResizeObserver(() => make()).observe(cv); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
     return {
-      set(base, child, view) { if (ask && ask.base === base && ask.child === child) return make(); ask = { base, child, view }; now = ''; turn++; D = null; on = false; start = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); return make(); },
-      get ready() { return !!D; }, get picture() { return D; }, hurry() { haste = true; }, play() { start = performance.now(); wake(); }, wake,
-      clear() { turn++; ask = D = null; on = haste = false; now = ''; start = 0; known.clear(); cv.width = cv.height = 1; }
+      set(base, child, view) { ask = { base, child, view }; now = ''; turn++; D = null; on = haste = false; start = 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); return make(); },
+      get ready() { return !!D; }, hurry() { haste = true; }, play() { start = performance.now(); wake(); },
+      clear() { turn++; ask = D = null; on = haste = false; now = ''; start = 0; cv.width = cv.height = 1; }
     };
   }
-  const mark = s => { let a = 2166136261; for (let i = 0; i < s.length; i++) a = Math.imul(a ^ s.charCodeAt(i), 16777619); return (a >>> 0).toString(36) + s.length; };
   return { V, KIND, ICON, HUE, STAT, study, sum, words, row, paint, drift, pane, rest };
 })();
 if (typeof module !== 'undefined') module.exports = Change;

@@ -160,16 +160,17 @@
     $('b-dna').setAttribute('aria-pressed', S.dna); $('stage').toggleAttribute('data-dna', S.dna); const box = $('dna-key'); box.hidden = !S.dna; if (S.dna) box.replaceChildren(...Dna.count(cur.text).map(({ name, colour, n }) => { const i = el('i'); i.style.background = colour; return el('span', {}, i, `${name} ${n}`); }));
   }
   let page = null; // the sheet of paper on which the film ends
-  const birth = spec => new Promise(done => { // plays the film to its end. It cannot be cut short: the player's own time is what a breeding costs
+  const birth = spec => new Promise(done => { // plays the film to its end. It cannot be cut short: the player's own time is what a breeding costs. The picture at its end stays until a tap
     if (still || !R || !fit || guest) return done(); let f; try { f = Dna.film(spec); } catch { return done(); } if (act || bud) rested(); veil(); const over = () => { if (!dna || dna.over) return; dna.over = true; clearTimeout(late); done(); }, late = setTimeout(over, f.len * 2000 + 24000), v = $('film'); // the timer is for a page that no longer draws
-    v.getAnimations().forEach(a => a.cancel()); v.removeAttribute('style'); delete v.dataset.seen; f.T.see = f.T.wind[1] - .3; dna = { film: f, spec, t: 0, seen: 0, stay: spec.sum ? 5 + .5 * (spec.sum.icons.length + spec.sum.stats.length) : 0, over: false, end: over };
+    v.getAnimations().forEach(a => a.cancel()); v.removeAttribute('style'); delete v.dataset.seen; $('fm-next').removeAttribute('style'); f.T.see = f.T.wind[1] - .3; dna = { film: f, spec, t: 0, seen: 0, late, over: false, end: over };
     $('app').dataset.film = ''; $('stage').dataset.mode = 'film'; document.querySelectorAll('aside').forEach(a => { a.inert = true; }); v.hidden = false; $('fm-0').textContent = spec.names[0]; $('fm-1').textContent = spec.names[1] || ''; $('fm-name').textContent = spec.names[2]; $('fm-row').replaceChildren(...(spec.sum ? [Change.row(spec.sum)] : [])); size(); refit(); touch();
-    if (spec.sum) { page ||= Change.pane($('fm-pic'), { hold: true, calm: () => still, top: () => $('stage').clientHeight < 520 ? 6 : 30, foot: () => v.clientHeight - $('fm-out').offsetTop + 10, fail: () => { if (dna) dna.blank = true; } }); page.set(spec.base, spec.child, spec.view); }
+    if (spec.sum) { page ||= Change.pane($('fm-pic'), { calm: () => still, top: () => $('stage').clientHeight < 520 ? 6 : 30, foot: () => v.clientHeight - $('fm-out').offsetTop + 10, fail: () => { if (dna) dna.blank = true; } }); page.set(spec.base, spec.child, spec.view); }
   });
-  function see(dt) { // the strand is wound: time for the picture of what changed, for as long as it takes to read. False while it is not there yet
-    if (!dna.seen) { if (dna.t < dna.film.T.see) return false; if (!dna.spec.sum || dna.blank || dna.t > dna.film.len + 9) { if (dna.t >= dna.film.len) dna.end(); return false; } if (!page.ready) { page.hurry(); return false; } dna.seen = .001; $('film').dataset.seen = ''; page.play(); }
-    if (!dna.hold) dna.seen += dt; if (dna.seen > dna.stay) dna.end(); return dna.seen > 1;
+  function see(dt) { // the strand is wound: time for the picture of what changed. False while it is not there yet
+    if (!dna.seen) { if (dna.t < dna.film.T.see) return false; if (!dna.spec.sum || dna.blank || dna.t > dna.film.len + 9) { if (dna.t >= dna.film.len) dna.end(); return false; } if (!page.ready) { page.hurry(); return false; } dna.seen = .001; clearTimeout(dna.late); $('film').dataset.seen = ''; $('fm-next').focus({ preventScroll: true }); page.play(); }
+    dna.seen += dt; return dna.seen > 1;
   }
+  const next = () => { if (film() && dna.seen > 1.2) { $('fm-next').style.visibility = 'hidden'; dna.end(); } }; // on from the picture, once its clouds are there
   function cut() {
     const v = $('film'), seen = dna && dna.seen; if (seen) v.style.cssText = `right:auto;bottom:auto;width:${v.clientWidth}px;height:${v.clientHeight}px;pointer-events:none`; else veil(700); const gone = () => { v.hidden = true; v.removeAttribute('style'); delete v.dataset.seen; if (page) page.clear(); };
     dna = S.dna ? helix() : null; delete $('app').dataset.film; delete $('stage').dataset.mode; document.querySelectorAll('aside').forEach(a => { a.inert = false; }); if (seen) v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-in-out' }).onfinish = gone; else gone(); $('fx').getContext('2d').clearRect(0, 0, 9999, 9999); key(); size(); refit(); touch(); }
@@ -216,7 +217,7 @@
       if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
       if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
     }
-    clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (dna) { if (dna.film) { if (!dna.hold) dna.t += Math.min(dt, 250) / 1000; if (see(Math.min(dt, 250) / 1000)) return; } else if (L.motion > 0 && !pts.size) dna.spin += Math.min(dt, 100) / 1000 * .45; paint(L, -1); } else if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
+    clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (dna) { if (dna.film) { dna.t += Math.min(dt, 250) / 1000; if (see(Math.min(dt, 250) / 1000)) return; } else if (L.motion > 0 && !pts.size) dna.spin += Math.min(dt, 100) / 1000 * .45; paint(L, -1); } else if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
   }
   function fineness(sample) { const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)); return Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality])); } // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
   function paint(L, sample) {
@@ -263,7 +264,7 @@
     $('text').addEventListener('paste', () => setTimeout(growText, 0));
     $('copy-genome').onclick = e => copy($('text').value, e.currentTarget, () => { $('text').select(); msg('Copying is blocked here. The text is selected, so you can copy it yourself.'); });
     $('reset').onclick = () => setLook(S.look); $('copy-look').onclick = e => { const j = JSON.stringify({ style: look().name, changes: S.over }, null, 1); copy(j, e.currentTarget, () => { const t = $('look-json'); t.hidden = false; t.value = j; t.select(); }); };
-    addEventListener('keydown', e => { if (e.key === 'Escape' && !guest && !film() && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
+    $('app').addEventListener('click', next); addEventListener('keydown', e => { if (film()) { if (dna.seen && /^(Escape|Enter| )$/.test(e.key)) { e.preventDefault(); next(); } return; } if (e.key === 'Escape' && !guest && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
     addEventListener('hashchange', () => { const id = location.hash.slice(1); if (!guest && !film() && id !== S.id && DATA.some(d => d.id === id)) show(id); });
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
@@ -284,7 +285,7 @@
     buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
-    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); if (film()) dna.end(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
+    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); if (film() && !dna.seen) dna.end(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame); redraw();
   }
   window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy') && !film()); }, get dna() { return dna; }, birth, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };

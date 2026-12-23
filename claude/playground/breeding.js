@@ -39,7 +39,7 @@ const Breeding = (() => {
     for (const [id, r] of [['p-base', b], ['p-donor', d]]) { face($(id).querySelector('.th'), r); $(id).querySelector('strong').textContent = r ? r.name : 'Mutate on its own'; }
     $('br-how').textContent = solo ? 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
     for (const c of $('vars').children) { const on = c.dataset.k === B.level; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; } $('var-note').textContent = LEVEL[B.level][1]; $('go').textContent = solo ? 'Mutate' : 'Breed'; $('p-donor').querySelector('small').textContent = d ? 'Donor' : 'Donor, optional';
-    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; picture(k); $('as-base').disabled = B.base === k.id; $('as-donor').disabled = B.donor === k.id; }
+    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; signs(k); $('as-base').disabled = B.base === k.id; $('as-donor').disabled = B.donor === k.id; }
     $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204);
   }
 
@@ -60,11 +60,11 @@ const Breeding = (() => {
   }
   function open(on) { if ($('fam-full').hidden === !on) return; $('fam-full').hidden = !on; if (on) { sync(); $('fam-x').focus(); catchUp(); } else app.touch(); }
 
-  // ---- what changed in an offspring, as a picture (change.js). It follows from the two genomes, so only its icons are kept; those of a family bred before there were pictures are made up for
-  let card = null, shown = ''; const weigh = k => { if (k.sum && k.sum.v === Change.V) return; const b = any(k.base); try { k.sum = Change.sum(b.text, k.text); } catch { k.sum = { v: Change.V, icons: [], stats: [] }; } };
-  async function picture(k) {
-    if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-pic'), cv = box.querySelector('canvas'), b = any(k.base), old = box.querySelector('.chg'); if (old) old.remove(); if (card) card.clear(); if (box.hidden = !b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ if (!k.sum || k.sum.v !== Change.V) { await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
-    const row = Change.row(k.sum); box.append(row); cv.setAttribute('aria-label', `What changed from ${b.name}. ${Change.words(k.sum)}`); card ||= Change.pane(cv, { calm: app.calm, top: () => 2, foot: () => box.querySelector('.chg').offsetHeight + 14, fps: 30, keep: 6 }); card.set(b.text, k.text, k.view);
+  // ---- what changed in an offspring, as icons (change.js). The picture with the clouds is for the film alone: here every body can be seen fully grown. A family bred before there were icons gets them when it is looked at
+  let shown = ''; const weigh = k => { if (k.sum && k.sum.v === Change.V) return; const b = any(k.base); try { k.sum = Change.sum(b.text, k.text); } catch { k.sum = { v: Change.V, icons: [], stats: [] }; } };
+  async function signs(k) {
+    if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-sum'), b = any(k.base), old = !k.sum || k.sum.v !== Change.V; box.hidden = true; if (old) { if (!b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
+    box.replaceChildren(Change.row(k.sum)); box.setAttribute('aria-label', 'What changed. ' + Change.words(k.sum)); box.hidden = false;
   }
   async function catchUp() { const L = B.kids.filter(k => !k.sum || k.sum.v !== Change.V); for (const k of L) { await Change.rest(); if ($('fam-full').hidden) break; weigh(k); const n = $('tree-big').querySelector(`[data-id="${k.id}"]`); if (n && !n.querySelector('.chg')) n.append(Change.row(k.sum)); } if (L.length) keep(); }
 
