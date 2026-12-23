@@ -82,6 +82,9 @@ const Player = (() => {
   }
   const oval = (x, y, r, s, rough = .1, tall = 1, turn = 0) => { const m = clamp(Math.round(r * .9), 9, 26), c = Math.cos(turn), q = Math.sin(turn); return Array.from({ length: m }, (_, i) => { const a = i / m * TAU, k = r * (1 + rough * (Math.sin(2 * a + s) * .5 + Math.sin(3 * a + s * 2.3) * .35 + Math.sin(5 * a + s * 1.7) * .25)), u = Math.cos(a) * k, v = Math.sin(a) * k * tall; return [x + u * c - v * q, y + u * q + v * c]; }); };
   function trace(g, P) { const n = P.length, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; g.beginPath(); g.moveTo(...m(P[n - 1], P[0])); for (let i = 0; i < n; i++) g.quadraticCurveTo(...P[i], ...m(P[i], P[(i + 1) % n])); g.closePath(); }
+  function thread(g, P, s, weight, a, v) { // silk wound round something: one run of it, as wide as suits its length
+    if (P.length === 2) P = [P[0], [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], P[1]]; let l = 0; for (let i = 1; i < P.length; i++) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (l < 2) return; const w = clamp(l * .03, .8, Math.max(.8, 1.9 * v)) * (.8 + .4 * rnd(s + 40)); g.globalAlpha = a; if (l > 14) pen(g, P, 1.5 * w + 1.1 * weight, s, COL.silk[1], { bend: 0, shake: .1, ends: [.5, .5] }); pen(g, P, 1.5 * w, s, COL.silk[0], { bend: 0, shake: .1, ends: [.6, .6] }); g.globalAlpha = 1;
+  }
   function blob(g, x, y, r, s, fill, line, w, o = {}) { // a drop: the outline is the ink left showing round a fill that sits a little off centre
     r = Math.max(.8, r); if (line) { trace(g, oval(x, y, r + w * .6, s, o.rough ?? .12, o.tall, o.turn)); g.fillStyle = line; g.fill(); } trace(g, oval(x + w * .22 * Math.cos(s), y + w * .22 * Math.sin(s), Math.max(.5, r - w * .4), s + .5, o.rough ?? .12, o.tall, o.turn)); g.fillStyle = fill; g.fill();
   }
@@ -173,6 +176,6 @@ const Player = (() => {
   function around(c, tip, centre) {
     const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; return [];
   }
-  return { at, loose, draw, blood, drops, length, around, REST };
+  return { rnd, thread, at, loose, draw, blood, drops, length, around, REST };
 })();
 if (typeof module !== 'undefined') module.exports = Player;

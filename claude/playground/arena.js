@@ -12,9 +12,9 @@ const Arena = (() => {
     const { rig, els } = body, { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
     for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); }
     const strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
-    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0 };
+    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0, silk: null, tied: false, tie: 0 };
   }
-  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = null; a.w = a.gape = 0; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
+  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = null; a.w = a.gape = a.tie = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
 
   // puts a body into the pose it has T seconds into the shot. time and idle: the clock and the strength of its idle movement, dt: seconds since the last frame, null for a look ahead
   function pose(a, T, time = 0, idle = 0, dt = null) {
@@ -43,7 +43,7 @@ const Arena = (() => {
     return a;
   }
   const spot = (a, i, f) => app(a.world, a.rig.tip(i, f)); // where a point of a segment is
-  const points = a => a.skin.map(s => { const B = a.bones, p = [0, 0, 0]; for (let j = 0; j < 3; j++) { const w = s[6 + j], o = s[3 + j]; if (w) for (let i = 0; i < 3; i++) p[i] += w * (B[o + 4 * i] * s[0] + B[o + 4 * i + 1] * s[1] + B[o + 4 * i + 2] * s[2] + B[o + 4 * i + 3]); } return p; });
+  const worn = (B, s, q = s) => { const p = [0, 0, 0]; for (let j = 0; j < 3; j++) { const w = s[6 + j], o = s[3 + j]; if (w) for (let i = 0; i < 3; i++) p[i] += w * (B[o + 4 * i] * q[0] + B[o + 4 * i + 1] * q[1] + B[o + 4 * i + 2] * q[2] + B[o + 4 * i + 3]); } return p; }, points = a => a.skin.map(s => worn(a.bones, s)); // where a point of the skin is, or one beside it that moves along
   // the skin itself, for an exact touch: the first place a line along x at height z and depth y meets it, coming from the side the attacker is on
   function surface(a, dir) {
     const { data, stride, lists } = a.body, B = a.bones, n = data.length / stride, at = new Float32Array(3 * n); for (let v = 0; v < n; v++) for (let j = 0, o = v * stride; j < 3; j++) { const w = data[o + 20 + j]; if (!w) continue; const b = 12 * Math.round(data[o + 16 + j]); for (let i = 0; i < 3; i++) at[3 * v + i] += w * (B[b + 4 * i] * data[o] + B[b + 4 * i + 1] * data[o + 1] + B[b + 4 * i + 2] * data[o + 2] + B[b + 4 * i + 3]); }
@@ -140,6 +140,38 @@ const Arena = (() => {
     return { cam: { yaw: y, pitch, dist, at: v.at, pan: [pan[0] * un, pan[1] * un + un * low] }, opt: { full: v.dist, scale: s.scale, base: s.base, reach: Math.min(1.05 * r, 3.5 * s.scale), near: Math.max(.03 * dist, dist - a - .3 * s.scale), far: dist - b + .4 * s.scale } };
   }
   // the marks over the picture: what each clip brings along, bubbles under water, and blood from the wound, as much as the share of its health that was lost. A miss draws none
+  // ---- silk round a body that is tied up: rings of thread, a few at a time, round the main body only (not the neck, the head or the tail), and ropes over its back that are stuck to the ground on both sides.
+  // Every point of a ring hangs on a segment, so the silk moves with the body. The feet of the ropes stay where they are
+  function threads(a) {
+    if (a.silk) return a.silk; const els = a.els, R = Player.rnd, root = els.filter(e => !e.ch.host), wide = (q, f) => { f *= 3; const i = Math.min(2, Math.floor(f)); return lerp(q[i], q[i + 1], f - i); }, fat = e => (e.w[1] + e.w[2] + e.h[1] + e.h[2]) / 4, most = Math.max(...root.map(fat)), top = root.findIndex(e => fat(e) === most);
+    const main = (e, i) => i === top || fat(e) >= (root.length > 16 ? .68 : .5) * most && !/~(hd|nk|t|st|sg)$/.test(e.mod); let from = top, to = top; while (from > 0 && main(root[from - 1], from - 1)) from--; while (to < root.length - 1 && main(root[to + 1], to + 1)) to++; const core = root.slice(from, to + 1), long = core.reduce((s, e) => s + e.L, 0), thick = core.reduce((s, e) => s + e.L * fat(e), 0) / long;
+    const walk = x => { let e; for (e of core) { if (x <= e.L) break; x -= e.L; } return [e, clamp(x / e.L, 0, 1)]; }, on = (x, t, k) => { const [e, f] = walk(clamp(x, 0, long)), u = k * wide(e.w, f) * Math.cos(t), v = k * wide(e.h, f) * Math.sin(t); return [e.id, [0, 1, 2].map(i => e.p[i] + (e.q[i] - e.p[i]) * f + e.F[3 + i] * u + e.F[6 + i] * v)]; }, silk = [], n = clamp(Math.round(long / thick / 1.7), 4, 15);
+    for (let k = 0; k < n; k++) for (let m = 0; m < 3; m++) {
+      const x = (k + .5 + .3 * (R(k * 3 + m) - .5)) / n * long, [e, f] = walk(x), r = (wide(e.w, f) + wide(e.h, f)) / 2, lean = [.8, -.65, .2][m] * (.8 + .5 * R(k + m * 7 + 2)) * (k % 2 ? 1 : -1) * r; silk.push({ r, P: Array.from({ length: 22 }, (_, i) => { const t = i / 22 * 2 * Math.PI; return on(x + lean * Math.sin(t) + .12 * lean * Math.sin(2 * t + k), t, 1.05); }) });
+    }
+    const c = a.body.center, tall = Math.max(1.6 * thick, core.reduce((s, e) => s + (e.p[2] + e.q[2]) / 2, 0) / core.length - a.body.ground), N = clamp(Math.round(long / (.55 * tall)), 3, 7); // the ropes: a ring of the body that they lie on, and where they are stuck, from the middle of the body. On something flat they reach over its fins or legs
+    for (let k = 0; k < N; k++) { const x = (k + .5) / N * long, [e, f] = walk(x), m = [0, 1].map(i => lerp(e.p[i], e.q[i], f) - c[i]), w = wide(e.w, f), way = k % 2 ? 1 : -1, high = lerp(e.p[2], e.q[2], f) - a.body.ground, tall = Math.max(3 * thick, high), wing = high > 2.2 * thick ? 0 : clamp(a.skin.reduce((y, s) => Math.abs(s[0] - c[0] - m[0]) < .5 * tall ? Math.max(y, Math.abs(s[1] - c[1])) : y, 0) - w, 0, 2.4 * tall); silk.push({ r: (w + wide(e.h, f)) / 2, P: [null, 0, .25].map(t => t === null ? [e.id, [0, 1, 2].map(i => lerp(e.p[i], e.q[i], f))] : on(x, t * 2 * Math.PI, 1.06)), feet: [1, -1].map((s, i) => [m[0] + s * way * tall * (.12 + .3 * R(k * 2 + i + 50)) + .4 * tall * ((k + .5) / N - .5), m[1] + s * (w + wing + tall * (.3 + .3 * R(k * 2 + i + 70)))]), fan: .13 * tall }); }
+    return a.silk = silk;
+  }
+  function bind(g, a, cast, { project, v, weight, unit }) {
+    const o = project([0, 0, 0])[2], view = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(p => project(p)[2] - o), B = a.bones, on = (i, q) => [0, 4, 8].map(k => B[12 * i + k] * q[0] + B[12 * i + k + 1] * q[1] + B[12 * i + k + 2] * q[2] + B[12 * i + k + 3]), dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], less = (p, q) => p.map((v, i) => v - q[i]), silk = threads(a), cell = 7, seen = [new Map(), new Map()], slack = a.tied ? 0 : 1 - a.tie, turned = about(a.face, 0, 0); // when it lets go the rings widen and slip down
+    // what stands in front hides the silk: the other body, or a limb of its own
+    for (const b of cast) if (b.world) for (const p of points(b)) { const [x, y, z] = project(p), M = seen[+(b === a)], i = Math.round(x / cell), j = Math.round(y / cell); for (let d = -1; d < 2; d++) for (let e = -1; e < 2; e++) { const k = (i + d) * 8192 + j + e; if (!(M.get(k) < z)) M.set(k, z); } }
+    silk.forEach(({ r, P, feet, fan }, k) => {
+      const C = P.map(([i, q]) => on(i, q)), L = [], grown = a.tied ? ease((a.tie - .65 * k / silk.length) / .35) : 1, draw = (end, deep) => { // one thread: only what faces the viewer and has nothing in front
+        const runs = []; let run = null; const cut = () => { if (run && run.length > 1) runs.push(run); run = null; };
+        for (let i = 0; i <= end; i++) { const p = L[i], b = L[i - 1], at = Math.round(p[0] / cell) * 8192 + Math.round(p[1] / cell), free = !(seen[0].get(at) < p[2]) && !(seen[1].get(at) < p[2] - deep - 1.2 * cell / unit), f = b && b[3] < 0 !== p[3] < 0 ? b[3] / (b[3] - p[3]) : -1; if (f >= 0) { const x = [0, 1].map(d => lerp(b[d], p[d], f)); if (p[3] < 0 && free) run = [x]; else if (run) run.push(x); } if (p[3] < 0 && free) (run ||= []).push(p); else cut(); } cut();
+        if (runs.length > 1 && runs[0][0] === L[0] && runs.at(-1).at(-1) === L[0]) { const l = runs.pop(); runs[0] = [...l, ...runs[0].slice(1)]; } for (const l of runs) Player.thread(g, l, k, weight || 1, a.tied ? 1 : a.tie, v);
+      };
+      if (!feet) { const n = C.length, m = [0, 1, 2].map(i => C.reduce((s, p) => s + p[i], 0) / n); for (const p of C) { const w = p.slice(); if (slack) for (let d = 0; d < 3; d++) w[d] = d < 2 ? w[d] + .3 * slack * (w[d] - m[d]) : Math.max(.002, w[d] - slack * slack * (.6 * r + .3 * w[d])); L.push([...project(w), dot(less(p, m), view)]); } L.push(L[0]); return draw(grown * n, .7 * r); }
+      // a rope: up from the ground to where it touches the body, over its back, and down on the other side
+      const [m, p, q] = C, U = less(p, m), V = less(q, m), uu = dot(U, U), vv = dot(V, V), high = Math.atan2(V[2], U[2]), G = feet.map(([x, y]) => { const w = app(turned, [x, y, 0]); return [w[0] + a.at[0], w[1] + a.at[1], 0]; }), round = t => { t -= high; return t - 2 * Math.PI * Math.round(t / 2 / Math.PI); };
+      const touch = G.map(p => { const d = less(p, m), x = dot(d, U) / uu, y = dot(d, V) / vv, l = Math.hypot(x, y), t = Math.atan2(y, x), b = l > 1 ? Math.acos(1 / l) : 0, [s, e] = [round(t - b), round(t + b)]; return Math.abs(s) < Math.abs(e) ? s : e; }), ring = t => m.map((v, i) => v + U[i] * Math.cos(t + high) + V[i] * Math.sin(t + high)), low = w => { w[2] = Math.max(.002, w[2] * (1 - slack * slack)); return w; }, legs = G.map((p, i) => { const q = ring(touch[i]); return t => { const w = p.map((v, j) => lerp(v, q[j], t)); w[2] -= .22 * t * (1 - t) * q[2]; return low(w); }; }), put = (w, f) => L.push([...project(w), f]), M = 16;
+      for (let i = 0; i < M; i++) put(legs[0](i / M), -1); for (let i = 0; i <= 12; i++) { const w = ring(lerp(touch[0], touch[1], i / 12)); put(low(w.slice()), dot(less(w, m), view)); } for (let i = M - 1; i >= 0; i--) put(legs[1](i / M), -1); draw(grown * (L.length - 1), .5 * r);
+      G.forEach((p, i) => { if (grown < (i ? .97 : .05)) return; const from = legs[i](.16); for (const s of [-1, 1]) { const to = [p[0] + s * fan * (.7 + .6 * Player.rnd(k + 5 * s + 9)), p[1] + s * fan * .5 * (i ? 1 : -1), .002]; L.length = 0; for (let j = 0; j < 5; j++) put(from.map((v, d) => lerp(v, to[d], j / 4)), -1); draw(4, .5 * r); } }); // it holds on with a few threads
+    });
+  }
+
   function effects(g, W, H, { shot: s, T, cast, project, arena, out, dark, weight, time = T }) {
     const px = q => { const m = q.map((v, i) => v), a = project(m), k = s.scale / 4, f = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(d => { const b = project(m.map((v, i) => v + d[i])); return Math.hypot(b[0] - a[0], b[1] - a[1]) / k; }); return Math.max(...f); };
     if (arena === 'water') Player.draw(g, W, H, { clip: { place: 'water', size: 1.1 * s.scale, fx: null }, state: { go: [0, 0, 0], u: 0, after: 0 }, t: time, project, tip: null, count: 0, centre: s.base, unit: px(s.base), w: 1, dark, weight });
@@ -147,8 +179,9 @@ const Arena = (() => {
       if (!a.state) continue; const c = a.track.clip, by = out && out.by === a.side, f = c.fx && (by ? !/hit|poison|squeeze/.test(c.fx.type) ? { ...c.fx, power: out.landed ? done : .15 } : null : c.fx), m = a.body.center; if (!f && !c.swoop && !c.rise && !c.dash) continue;
       Player.draw(g, W, H, { clip: { ...c, fx: f, place: c.swoop || c.rise ? c.place : 'land' }, state: a.state, t: T - a.track.t0, project: p => project(app(a.world, p)), tip: a.rig.tip, count: a.n, centre: [m[0] + a.state.off[0] * .6, m[1] + a.state.off[1] * .6, m[2] + a.state.off[2] * .6], unit: px(a.world ? app(a.world, m) : m), w: a.w, dark, weight });
     }
+    for (const a of cast) if (a.tie > 0 && a.world) bind(g, a, cast, { project, v, weight, unit: px(app(a.world, a.body.center)) });
     if (out && out.landed) for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
   }
-  return { shot, effects, surface, actor, pose, spot, points, span, standoff, stage, STAND, clear, app, ease };
+  return { shot, effects, threads, surface, actor, pose, spot, points, span, standoff, stage, STAND, clear, app, ease };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;
