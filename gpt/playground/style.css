@@ -44,3 +44,10 @@ main{position:relative;min-width:0;flex:1;isolation:isolate;background:#f5ecda;-
 #list .preview{background:url(thumbs.jpg) no-repeat;background-size:800% 800%;width:64px;height:48px;border-radius:7px;flex:none}
 #description{color:var(--muted);font:14px/1.45 M;max-width:430px;margin:9px 0 0}
 @media(max-height:810px),(max-width:900px){#description{display:none}}
+
+.explore{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--red);font:14px M;text-decoration:none;border-radius:10px;padding:10px;border:1px solid var(--line);margin-bottom:8px}
+.explore:hover{background:#bbaa922e}
+#info .explore{display:none}
+@media(max-width:900px) and (min-height:650px){
+ main:not(.learning) #info .explore{display:inline-flex;pointer-events:auto;gap:6px;color:inherit;background:var(--glass);border-color:var(--border);margin-top:12px;padding:7px 10px;font-size:13px}
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Genome Land — Biome explorer</title>
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<svg style="display:none"><defs>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="map" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+ <symbol id="aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
+ <symbol id="rotate" viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></symbol>
+</defs></svg>
+<button id="shade" aria-label="Dismiss biome list"></button>
+<aside>
+ <header><svg viewBox="0 0 36 40" class="logo"><path d="M5 2c0 20 26 16 26 36M31 2C31 22 5 18 5 38M6 7h24M10 13h16M6 33h24M10 27h16"/></svg>Genome<button id="shut" aria-label="Close biomes"><svg><use href="#close"/></svg></button></header>
+ <div class="cap">Biome explorer <b id="count"></b></div>
+ <nav aria-label="Biomes"></nav>
+ <footer><a href="../" id="back"><svg><use href="#prev"/></svg>Specimen viewer</a></footer>
+</aside>
+<main>
+ <canvas id="scene" tabindex="0" aria-label="Explore using arrow keys, WASD or tap to walk. Drag to pan and pinch or scroll to zoom."></canvas>
+ <div class="top">
+  <button class="plate" id="menu" aria-label="Choose biome" aria-expanded="false"><svg><use href="#map"/></svg></button>
+  <section class="plate">
+   <button id="previous" aria-label="Previous biome"><svg><use href="#prev"/></svg></button>
+   <div aria-live="polite"><h1></h1><p></p></div>
+   <button id="following" aria-label="Next biome"><svg><use href="#next"/></svg></button>
+  </section>
+ </div>
+ <div class="plate" id="rail">
+  <button id="closer" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg></button>
+  <button id="farther" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
+  <hr>
+  <button id="rotateBtn" aria-label="Rotate view" title="Rotate view"><svg><use href="#rotate"/></svg></button>
+  <button id="follow" aria-label="Follow specimen" title="Follow specimen" aria-pressed="true"><svg><use href="#aim"/></svg></button>
+ </div>
+ <div class="bottom">
+  <small id="hint">Tap to move · Drag to pan</small>
+  <label class="plate">
+   <i></i><span><span class="cap">Specimen</span><strong></strong></span>
+   <svg><use href="#next"/></svg>
+   <select aria-label="Choose specimen"></select>
+  </label>
+ </div>
+ <div id="status" class="plate" role="status">Growing terrain…</div>
+</main>
+<script type="module" src="explorer.mjs"></script>
+</body>
+</html>

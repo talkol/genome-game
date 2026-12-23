@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Genome — Specimen Viewer</title><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><link rel="stylesheet" href="style.css?v=58"><link rel="stylesheet" href="learning/panel.css?v=2"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Genome — Specimen Viewer</title><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><link rel="stylesheet" href="style.css?v=60"><link rel="stylesheet" href="learning/panel.css?v=2"></head>
 <body><svg style="display:none"><defs>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
 <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h9m5 0h4M3 12h4m5 0h9M3 18h10m5 0h3"/><circle cx="14.5" cy="6" r="2.3"/><circle cx="9.5" cy="12" r="2.3"/><circle cx="15.5" cy="18" r="2.3"/></symbol>
@@ -23,9 +23,9 @@
 <aside><header><svg viewBox="0 0 36 40" class="logo"><path d="M5 2c0 20 26 16 26 36M31 2C31 22 5 18 5 38M6 7h24M10 13h16M6 33h24M10 27h16"/></svg>Genome<button id="shut" aria-label="Close library"><svg><use href="#close"/></svg></button></header>
 <div class="filters"><div class="cap">Specimen library <b id="count">57</b></div><label class="find"><svg><use href="#search"/></svg><input type="search" placeholder="Search specimens" id="query" aria-label="Search specimens"></label>
 <select id="filters" aria-label="Specimen group"><option value="">All groups</option></select></div>
-<section id="list"></section><footer><button class="primary" id="paste"><svg><use href="#code"/></svg>Paste genome</button></footer></aside>
+<section id="list"></section><footer><a class="explore" href="biomes/"><svg><use href="#landIcon"/></svg>Explore biomes</a><button class="primary" id="paste"><svg><use href="#code"/></svg>Paste genome</button></footer></aside>
 <main><canvas id="habitat" aria-hidden="true" hidden></canvas><canvas id="view"></canvas>
-<div id="info"><button id="menu"><svg><use href="#lib"/></svg>Library</button><div class="cap" id="tag"></div><h1></h1><div id="meta"></div><p id="description"></p></div>
+<div id="info"><button id="menu"><svg><use href="#lib"/></svg>Library</button><div class="cap" id="tag"></div><h1></h1><div id="meta"></div><p id="description"></p><a class="explore" href="biomes/"><svg><use href="#landIcon"/></svg>Explore biomes</a></div>
 <div id="tools"><button id="learning" title="Automated learning" aria-expanded="false" aria-controls="lesson"><svg><use href="#learnIcon"/></svg>Learning</button><button id="settings" title="Render settings"><svg><use href="#sliders"/></svg><span>Settings</span></button><button id="focus" aria-label="Toggle focus mode" title="Toggle focus mode"><svg><use href="#full"/></svg></button></div>
 <div id="rail"><button id="plusBtn" title="Zoom in" aria-label="Zoom in"><svg><use href="#plus"/></svg></button><button id="minusBtn" title="Zoom out" aria-label="Zoom out"><svg><use href="#minus"/></svg></button><hr><button id="resetBtn" title="Reset view" aria-label="Reset view"><svg><use href="#reset"/></svg></button><button id="orbit" title="Auto rotate" aria-label="Auto rotate"><svg><use href="#spin"/></svg></button><button id="play" title="Play motion" aria-label="Play motion"><svg viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z"/></svg></button><button id="photo" title="Save PNG" aria-label="Save PNG"><svg><use href="#cam"/></svg></button></div>
 <div id="bottom"><div id="styles"></div><div id="hint">Drag to rotate <i></i> Scroll to zoom</div></div>
@@ -73,4 +73,4 @@
 </section>
 </main>
 <dialog id="editor"><div class="heading">Genome editor<button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></div><p>Paste a v3 genome or edit the current specimen.</p><textarea spellcheck="false" aria-label="Genome text" id="dna" maxlength="150000"></textarea><div id="error" role="alert"></div><div class="actions"><button id="copy">Copy</button><button id="clear">Clear</button><button class="primary" id="apply">View genome</button></div></dialog>
-<script type="module" src="app.mjs?v=59"></script></body></html>
+<script type="module" src="app.mjs?v=60"></script></body></html>

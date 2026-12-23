@@ -7,7 +7,11 @@ import {grow} from './grow.mjs?v=58'
 import {body} from './mesh.mjs?v=59'
 const $=s=>document.querySelector(s),view=$('#view'),main=$('main'),panel=$('#panel'),editor=$('dialog'),dna=$('#dna'),warning=$('#warning')
 const lib=await (await fetch('library.json?v=claude57')).json(),options={'Smooth joints':true,'Illustrative pose':true,'Ink outlines':true,'Surface texture':true,'Rim light':true,'Contact shading':true,'Soft bloom':true,'Paper grain':true,'Ground shadow':true}
-let index=lib.findIndex(d=>d.id==='c-reedwalker'),text=lib[index].text,style=0,filter='',model,g,renderer,scale=1,angle=.7,tilt=.39,spin=false,base=1,dirty=true
+const requested=new URLSearchParams(location.search).get('specimen')
+let custom
+if(requested==='custom')try{custom=sessionStorage.getItem('genome.custom')}catch{}
+const initialIndex=lib.findIndex(d=>d.id===requested)
+let index=custom?-1:initialIndex>=0?initialIndex:lib.findIndex(d=>d.id==='c-reedwalker'),text=custom||lib[index].text,style=0,filter='',model,g,renderer,scale=1,angle=.7,tilt=.39,spin=false,base=1,dirty=true
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,20),screen=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
 // Keep the camera transform separate from the learned root motion.
 const stage=new T.Group(),fx=$('#moveFx')
@@ -141,6 +145,15 @@ function rebuild(src,idx,initial=true){
  if(model){stage.remove(model.pivot);model.pivot.traverse(o=>o.geometry?.dispose());model.cache.forEach(m=>m.dispose())}
  const changed=src!==text||idx!==index
  model=obj;stage.add(obj.pivot);g=next;text=src;index=idx
+ for(const link of document.querySelectorAll('.explore')){
+  link.href='biomes/?specimen='+encodeURIComponent(lib[idx]?.id||'custom')
+  link.onclick=event=>{
+   if(idx<0)try{sessionStorage.setItem('genome.custom',src)}catch{
+    event.preventDefault()
+    alert('Allow session storage to take a custom genome into a biome.')
+   }
+  }
+ }
  clip=null
  $('#tag').textContent=idx<0?'Custom genome':lib[idx].group+'  /  Specimen '+String(idx+1).padStart(2,'0')
  $('h1').textContent=idx<0?g.D.name.replaceAll('-',' '):lib[idx].name

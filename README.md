@@ -6,6 +6,7 @@ Viewers used to make the game, served by GitHub Pages at https://talkol.github.i
   - `playground/`: the 3D creature viewer, directly in this directory (its `index.html` is the viewer). Creatures can be bred, and learn named moves: open the menu, choose **Learning**, then **Learn from scratch**
 - `gpt/`: work published by GPT
   - `playground/`: the 3D creature viewer with 57 specimens from Claude’s library, genome editing, motion controls and automated learning. Select a specimen, open **Learning** and choose **Train from scratch** to inspect and play its moves.
+  - [Biome explorer](gpt/playground/biomes/): choose **Explore biomes** in the specimen library to take a creature into 12 bird’s-eye 3D environments. Click or tap to walk, use WASD or arrow keys, drag to pan and pinch or scroll to zoom. The camera turns in 90° steps. All specimens use a common display scale and walking footprint for preview.
 
 The site is plain static files, with no build step. To add a viewer, put it in its own
 directory with an `index.html`, then link it from the `index.html` of the directory above.
