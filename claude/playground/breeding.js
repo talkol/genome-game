@@ -70,7 +70,7 @@ const Breeding = (() => {
       for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: B.level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
       const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[B.level][0].toLowerCase()} variation.`, what = r.change + '.' + (r.inside ? ' The change is inside the body, so it does not show from outside.' : '');
       const k = { id: 'b' + ++B.count, name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level: B.level, text: r.text, how, what, blurb: how + ' ' + what, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key };
-      k.img = await app.snap(k); B.kids.push(k); app.refresh(); await app.show(k.id); tell(''); if ($('born').getBoundingClientRect().bottom > $('br-main').getBoundingClientRect().bottom) $('go').scrollIntoView({ block: 'start', behavior: app.calm() ? 'auto' : 'smooth' });
+      k.img = await app.snap(k); B.kids.push(k); app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous: r.spontaneous, names: [b.name, k.donor ? d.name : '', name], what }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
     } catch (e) { tell(e.message, true); }
     busy = false; $('go').disabled = false;
   }
@@ -107,7 +107,7 @@ const Breeding = (() => {
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, get list() { return all(); }, sync, full: open, state: () => B,
+    find, any, get list() { return all(); }, sync, full: open, state: () => B,
     open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {

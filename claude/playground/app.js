@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
-  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, battle: false, right: false };
+  const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, battle: false, right: false, dna: false };
   let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches, tone = { land: 0, water: 0, air: 0 }, loose = null;
   const look = () => Looks.get(S.look), val = k => k in S.over ? S.over[k] : look().v[k];
   const vals = () => { const v = { ...look().v, ...S.over }; if (still) v.motion = v.boil = 0; v.ground *= floor; v.pebbles *= floor; return tone.land + tone.water + tone.air ? Looks.scene(v, tone) : v; };
@@ -73,9 +73,9 @@
     const rec = find(id); if (!rec) return; const my = ++token; if (Sheet.lower()) await new Promise(r => setTimeout(r, 320)); if (my !== token) return; S.id = id; $('stage').setAttribute('aria-busy', 'true'); if (!R || !R.body) say('Growing'); await wait(); if (my !== token) return; // until the new body is ready the old one stays, with its name and its view; then everything changes in one frame
     cur = rec; $('name').textContent = rec.name; $('blurb').textContent = rec.blurb || ''; if (document.activeElement !== $('text') || !keep) $('text').value = rec.text; if (!keep) msg('');
     for (const b of $('list').querySelectorAll('button')) b.dataset.id === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
-    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); Battle.sync(); // only library creatures can be linked to
+    const tag = DATA.includes(rec) ? '#' + id : ''; if (location.hash !== tag) history.replaceState(null, '', tag || location.pathname + location.search); Breeding.sync(); rested(); Learning.sync(); Battle.sync(); if (S.dna) key(); // only library creatures can be linked to
     if (!keep) resetCam();
-    try { grow(); if (watch) sprout(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
+    try { if (S.dna && !film()) veil(320); grow(); if (film()) cut(); else if (S.dna) dna = helix(); if (watch) sprout(); say(''); } catch (e) { say('This body could not be built.\n' + e.message); }
     $('stage').removeAttribute('aria-busy');
     if (!$('cmp').hidden) compare();
   }
@@ -91,7 +91,7 @@
   }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
   const defView = () => cur && cur.view || [-.5, .14];
-  function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
+  function resetCam() { const [y, p] = S.dna ? [0, .1] : defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
   function refit() { if (!R || !R.body) return; const [y, p] = defView(), c = $('view'), asp = c.width / c.height; fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1); if (act) frameMove(); else eye = null; if (bud) stages(); }
   function camNow() { // keep the body clear of the caption
     const f = eye || fit;
@@ -100,7 +100,7 @@
   }
   // ---- growing a pasted genome: from a bean to the finished body. The stages are looked through once, to keep the feet on the ground and the body in view
   const GROW = 3.7; let bud = null; const soft = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-  function sprout() { bud = { t: 0 }; cam.zoom = 1; cam.px = cam.py = 0; vel = [0, 0]; last = 0; stages(); touch(); }
+  function sprout() { showDna(false, true); bud = { t: 0 }; cam.zoom = 1; cam.px = cam.py = 0; vel = [0, 0]; last = 0; stages(); touch(); }
   function stages() {
     const rig = R.body.rig, N = 44, [yaw, pitch] = defView(), v = $('view'), asp = v.width / v.height, z = [], eyes = [];
     for (let i = 0; i <= N; i++) { rig.pose(0, 0, null, { T: i / N }); const P = rig.points(), h = P.map(p => p[2]), lo = Math.min(...h); z.push(cur.float ? (lo + Math.max(...h)) / 2 : lo); eyes.push([P, i / N]); }
@@ -129,7 +129,7 @@
     const o = R.body.center; act.reach = Math.sqrt(P.reduce((m, p) => Math.max(m, (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 + (p[2] - o[2]) ** 2), 0)); const [y, p] = defView(), v = $('view'), asp = v.width / v.height, was = act.fit; act.fit = R.fit({ yaw: y, pitch: p }, asp, asp < 1 ? 1.12 : 1.1, P, c.place === 'wall' ? tilt(1) : null);
     if (act.live && was && act.fit.w < was.w * 1.04 && act.fit.h < was.h * 1.04) act.fit = was; // attempts come and go quickly: do not let the camera follow each one
   }
-  function play(clip, o = {}) { if (!o.live) Sheet.lower(); bud = null; const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; if (loose) loose.use(clip); frameMove(); touch(); }
+  function play(clip, o = {}) { showDna(false); if (!o.live) Sheet.lower(); bud = null; const old = act; act = { clip, t: 0, w: old ? old.w : 0, on: true, live: o.live, fit: old && old.live && o.live ? old.fit : null, from: old && old.now ? { s: old.now, f: 0 } : null }; if (old && old.now) gone = [gone[0] + old.now.go[0], gone[1] + old.now.go[1]]; if (loose) loose.use(clip); frameMove(); touch(); }
   function stop() { if (act) { act.on = false; act.paused = false; touch(); } }
   function advance(dt) { // dt in seconds
     const c = act.clip, n = dev.els.length; if (!act.paused) act.t += dt; act.w = Math.min(1, Math.max(0, act.w + (act.on ? dt : -dt) / .32)); const s = Player.at(c, act.t, n), m = act.from; if (m) { m.f = Math.min(1, m.f + dt / .3); const f = m.f * m.f * (3 - 2 * m.f), b = m.s, L = (x, y) => x + (y - x) * f; for (let i = 0; i < 3 * n; i++) s.angles[i] = L(b.angles[i], s.angles[i]); s.root = s.root.map((v, i) => L(b.root[i], v)); s.off = s.off.map((v, i) => L(b.off[i], v)); for (const k of ['yaw', 'pitch', 'roll']) s[k] = L(b[k], s[k]); if (m.f >= 1) act.from = null; }
@@ -144,11 +144,36 @@
 
   // ---- a battle borrows the stage: it brings its own bodies, and draws them with the style, the camera and the pace of the viewer
   let guest = null; const home = () => { cam = { yaw: 0, pitch: .13, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; };
-  function enter(g) { for (const [k] of MENU) if (S[k]) panel(k, false); menu(false); rested(); guest = g; home(); size(); touch(); }
+  function enter(g) { showDna(false, true); for (const [k] of MENU) if (S[k]) panel(k, false); menu(false); rested(); guest = g; home(); size(); touch(); }
   function leave() { guest = null; panel('battle', true); rested(); resetCam(); size(); refit(); touch(); }
   function layer() { const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); return [g, W, H]; } // the flat drawing over the picture, wiped clean
   const drawCast = (shot, L, cast) => R.draw(shot.cam, L, { ...shot.opt, time: clock, dpr: ratio(), ss: fineness(-1), cast });
   async function adopt(text) { const { notes, size, ...r } = describe(text), id = Breeding.adopt(r), p = Breeding.find(id); if (!p.img) p.img = await snap(p); buildList(); Breeding.sync(); return id; }
+
+  // ---- DNA (dna.js): the creature on the stage as its helix, and the film that shows how an offspring comes from its parents
+  let dna = null; const film = () => dna && dna.film, helix = () => { const k = cur && cur.gen ? cur : null, from = k && [Breeding.any(k.base), Breeding.any(k.donor)].map(r => r && r.text); return { view: Dna.view(cur.text, from && from[0] ? from : null), spin: dna && dna.spin || 0 }; };
+  function veil(ms = 520) { // the picture as it is now lies on top and fades, whatever happens to the stage under it
+    if (still || !R || !fit) return; const v = $('view'), w = $('was'); paint(vals(), -1); w.width = v.width; w.height = v.height; w.style.width = v.clientWidth + 'px'; w.style.height = v.clientHeight + 'px'; w.getContext('2d').drawImage(v, 0, 0); w.getAnimations().forEach(a => a.cancel()); w.hidden = false; w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out' }).onfinish = () => { w.hidden = true; w.width = w.height = 1; };
+  }
+  function showDna(on, cutTo) { if (S.dna === on) return; if (!cutTo) veil(); if (on && (act || bud)) rested(); S.dna = on; dna = on ? helix() : null; key(); resetCam(); refit(); touch(); }
+  function key() { // what the colours mean, in place of the description
+    $('b-dna').setAttribute('aria-pressed', S.dna); $('stage').toggleAttribute('data-dna', S.dna); const box = $('dna-key'); box.hidden = !S.dna; if (S.dna) box.replaceChildren(...Dna.count(cur.text).map(({ name, colour, n }) => { const i = el('i'); i.style.background = colour; return el('span', {}, i, `${name} ${n}`); }));
+  }
+  const birth = spec => new Promise(done => { // plays the film. The page waits until it is over, or until someone taps
+    if (still || !R || !fit || guest) return done(); let f; try { f = Dna.film(spec); } catch { return done(); } if (act || bud) rested(); veil(); const over = () => { if (!dna || dna.over) return; dna.over = true; clearTimeout(late); removeEventListener('pointerdown', skip, true); removeEventListener('keydown', keyed, true); done(); }, skip = e => { e.preventDefault(); e.stopPropagation(); over(); }, keyed = e => { if (['Escape', 'Enter', ' '].includes(e.key)) skip(e); }, late = setTimeout(over, f.len * 2000 + 4000);
+    dna = { film: f, spec, t: 0, over: false, end: over }; $('app').dataset.film = ''; $('stage').dataset.mode = 'film'; document.querySelectorAll('aside').forEach(a => { a.inert = true; }); $('film').hidden = false; $('fm-0').textContent = spec.names[0]; $('fm-1').textContent = spec.names[1] || ''; $('fm-name').textContent = spec.names[2]; $('fm-what').textContent = spec.what; $('fm-skip').textContent = matchMedia('(pointer:coarse)').matches ? 'Tap to skip' : 'Click to skip'; size(); refit(); touch(); addEventListener('pointerdown', skip, true); addEventListener('keydown', keyed, true);
+  });
+  function cut() { veil(700); dna = S.dna ? helix() : null; delete $('app').dataset.film; delete $('stage').dataset.mode; document.querySelectorAll('aside').forEach(a => { a.inert = false; }); $('film').hidden = true; $('fx').getContext('2d').clearRect(0, 0, 9999, 9999); key(); size(); refit(); touch(); }
+  function drawDna(L, sample) {
+    const v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, ty = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1) / asp; let s, at, strands, reach, up, halo = [], pitch = cam.pitch, pan = [0, 0];
+    if (dna.film) {
+      const low = H < 520, top = low ? 14 : 30, foot = low ? 74 : 136, e = dna.film.eye(dna.t, W, H, top, foot), q = dna.film.frame(dna.t, e.D, e.tilt); s = e.s; at = [0, 0, e.z]; reach = dna.film.reach; up = (foot - top) / 2; strands = q.strands; halo = q.halo; pitch = .07;
+      for (const [i, x] of [[0, -e.D], [1, e.D]]) { const t = $('fm-' + i); t.style.opacity = e.names; t.style.transform = `translate(${(W / 2 + (dna.spec.names[1] ? x * s : 0)).toFixed(1)}px) translateX(-50%)`; } $('fm-out').style.opacity = e.told; $('fm-skip').style.opacity = dna.over ? 0 : e.skip * .85;
+    } else { const foot = $('foot').offsetHeight, top = 64, [a, z] = Dna.pose(dna.view.n, W - 28, Math.max(60, H - foot - top), Math.min(W * .42, 210)); s = z / cam.zoom; at = [0, 0, 0]; reach = dna.view.n / 2 + 4; up = (foot - top) / 2; strands = dna.view.frame(dna.spin - cam.yaw, a); pan = [cam.px * H / 2 / s, cam.py * H / 2 / s]; }
+    const dist = H / (2 * s * ty); L = { ...L, xray: 0, ground: 0, pebbles: 0, neon: 0, blades: 0, dof: 0, mute: L.mute * .3, tintAmt: L.tintAmt * .25, bloom: Math.max(L.bloom, .2) }; // colour is what this picture is about, so a style may not take it away
+    R.draw({ yaw: 0, pitch, dist, pan: [pan[0], pan[1] + up / s], at }, L, { cast: [], strands, scale: 9, reach, base: [0, 0, 0], near: Math.max(dist * .05, dist - reach - 12), far: dist + reach + 12, full: dist, time: clock, dpr: ratio(), ss: fineness(sample), sample, hold: sample >= 0 && sample < 3 });
+    if (dna.film) { const [g] = layer(), dark = $('stage').dataset.ui === 'dark'; for (const [p, k, c] of halo) { const [x, y] = R.project(p, W, H), r = s * 5.5, f = g.createRadialGradient(x, y, 0, x, y, r), rgb = c.map((v, i) => Math.round(255 * (v * .3 + (dark ? [.75, .62, .4] : [1, .72, .24])[i] * .7))).join(); f.addColorStop(0, `rgba(${rgb},${Math.min(.85, k * .8) * (dark ? .4 : 1)})`); f.addColorStop(.35, `rgba(${rgb},${Math.min(.5, k * .34) * (dark ? .6 : 1)})`); f.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = f; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+  }
 
   // ---- camera input
   let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0;
@@ -172,7 +197,7 @@
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
-    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !still || !!act || !!bud || !!guest; last = t;
+    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !still || !!act || !!bud || !!guest || !!(dna && (dna.film || L.motion > 0)); last = t;
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
       if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
@@ -182,10 +207,11 @@
       if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
       if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
     }
-    clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
+    clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (dna) { if (dna.film) { if (!dna.hold) dna.t += Math.min(dt, 250) / 1000; if (dna.t >= dna.film.len) dna.end(); } else if (L.motion > 0 && !pts.size) dna.spin += Math.min(dt, 100) / 1000 * .45; paint(L, -1); } else if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
   }
   function fineness(sample) { const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)); return Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality])); } // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
   function paint(L, sample) {
+    if (dna) return drawDna(L, sample);
     const ss = fineness(sample), c = camNow(), y = bud && bud.now; if (y) L = tender(L, y.T); R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
   }
 
@@ -222,7 +248,7 @@
   function wire() {
     for (const [k] of MENU) Sheet.attach($(k), [...$(k).querySelectorAll('.head,.picker>.sub,.picker>.tabs')], { when: () => phone.matches, top: () => $('top').getBoundingClientRect().bottom + 8 }); new ResizeObserver(Sheet.resized).observe($('app'));
     document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $('b-menu').focus(); }; });
-    $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
+    $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('b-dna').onclick = () => { if (cur && fit) showDna(!S.dna); }; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
     $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); $('tab-lib').parentNode.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
     $('find').oninput = buildList; $('grow').onclick = () => growText(true); $('clear').onclick = () => { $('text').value = ''; msg(''); $('text').focus(); }; $('text').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) growText(true); };
     $('text').addEventListener('paste', () => setTimeout(growText, 0));
@@ -242,17 +268,17 @@
     if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
     try { const r = await fetch('genomes.json'); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
     const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; buildMenu();
-    Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
+    Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, birth, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker';
     Learning.init({ current: () => cur, thumb, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
     Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); Breeding.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
     buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
-    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
+    $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); if (film()) dna.end(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame); redraw();
   }
-  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy')); }, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
+  window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy') && !film()); }, get dna() { return dna; }, birth, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), draft: $('text').value }));
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 })();

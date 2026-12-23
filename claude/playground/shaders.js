@@ -155,6 +155,19 @@ void main(){
   o2=vec4(clamp(gloss,0.,1.),clamp(alpha,0.,1.),(min(kind,7.)/16.)+glow*.5,hat);
 }`;
 
+  // Tubes: the strands and rungs of DNA (dna.js). One round bar, drawn many times: each bends from p to q along the ways it leaves and arrives, with a round end on both sides
+  const tubeVS = HEAD + `
+layout(location=0) in vec4 a; layout(location=1) in vec4 p; layout(location=2) in vec4 q; layout(location=3) in vec4 u; layout(location=4) in vec4 v; layout(location=5) in vec4 col; // a: how far along, angle, out from the middle line, and beyond the end. p, q: ends and thickness. u: way out, number. v: way in, opacity. col: colour and light
+uniform mat4 uVP,uV; out vec3 vN,vP; out vec2 vH; flat out vec4 vC; flat out vec2 vI;
+void main(){float t=a.x,s=1.-t,r=mix(p.w,q.w,t);vec3 d=q.xyz-p.xyz,P=p.xyz*(1.+2.*t)*s*s+u.xyz*t*s*s+q.xyz*t*t*(3.-2.*t)-v.xyz*t*t*s,T=6.*t*s*d+u.xyz*s*(1.-3.*t)+v.xyz*t*(3.*t-2.);
+  T=normalize(length(T)>1e-6?T:vec3(0,0,1));vec3 w=abs(d.z)<.8*length(d)?vec3(0,0,1):vec3(0,1,0),A=normalize(cross(T,w)),B=cross(A,T),N=(A*cos(a.y)+B*sin(a.y))*a.z+T*a.w;P+=N*r;
+  vN=mat3(uV)*N;vP=(uV*vec4(P,1)).xyz;vH=vec2(t*length(d)+a.w*r,r);vC=col;vI=vec2(u.w,v.w);gl_Position=uVP*vec4(P,1);}`;
+  const tubeFS = HEAD + `
+in vec3 vN,vP; in vec2 vH; flat in vec4 vC; flat in vec2 vI; uniform float uScale,uCam,uDpx,uLine;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+void main(){vec3 N=normalize(vN);N=normalize(vec3(N.xy,max(N.z,.001)));float hc=vH.x*3.,fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.; // lines for the engraving, as on a body
+  o0=vec4(mix(vC.rgb,vec3(1),max(vC.w,0.)*.5),0);o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),vI.x+1.);o2=vec4(.45,vI.y,step(.5,vC.w)*.5,mix(1.-t0,max(1.-t1*2.,0.),smoothstep(.5,1.,lod-l0)));}`;
+
   const fullVS = HEAD + `out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
 
   const aoFS = HEAD + NOISE + `
@@ -395,5 +408,5 @@ void main(){vec2 u=uv;vec3 c;
   if(uPaperAmt>.01){float f=fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07;float sp=smoothstep(.985,1.,h2(floor(p*.8)));c*=1.+uPaperAmt*(f-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),sp*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
 })();
