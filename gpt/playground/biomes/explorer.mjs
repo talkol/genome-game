@@ -2,7 +2,7 @@ import {regions,clamp,rng} from './regions.mjs'
 import {view,project,span,S} from './render.mjs'
 import {navigation} from './nav.mjs'
 
-const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d')
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false})
 const map=document.createElement('canvas'),sprite=document.createElement('canvas')
 const floor=document.createElement('canvas'),opening=document.createElement('canvas')
 opening.width=opening.height=192
@@ -151,8 +151,9 @@ function ellipse(x,y,r,c,stroke=0){
 }
 function trail(){
  if(!path.length)return
- let [x,y]=here(position)
- ctx.beginPath();ctx.moveTo(x,y)
+ // Interpolate on the ground, then project each point through the current camera.
+ let [x,y]=position
+ ctx.beginPath();ctx.moveTo(...here(position))
  for(const end of path){
   const [a,b]=end,n=Math.ceil(Math.hypot(a-x,b-y)*5)
   for(let i=1;i<=n;i++)ctx.lineTo(...here([x+(a-x)*i/n,y+(b-y)*i/n]))
@@ -195,7 +196,8 @@ function draw(t){
  }
  ctx.save()
  ctx.translate(width/2-u*scale,height/2-v*scale);ctx.scale(scale,scale)
- ctx.drawImage(map,-span/2,-span/2,span,span)
+ const w=width/scale,h=height/scale,k=map.width/span
+ ctx.drawImage(map,(u-w/2+span/2)*k,(v-h/2+span/2)*k,w*k,h*k,u-w/2,v-h/2,w,h)
  const [x,y]=here(position)
  if(floor.width>1){
   const k=floor.width/span
@@ -227,9 +229,14 @@ function draw(t){
 }
 let last=0
 function tick(now){
- const dt=clamp((now-last)/1000,0,.055)
+ let dt=clamp((now-last)/1000,0,.25)
  last=now
- if(!loading&&!broken){move(dt);animate(now);draw(now/1000)}
+ if(!loading&&!broken){
+  // Keep navigation steps shorter than a grid cell on slower displays.
+  while(dt>.05){move(.05);dt-=.05}
+  if(dt>1e-6)move(dt)
+  animate(now);draw(now/1000)
+ }
  if(!broken)requestAnimationFrame(tick)
 }
 function dismiss(){$('#hint').style.opacity=0}
@@ -278,6 +285,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>keys.delete(e.key.toLowerCase())
 window.onblur=()=>keys.clear()
+document.onvisibilitychange=()=>{last=performance.now()}
 
 async function start(){
  library=await (await fetch('../library.json?v=claude57')).json()
