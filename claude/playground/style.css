@@ -61,9 +61,16 @@ canvas#view:active{cursor:grabbing}
 #stage[data-ui=light][data-sea=grass] #dna-key{color:#fbfdf2;text-shadow:0 0 4px rgba(16,40,10,.85),0 0 12px rgba(16,40,10,.75)}#stage[data-ui=light][data-sea=deep] #dna-key{color:#f6fafb}
 #b-dna{display:flex;align-items:center;gap:7px}#top #b-dna[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--paper)}#stage[data-ui=dark] #b-dna[aria-pressed=true]{color:#101c2c}#top:has(#playing:not([hidden])) #b-dna{display:none}
 /* the film of a breeding has the stage to itself */
-#stage[data-mode=film] :is(#top,#foot){display:none}#film{position:absolute;inset:0;overflow:hidden;color:var(--on);text-align:center;cursor:pointer}#film[hidden]{display:none}
+#stage[data-mode=film] :is(#top,#foot){display:none}#film{position:absolute;inset:0;overflow:hidden;color:var(--on);text-align:center}#film[hidden]{display:none}
 #stage[data-mode=film] #fx{mix-blend-mode:multiply}#stage[data-mode=film][data-ui=dark] #fx{mix-blend-mode:screen}
-#film .who{position:absolute;left:0;bottom:calc(64px + env(safe-area-inset-bottom));margin:0;max-width:46%;font:500 18px/1.3 var(--serif);text-wrap:balance}#fm-out{position:absolute;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));padding:0 20px}#fm-out h2{font:600 21px/1.3 var(--serif)}#fm-out p{margin:3px auto 0;max-width:46ch;text-wrap:balance}#fm-skip{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));font-size:14px}
+#film .who{position:absolute;left:0;bottom:calc(64px + env(safe-area-inset-bottom));margin:0;max-width:46%;font:500 18px/1.3 var(--serif);text-wrap:balance}#fm-out{position:absolute;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));padding:0 20px}#fm-out h2{font:600 21px/1.3 var(--serif)}
+/* its end: the strand gives way to a sheet of paper with the picture of what changed (change.js) */
+#film{transition:color .5s}#film[data-seen]{color:#3a2c38}#fm-pic{position:absolute;inset:0;width:100%;height:100%;opacity:0}#film[data-seen] #fm-pic{opacity:1;transition:opacity .8s ease-in-out}
+#fm-row{visibility:hidden;margin-bottom:22px}#film[data-seen] #fm-row{visibility:visible}#film[data-seen] #fm-row svg{animation:pop .45s cubic-bezier(.2,.9,.3,1.2) calc(1.1s + var(--k)*.13s) both}@keyframes pop{from{opacity:0;transform:scale(.5)}}
+@media(max-height:520px){#fm-row{margin-bottom:8px}#fm-row .chg{--i:32px}#fm-out{bottom:calc(34px + env(safe-area-inset-bottom))}#fm-out h2{font-size:18px}}
+/* the two lines under a picture of what changed. --i: how wide the disc of an icon is, --sheet: what lies behind it */
+.chg{--i:46px;--sheet:#f8ead6;color:#3a2c38}.chg svg{margin:0;stroke:none}.chg .ci,.chg .cs{display:flex;justify-content:center;align-items:center;min-width:0}.chg .ci{gap:calc(var(--i)*.28);padding-left:calc(var(--i)*.22)}.chg .ci svg{flex:0 1 calc(var(--i)*1.261);min-width:0;height:auto;overflow:visible}.chg .rim{fill:var(--sheet)}
+.chg .cs{gap:calc(var(--i)*.7);height:calc(var(--i)*.53);margin-top:calc(var(--i)*.3)}.chg .cs svg{flex:none;width:auto;height:100%}
 #styles{display:flex;gap:8px;padding:0 12px;pointer-events:auto;justify-content:center;min-width:0}
 #b-cmp{flex:none}
 #chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px;min-width:0}
@@ -106,7 +113,7 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #go{width:100%;min-height:48px;font:500 18px var(--serif)}
 #breed #br-msg:not(:empty){margin-top:8px}#breed .bad{color:var(--red)!important}
 #born{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
-#breed #born-what{color:var(--ink);margin:6px 0 12px}
+#born .btns{margin-top:12px}#born-pic{position:relative;height:300px;margin-top:12px;border-radius:3px;overflow:hidden;background:#f8ead6}#born-pic canvas{display:block;width:100%;height:100%}#born-pic .chg{--i:36px;position:absolute;left:0;right:0;bottom:12px;padding:0 12px}
 #born .btns button{flex:1}
 #fam{margin-top:18px;padding-top:8px;border-top:1px solid var(--line)}
 .sub{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
@@ -116,18 +123,17 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 @media(min-width:821px) and (min-height:640px){.tree{overflow:auto;max-height:440px}}
 .tree>p{padding:2px 0 4px}
 .tree .in{position:relative;margin:0 auto}
-.tree svg{position:absolute;inset:0;width:100%;height:100%;margin:0;stroke:var(--soft);stroke-width:1.4;pointer-events:none}
-.tree svg .d{stroke:var(--red);stroke-dasharray:4 4}
+.tree .in>svg{position:absolute;inset:0;width:100%;height:100%;margin:0;stroke:var(--soft);stroke-width:1.4;pointer-events:none}
+.tree .in>svg .d{stroke:var(--red);stroke-dasharray:4 4}
 .node{position:absolute;min-height:0;padding:0;background:var(--card);text-align:left;line-height:1.2;font-size:13px;overflow:hidden;display:flex;flex-direction:column;align-items:stretch}
 .node>*{flex:none}
 .node b{font-weight:500;display:block;padding:5px 7px 0}.node span{display:block;padding:1px 7px 0;color:var(--soft)}
 .node b,.node span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.node em{display:none}
 .node[aria-current=true]{border-color:var(--red);outline:1px solid var(--red);outline-offset:0}
 .node:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .node .dn{position:absolute;right:4px;width:34px;height:34px;border-radius:50%;border:2px solid var(--card);background-position-y:center}
 .tree.big{flex:1;min-height:0;margin:0;padding:20px;max-height:none;overflow:auto;overscroll-behavior:contain}
-.big .node{font-size:14px}.big .node b{font:500 16px var(--serif)}.big .node em{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-style:normal;padding:3px 7px 0;color:var(--ink);font-size:13px}
+.big .node{font-size:14px}.big .node b{font:500 16px var(--serif)}.node .chg{--i:24px;--sheet:var(--card);margin-top:9px;padding:0 6px}
 #ln-face{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center;margin-bottom:14px}
 #ln-face .th{border-radius:3px}#ln-face strong{font:500 18px/1.25 var(--serif)}
 #learn p{margin:0;color:var(--soft)}

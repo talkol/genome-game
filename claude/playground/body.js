@@ -154,9 +154,9 @@ const Body = (() => {
         let nn = V.norm(V.cross(du, dv)); if (V.dot(nn, V.sub(p, row.p)) < 0) nn = [-nn[0], -nn[1], -nn[2]]; if (row.sc < .05) nn = j < nr / 2 ? [-row.x[0], -row.x[1], -row.x[2]] : row.x;
         let fil = 0, own = 1, oth = null, kk = 0;
         // candidates that may fuse here
-        const cand = [];
-        if (c.host && !c.stud && row.s < c.smp[0].s + c.k * 2.5 + c.r0 * 1.5 && c.k > 0) cand.push([c.host.ch, c.hr[0], c.hr[1], c.k]);
-        for (const k of kids) if (Math.abs(k.host.k - e.k) <= 1 && V.len(V.sub(p, k.base)) < k.reach) cand.push([k, k.sr[0], k.sr[1], k.k]);
+        const cand = []; // none in a rough body: its parts only touch, which is enough for a picture in dots and takes a tenth of the time
+        if (!opts.rough && c.host && !c.stud && row.s < c.smp[0].s + c.k * 2.5 + c.r0 * 1.5 && c.k > 0) cand.push([c.host.ch, c.hr[0], c.hr[1], c.k]);
+        if (!opts.rough) for (const k of kids) if (Math.abs(k.host.k - e.k) <= 1 && V.len(V.sub(p, k.base)) < k.reach) cand.push([k, k.sr[0], k.sr[1], k.k]);
         if (cand.length) for (const k of sibs) if (k.soft && c.soft && V.len(V.sub(p, k.base)) < k.reach) cand.push([k, k.sr[0], k.sr[1], Math.min(k.k, c.k)]);
         if (cand.length) {
           const ei = c.rng.get(e.id), m = ei[1] - ei[0], me = [c, ei[0] - m, ei[1] + m, c.k], all = [me, ...cand].sort((a, b) => a[0].id - b[0].id);

@@ -34,7 +34,7 @@
       <p id="var-note"></p>
       <button id="go" class="main">Breed</button>
       <p id="br-msg" role="status"></p>
-      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><p id="born-what"></p><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div></section>
+      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div><div id="born-pic"><canvas role="img" aria-label="What changed"></canvas></div></section>
       <section id="fam"><div class="sub"><h3>Family tree</h3><button id="fam-open">Expand</button></div><div class="tree" id="tree"></div><button id="over">Start over</button></section>
     </div>
     <div id="pick" class="picker" hidden>
@@ -83,7 +83,7 @@
     <div id="foot"><h1 id="name">Genome viewer</h1><p id="blurb">57 creatures, each grown from its genome text.</p><p id="dna-key" hidden></p>
       <div id="styles"><button id="b-cmp">Compare all</button><div id="chips" role="radiogroup" aria-label="Drawing style"></div></div></div>
     <p id="load" role="status">Loading genomes</p>
-    <div id="film" hidden><p class="who" id="fm-0"></p><p class="who" id="fm-1"></p><div id="fm-out"><h2 id="fm-name"></h2><p id="fm-what"></p></div><span id="fm-skip">Tap to skip</span></div>
+    <div id="film" hidden><canvas id="fm-pic" aria-hidden="true"></canvas><p class="who" id="fm-0"></p><p class="who" id="fm-1"></p><div id="fm-out"><div id="fm-row"></div><h2 id="fm-name"></h2></div></div>
     <div id="bt" hidden>
       <div class="bc" id="bc-0"></div><div class="bc" id="bc-1"></div><div id="bt-words" aria-hidden="true"></div><div id="bt-dark"></div>
       <div id="bt-top"><button id="bt-leave">Leave battle</button><strong id="bt-turn"></strong><button id="bt-speed" aria-label="Speed of the battle">Speed 1×</button></div>
@@ -100,6 +100,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js"></script><script src="genetics.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="dna.js"></script><script src="breeding.js"></script><script src="motor.js"></script><script src="player.js"></script><script src="sheet.js"></script><script src="learning.js"></script><script src="fight.js"></script><script src="limp.js"></script><script src="arena.js"></script><script src="battle.js"></script><script src="app.js"></script>
+<script src="genome.js"></script><script src="genetics.js"></script><script src="body.js"></script><script src="shaders.js"></script><script src="looks.js"></script><script src="renderer.js"></script><script src="dna.js"></script><script src="change.js"></script><script src="breeding.js"></script><script src="motor.js"></script><script src="player.js"></script><script src="sheet.js"></script><script src="learning.js"></script><script src="fight.js"></script><script src="limp.js"></script><script src="arena.js"></script><script src="battle.js"></script><script src="app.js"></script>
 </body>
 </html>

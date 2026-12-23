@@ -22,9 +22,10 @@ const Breeding = (() => {
     try {
       const s = JSON.parse(text), good = r => r && typeof r.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string', n = { ...blank(), ...s, kids: s.kids.filter(good), pasted: s.pasted.filter(good) }, known = id => app.library(id) || n.kids.some(k => k.id === id) || n.pasted.some(k => k.id === id); if (!n.kids.length && !n.pasted.length) return null;
       for (const k of n.kids) if (!known(k.base)) n.pasted.push({ id: k.base, name: String(k.line || k.name), text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); // an ancestor that has left the library: its first child stands in for it
-      if (!known(n.base)) Object.assign(n, { base: null, donor: null, auto: true }); if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return n;
+      if (!known(n.base)) Object.assign(n, { base: null, donor: null, auto: true }); if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return wordless(n);
     } catch { return null; }
   }
+  const wordless = n => { for (const k of n.kids) if ('what' in k) { delete k.what; k.blurb = k.how; } return n; }; // families bred earlier carry a sentence on what changed
   const load = () => { try { return read(localStorage.getItem(KEY)); } catch { return null; } };
   function elsewhere(e) { // the same page in another window has changed the family
     if (e.key && e.key.startsWith(PIC)) { const r = all().find(r => PIC + r.id === e.key); if (r && e.newValue && !r.img) { r.img = e.newValue; drawn.set(e.key, r.img); sync(); app.refresh(); } return; } if (e.key !== KEY && e.key !== null || busy || e.newValue === kept) return;
@@ -38,7 +39,7 @@ const Breeding = (() => {
     for (const [id, r] of [['p-base', b], ['p-donor', d]]) { face($(id).querySelector('.th'), r); $(id).querySelector('strong').textContent = r ? r.name : 'Mutate on its own'; }
     $('br-how').textContent = solo ? 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
     for (const c of $('vars').children) { const on = c.dataset.k === B.level; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; } $('var-note').textContent = LEVEL[B.level][1]; $('go').textContent = solo ? 'Mutate' : 'Breed'; $('p-donor').querySelector('small').textContent = d ? 'Donor' : 'Donor, optional';
-    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; $('born-what').textContent = k.what; $('as-base').disabled = B.base === k.id; $('as-donor').disabled = B.donor === k.id; }
+    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; picture(k); $('as-base').disabled = B.base === k.id; $('as-donor').disabled = B.donor === k.id; }
     $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204);
   }
 
@@ -50,14 +51,22 @@ const Breeding = (() => {
     const W = x - dx + w, H = deep * dy + h, inn = el('div', { className: 'in' }), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = (a, b, c) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'), [ax, ay] = pos.get(a), [bx, by] = pos.get(b), s = by > ay ? [ax + w / 2, ay + h] : [ax + w / 2, ay], y = by > ay ? (s[1] + by) / 2 : Math.min(ay, by) - 14; p.setAttribute('d', `M${s} C${s[0]} ${y} ${bx + w / 2} ${y} ${bx + w / 2} ${by}`); if (c) p.setAttribute('class', c); svg.append(p); };
     inn.style.width = W + 'px'; inn.style.height = H + 'px'; svg.setAttribute('aria-hidden', 'true'); inn.append(svg); const now = app.current(); let mark = null;
     for (const [id, [px, py]] of pos) {
-      const r = any(id), k = B.kids.find(q => q.id === id), i = el('i', { className: 'th' }), n = el('button', { className: 'node' }, i, el('b', { textContent: k ? k.tag : r.name })); i.style.cssText = app.thumb(r); n.dataset.id = id; n.style.cssText = `left:${px}px;top:${py}px;width:${w}px;height:${h}px`; n.setAttribute('aria-label', r.name + (k ? '. ' + k.how + ' ' + k.what : ', first of its line')); if (id === now) { n.setAttribute('aria-current', 'true'); mark = [px, py]; }
-      if (k) { const d = any(k.donor); n.append(el('span', { textContent: d ? '× ' + (B.kids.includes(d) ? d.tag : d.name) : 'mutation' }), el('em', { textContent: k.what })); line(k.base, id); if (d && pos.has(d.id)) line(d.id, id, 'd'); else if (d) { const f = el('i', { className: 'dn' }); f.style.cssText = app.thumb(d) + `;top:${w * .75 - 19}px`; f.style.backgroundSize = d.img ? 'cover' : '1080% auto'; n.append(f); } }
+      const r = any(id), k = B.kids.find(q => q.id === id), i = el('i', { className: 'th' }), n = el('button', { className: 'node' }, i, el('b', { textContent: k ? k.tag : r.name })); i.style.cssText = app.thumb(r); n.dataset.id = id; n.style.cssText = `left:${px}px;top:${py}px;width:${w}px;height:${h}px`; n.setAttribute('aria-label', r.name + (k ? '. ' + k.how + (k.sum ? ' ' + Change.words(k.sum) : '') : ', first of its line')); if (id === now) { n.setAttribute('aria-current', 'true'); mark = [px, py]; }
+      if (k) { const d = any(k.donor); n.append(el('span', { textContent: d ? '× ' + (B.kids.includes(d) ? d.tag : d.name) : 'mutation' })); if (w > 150 && k.sum) n.append(Change.row(k.sum)); line(k.base, id); if (d && pos.has(d.id)) line(d.id, id, 'd'); else if (d) { const f = el('i', { className: 'dn' }); f.style.cssText = app.thumb(d) + `;top:${w * .75 - 19}px`; f.style.backgroundSize = d.img ? 'cover' : '1080% auto'; n.append(f); } }
       else n.append(el('span', { textContent: 'start' }));
       n.onclick = () => { open(false); app.show(id); }; inn.append(n);
     }
     box.append(inn); box.scrollTop = top; box.scrollLeft = left; if (mark && box.clientWidth) { if (mark[0] < left || mark[0] + w > left + box.clientWidth - 32) box.scrollLeft = mark[0] + w / 2 - box.clientWidth / 2; if (mark[1] < top || mark[1] + h > top + box.clientHeight) box.scrollTop = mark[1] + h - box.clientHeight + 30; }
   }
-  function open(on) { if ($('fam-full').hidden === !on) return; $('fam-full').hidden = !on; if (on) { sync(); $('fam-x').focus(); } else app.touch(); }
+  function open(on) { if ($('fam-full').hidden === !on) return; $('fam-full').hidden = !on; if (on) { sync(); $('fam-x').focus(); catchUp(); } else app.touch(); }
+
+  // ---- what changed in an offspring, as a picture (change.js). It follows from the two genomes, so only its icons are kept; those of a family bred before there were pictures are made up for
+  let card = null, shown = ''; const weigh = k => { if (k.sum && k.sum.v === Change.V) return; const b = any(k.base); try { k.sum = Change.sum(b.text, k.text); } catch { k.sum = { v: Change.V, icons: [], stats: [] }; } };
+  async function picture(k) {
+    if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-pic'), cv = box.querySelector('canvas'), b = any(k.base), old = box.querySelector('.chg'); if (old) old.remove(); if (card) card.clear(); if (box.hidden = !b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ if (!k.sum || k.sum.v !== Change.V) { await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
+    const row = Change.row(k.sum); box.append(row); cv.setAttribute('aria-label', `What changed from ${b.name}. ${Change.words(k.sum)}`); card ||= Change.pane(cv, { calm: app.calm, top: () => 2, foot: () => box.querySelector('.chg').offsetHeight + 14, fps: 30, keep: 6 }); card.set(b.text, k.text, k.view);
+  }
+  async function catchUp() { const L = B.kids.filter(k => !k.sum || k.sum.v !== Change.V); for (const k of L) { await Change.rest(); if ($('fam-full').hidden) break; weigh(k); const n = $('tree-big').querySelector(`[data-id="${k.id}"]`); if (n && !n.querySelector('.chg')) n.append(Change.row(k.sum)); } if (L.length) keep(); }
 
   let busy = false; const tell = (t, bad) => { $('br-msg').textContent = t; $('br-msg').classList.toggle('bad', !!bad); };
   const mark = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }; // stands for a genome in the lists of what was tried
@@ -68,9 +77,9 @@ const Breeding = (() => {
       const mum = B.kids.find(k => k.id === B.base), gen = mum ? mum.gen + 1 : 1, no1 = B.seq[gen] = Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length) + 1, tag = letter(gen) + no1, // a dropped creature's name is not used again
          line = mum ? mum.line : b.name, name = `${line} ${tag}`; let r;
       for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: B.level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
-      const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[B.level][0].toLowerCase()} variation.`, what = r.change + '.' + (r.inside ? ' The change is inside the body, so it does not show from outside.' : '');
-      const k = { id: 'b' + ++B.count, name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level: B.level, text: r.text, how, what, blurb: how + ' ' + what, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key };
-      k.img = await app.snap(k); B.kids.push(k); app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous: r.spontaneous, names: [b.name, k.donor ? d.name : '', name], what }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
+      const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[B.level][0].toLowerCase()} variation.`;
+      const k = { id: 'b' + ++B.count, name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level: B.level, text: r.text, how, blurb: how, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key };
+      weigh(k); k.img = await app.snap(k); B.kids.push(k); app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous: r.spontaneous, names: [b.name, k.donor ? d.name : '', name], sum: k.sum, view: k.view }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
     } catch (e) { tell(e.message, true); }
     busy = false; $('go').disabled = false;
   }
@@ -111,7 +120,7 @@ const Breeding = (() => {
     open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {
-      app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? from : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+      app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? wordless(from) : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
       $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
       $('p-base').onclick = () => pick('base'); $('p-donor').onclick = () => pick('donor'); $('go').onclick = go; $('pick-back').onclick = back; $('pick-none').onclick = () => choose(null); $('pick-find').oninput = list; $('pick-use').onclick = use;

@@ -92,7 +92,7 @@ const Dna = (() => {
     // the camera: both parents in full, then the offspring, then close to what has changed, and back
     function eye(t, W, H, top, foot) {
       const free = H - top - foot, two = Math.min(free / (Math.max(nb, nd) + 2.5), (d ? Math.min(W / 2 - 14, 190) : Math.min(W * .5, 230)) / (2 * R + 2 * BACK)), J = soft(...T.join, t), long = mix(Math.max(nb, nd), N, J), one = Math.min(free / (long + 2.5), Math.min(W * .5, 230) / (2 * R + 2 * BACK)), near = Math.max(one, Math.min(one * 1.9, free / (2 * spanF + 7), W / 17)), k = soft(T.last - .5, T.last + .7, t) * (1 - soft(T.land + .1, T.land + 1.5, t)), [tilt, big] = pose(n, W - 28, free, Math.min(W * .5, 240), W < H ? Math.min(.22, (W * .5) / free) : .3);
-      const s = mix(mix(mix(two, one, J), near, k), big, soft(...T.wind, t)); return { s, tilt, D: clamp(W / 4, 0, 250) / two, z: ((N - 1) / 2 - focus) * k, names: 1 - soft(T.split[0], T.split[1], t), told: soft(T.land + .9, T.land + 1.5, t), skip: soft(.8, 1.3, t) * (1 - soft(T.last - .6, T.last - .2, t)) };
+      const s = mix(mix(mix(two, one, J), near, k), big, soft(...T.wind, t)); return { s, tilt, D: clamp(W / 4, 0, 250) / two, z: ((N - 1) / 2 - focus) * k, names: 1 - soft(T.split[0], T.split[1], t), told: soft(T.land + .9, T.land + 1.5, t) };
     }
     return { len: T.end, T, frame, eye, fresh: fresh.length, reach: Math.max(nb, nd, N) / 2 + 4 };
   }
