@@ -1,5 +1,4 @@
-// The Breeding panel: two parents, a level of variation, and the family tree of this session.
-// Nothing here is stored. The tree lives as long as the page is open.
+// The Breeding panel: two parents, a level of variation, and the family tree. What was bred or pasted is kept in the browser's local storage.
 const Breeding = (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const LEVEL = { low: ['Low', 'Small differences in the same structures. The number of segments never changes.'], moderate: ['Moderate', 'Clear differences in related structures: proportions, counts, patterns.'], high: ['High', 'New structures and patterns. The body plan itself can change.'] };
@@ -7,8 +6,34 @@ const Breeding = (() => {
   const find = id => B.kids.find(k => k.id === id) || B.pasted.find(k => k.id === id), any = id => id ? find(id) || app.library(id) : null;
   const letter = g => { let s = ''; for (; g > 0; g = Math.floor((g - 1) / 26)) s = String.fromCharCode(65 + (g - 1) % 26) + s; return s; }, slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+  // ---- kept in the browser, so that a refresh does not lose it: the family under one name, each picture under its own. Genomes come first; pictures take the room that is left, and a missing one is drawn again (redraw in app.js)
+  const KEY = 'genome-viewer-family', PIC = KEY + '-', all = () => [...B.kids, ...B.pasted], put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+  let kept = '', timer = 0, full = false; const drawn = new Map(), keep = () => { clearTimeout(timer); timer = setTimeout(save, 150); };
+  function save() { // a window only writes what it has changed itself, so that one that merely stands open takes nothing away from another
+    clearTimeout(timer); let there; try { there = Object.keys(localStorage).filter(k => k.startsWith(PIC)); } catch { return; } // no storage here, as in some embedded pages
+    const L = all(), drop = k => { localStorage.removeItem(k); drawn.delete(k); }, bare = r => ({ ...r, img: undefined }), text = L.length ? JSON.stringify({ ...B, kids: B.kids.map(bare), pasted: B.pasted.map(bare) }) : '';
+    if (text !== kept) {
+      if (text.length < kept.length) full = false; const mine = new Set(L.map(r => PIC + r.id)), pics = there.filter(k => mine.has(k)); for (const k of there) if (!mine.has(k)) drop(k); let ok = true; if (text) ok = put(KEY, text); else localStorage.removeItem(KEY);
+      while (!ok && pics.length) { pics.splice(0, 8).forEach(drop); full = true; ok = put(KEY, text); } if (ok) kept = text; else tell('There is no room left in the browser. What you breed now is lost when the page is refreshed.', true);
+    }
+    for (const r of L) { const k = PIC + r.id; if (!full && r.img && drawn.get(k) !== r.img) { if (put(k, r.img)) drawn.set(k, r.img); else full = true; } }
+  }
+  function read(text) { // null if there is nothing, or nothing that makes sense
+    try {
+      const s = JSON.parse(text), good = r => r && typeof r.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string', n = { ...blank(), ...s, kids: s.kids.filter(good), pasted: s.pasted.filter(good) }, known = id => app.library(id) || n.kids.some(k => k.id === id) || n.pasted.some(k => k.id === id); if (!n.kids.length && !n.pasted.length) return null;
+      for (const k of n.kids) if (!known(k.base)) n.pasted.push({ id: k.base, name: String(k.line || k.name), text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); // an ancestor that has left the library: its first child stands in for it
+      if (!known(n.base)) Object.assign(n, { base: null, donor: null, auto: true }); if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return n;
+    } catch { return null; }
+  }
+  const load = () => { try { return read(localStorage.getItem(KEY)); } catch { return null; } };
+  function elsewhere(e) { // the same page in another window has changed the family
+    if (e.key && e.key.startsWith(PIC)) { const r = all().find(r => PIC + r.id === e.key); if (r && e.newValue && !r.img) { r.img = e.newValue; drawn.set(e.key, r.img); sync(); app.refresh(); } return; } if (e.key !== KEY && e.key !== null || busy || e.newValue === kept) return;
+    clearTimeout(timer); B = load() || { ...blank(), count: B.count, level: B.level }; if (!B.kids.length && !B.pasted.length) kept = ''; app.refresh(); if (!any(app.current()) && app.current() !== 'custom') app.show(B.base || app.all()[0].id); else sync();
+  }
+
   function face(i, r) { i.className = 'th'; i.textContent = ''; if (r) i.style.cssText = app.thumb(r); else { i.style.cssText = ''; i.classList.add('none'); i.append(el('span', { textContent: 'None' })); } }
   function sync() {
+    keep();
     const b = any(B.base), d = any(B.donor), solo = !d || d.text === b.text;
     for (const [id, r] of [['p-base', b], ['p-donor', d]]) { face($(id).querySelector('.th'), r); $(id).querySelector('strong').textContent = r ? r.name : 'Mutate on its own'; }
     $('br-how').textContent = solo ? 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
@@ -28,17 +53,18 @@ const Breeding = (() => {
       const r = any(id), k = B.kids.find(q => q.id === id), i = el('i', { className: 'th' }), n = el('button', { className: 'node' }, i, el('b', { textContent: k ? k.tag : r.name })); i.style.cssText = app.thumb(r); n.dataset.id = id; n.style.cssText = `left:${px}px;top:${py}px;width:${w}px;height:${h}px`; n.setAttribute('aria-label', r.name + (k ? '. ' + k.how + ' ' + k.what : ', first of its line')); if (id === now) { n.setAttribute('aria-current', 'true'); mark = [px, py]; }
       if (k) { const d = any(k.donor); n.append(el('span', { textContent: d ? '× ' + (B.kids.includes(d) ? d.tag : d.name) : 'mutation' }), el('em', { textContent: k.what })); line(k.base, id); if (d && pos.has(d.id)) line(d.id, id, 'd'); else if (d) { const f = el('i', { className: 'dn' }); f.style.cssText = app.thumb(d) + `;top:${w * .75 - 19}px`; f.style.backgroundSize = d.img ? 'cover' : '1080% auto'; n.append(f); } }
       else n.append(el('span', { textContent: 'start' }));
-      n.onclick = () => { full(false); app.show(id); }; inn.append(n);
+      n.onclick = () => { open(false); app.show(id); }; inn.append(n);
     }
     box.append(inn); box.scrollTop = top; box.scrollLeft = left; if (mark && box.clientWidth) { if (mark[0] < left || mark[0] + w > left + box.clientWidth - 32) box.scrollLeft = mark[0] + w / 2 - box.clientWidth / 2; if (mark[1] < top || mark[1] + h > top + box.clientHeight) box.scrollTop = mark[1] + h - box.clientHeight + 30; }
   }
-  function full(on) { if ($('fam-full').hidden === !on) return; $('fam-full').hidden = !on; if (on) { sync(); $('fam-x').focus(); } else app.touch(); }
+  function open(on) { if ($('fam-full').hidden === !on) return; $('fam-full').hidden = !on; if (on) { sync(); $('fam-x').focus(); } else app.touch(); }
 
   let busy = false; const tell = (t, bad) => { $('br-msg').textContent = t; $('br-msg').classList.toggle('bad', !!bad); };
+  const mark = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }; // stands for a genome in the lists of what was tried
   async function go() {
     if (busy) return; busy = true; $('go').disabled = true; tell('Growing an embryo'); await app.wait();
     try {
-      const b = any(B.base), d = any(B.donor), pair = b.text + '|' + (d ? d.text : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
+      const b = any(B.base), d = any(B.donor), pair = mark(b.text) + (d ? '-' + mark(d.text) : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
       const mum = B.kids.find(k => k.id === B.base), gen = mum ? mum.gen + 1 : 1, no1 = B.seq[gen] = Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length) + 1, tag = letter(gen) + no1, // a dropped creature's name is not used again
          line = mum ? mum.line : b.name, name = `${line} ${tag}`; let r;
       for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: B.level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
@@ -81,16 +107,16 @@ const Breeding = (() => {
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, get list() { return [...B.kids, ...B.pasted]; }, sync, full, state: () => B,
+    find, get list() { return all(); }, sync, full: open, state: () => B,
     open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
-    adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); return n.id; },
-    async init(a, kept) {
-      app = a; B = { ...blank(), ...(kept && Array.isArray(kept.kids) ? kept : {}) };
+    adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
+    async init(a, from) {
+      app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? from : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
       $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
       $('p-base').onclick = () => pick('base'); $('p-donor').onclick = () => pick('donor'); $('go').onclick = go; $('pick-back').onclick = back; $('pick-none').onclick = () => choose(null); $('pick-find').oninput = list; $('pick-use').onclick = use;
       $('pt-list').onclick = () => tab('list'); $('pt-text').onclick = () => tab('text'); $('pt-list').parentNode.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const k = $('pp-list').hidden ? 'list' : 'text'; tab(k); $('pt-' + k).focus(); } };
-      $('as-base').onclick = () => { B.base = app.current(); sync(); $('go').focus(); }; $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = drop; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => full(true); $('fam-x').onclick = () => { full(false); $('fam-open').focus(); };
+      $('as-base').onclick = () => { B.base = app.current(); sync(); $('go').focus(); }; $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = drop; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
     }
   };
 })();

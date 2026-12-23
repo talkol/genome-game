@@ -23,7 +23,7 @@ const Battle = (() => {
     const p = places(); radios($('bt-place'), [['land', 'Land', job || !p.land], ['water', 'Water', job]], arena(), k => { wish = k; sync(); }, 'Where they meet'); $('bt-where').textContent = p.wet.length ? `${p.wet.join(' and ')} can only breathe under water.` : '';
     const ready = rec(0) && rec(1); $('bt-go').disabled = !ready; $('bt-go').textContent = job ? 'Stop' : 'Start battle'; $('bt-go').classList.toggle('main', !job); $('bt-run').hidden = !job; const n = ready ? [...new Set([0, 1].filter(i => !Learning.get(rec(i).text)).map(i => rec(i).name))] : []; $('bt-note').hidden = !!job; $('bt-note').textContent = !ready ? 'A battle needs two creatures.' : n.length ? `${n.join(' and ')} will first learn to use ${n.length > 1 ? 'their bodies' : 'its body'}. That takes a few seconds.` : 'Both know their moves.';
   }
-  // choosing a creature: from the library, from the ones bred or pasted in this session, or from a pasted text
+  // choosing a creature: from the library, from the ones bred or pasted by the user, or from a pasted text
   function pick(i) { slot = i; cast[i].auto = false; $('bt-main').hidden = true; $('bp').hidden = false; $('bp-t').textContent = `Choose the ${HOLD[i].toLowerCase()} creature`; $('bp-find').value = ''; $('bp-msg').textContent = ''; $('bp-text').value = (rec(i) || { text: '' }).text; tab('list'); list(); $('bp-back').focus(); }
   const list = () => app.fill($('bp-list'), $('bp-find').value, cast[slot].id, choose);
   function back() { $('bp').hidden = true; $('bt-main').hidden = false; sync(); $('bt-' + slot).focus(); }

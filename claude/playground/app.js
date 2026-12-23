@@ -59,7 +59,7 @@
   const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(thumbs.jpg);background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
   function fill(box, q, now, pick) {
     const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
-    for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred in this session' : 'Pasted in this session'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
+    for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
     for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
@@ -86,6 +86,9 @@
     finally { [c.width, c.height] = was; if (cur) grow(); }
   }
   function grow() { const L = vals(); dev = Genome.develop(Genome.parse(cur.text), { curl: L.pose > .5 && !plain(cur) }); R.setBody(Body.build(dev, L)); loose = Player.loose(R.body.rig); if (act) loose.use(act.clip); builtFor = REBUILD.map(k => L[k]).join(); refit(); if (act) frameMove(); if (bud) stages(); touch(); }
+  async function redraw() { // pictures of your own creatures that found no room in the browser's storage
+    for (const r of Breeding.list) if (!r.img) { do await new Promise(ok => setTimeout(ok, 400)); while (guest || act || bud || document.hidden || !$('cmp').hidden || $('stage').hasAttribute('aria-busy')); if (r.img || !Breeding.find(r.id)) continue; r.img = await snap(r); document.querySelectorAll(`.list [data-id="${r.id}"] .th`).forEach(i => { i.style.cssText = thumb(r); }); Breeding.sync(); }
+  }
   let rt = 0; function rebuildSoon() { clearTimeout(rt); rt = setTimeout(() => { if (cur && R && REBUILD.map(k => vals()[k]).join() !== builtFor) grow(); }, 90); }
   const defView = () => cur && cur.view || [-.5, .14];
   function resetCam() { const [y, p] = defView(); cam = { yaw: y, pitch: p, zoom: 1, px: 0, py: 0 }; vel = [0, 0]; }
@@ -145,7 +148,7 @@
   function leave() { guest = null; panel('battle', true); rested(); resetCam(); size(); refit(); touch(); }
   function layer() { const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); return [g, W, H]; } // the flat drawing over the picture, wiped clean
   const drawCast = (shot, L, cast) => R.draw(shot.cam, L, { ...shot.opt, time: clock, dpr: ratio(), ss: fineness(-1), cast });
-  async function adopt(text) { const { notes, size, ...r } = describe(text), id = Breeding.adopt(r), p = Breeding.find(id); if (!p.img) p.img = await snap(p); buildList(); return id; }
+  async function adopt(text) { const { notes, size, ...r } = describe(text), id = Breeding.adopt(r), p = Breeding.find(id); if (!p.img) p.img = await snap(p); buildList(); Breeding.sync(); return id; }
 
   // ---- camera input
   let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0;
@@ -230,7 +233,7 @@
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
 
-  // ---- nothing is stored: a refresh starts over. This state is only handed across when the page itself is updated while open
+  // ---- only what was bred or pasted is stored (breeding.js). Otherwise a refresh starts over. This state is only handed across when the page itself is updated while open
   const state = () => ({ id: S.id, look: S.look, over: S.over, custom: S.custom, quality: S.quality, left: S.left, breed: S.breed, learn: S.learn, battle: S.battle, right: S.right, cam: { ...cam } });
   async function start(kept) {
     const s = kept && kept.id ? kept : null; try { localStorage.removeItem('genome-viewer-1'); } catch { } // left by earlier versions
@@ -242,12 +245,12 @@
     Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, adopt: () => { const id = Breeding.adopt(cur); const p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Breeding.sync(); buildList(); }); return id; }, show, snap, thumb, fill, plain, touch, wait, refresh: buildList, calm: () => still, describe: t => { const { notes, size, ...r } = describe(t); return r; } }, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker';
     Learning.init({ current: () => cur, thumb, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
-    Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
+    Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); Breeding.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
     buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
-    size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame);
+    size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame); redraw();
   }
   window.viewer = { S, show, setLook, state, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy')); }, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), draft: $('text').value }));
