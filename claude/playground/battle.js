@@ -144,12 +144,13 @@ const Battle = (() => {
     lines = lines.filter(Boolean); if (!lines.length) return; const b = B, e = el('div', { className: 'cry' + (hurt ? ' hurt' : '') }, ...lines.map(([t, c]) => el('b', { className: c, textContent: t }))); $('bt-words').append(e);
     if (!at) { const Q = Arena.points(b.actors[i]), [x, y, z] = [0, 1, 2].map(k => Arena.span(Q, k)); at = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0] + .7 * (z[1] - z[0])]; e.dataset.from = 'body'; } e.dataset.side = i; b.words.push({ e, at, far: e.dataset.from ? 0 : 1, shot: b.shot, t0: b.T });
   }
+  const SLANT = [.24, .16]; // how much of the padding round the words (style.css) stays empty, across and down, in parts of the letter size
   function shout(W, H, top, foot, P, quiet) { // They rise and fade on the way. They cover neither the bars nor the line of text. Where a blow lands so high that there is little room above it, they set out lower and to the side, and the words of two creatures stay one below the other
     const b = B, s = b.shot; b.words = b.words.filter(w => { if (w.shot === s && b.T - w.t0 < CRY) return true; w.e.remove(); return false; });
     const set = []; for (const o of b.words) {
-      const e = o.e, t = b.T - o.t0, p = P(o.at), w = e.offsetWidth, h = e.offsetHeight, em = parseFloat(getComputedStyle(e).fontSize), r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, u = quiet ? .3 : t / CRY, f = Math.min(1, t / .12), room = Math.max(0, low - top - h), rise = Math.min(room, em * 3.4, Math.max(em * 2, p[1] - r - top - h / 2)), y0 = clamp(p[1] - r, top + h / 2 + rise, low - h / 2), over = o.far * clamp((y0 + h / 2 - p[1]) / h + .2, 0, 1);
+      const e = o.e, t = b.T - o.t0, p = P(o.at), em = parseFloat(getComputedStyle(e).fontSize), w = e.offsetWidth - SLANT[0] * em, h = e.offsetHeight - SLANT[1] * em, r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, u = quiet ? .3 : t / CRY, f = Math.min(1, t / .12), room = Math.max(0, low - top - h), rise = Math.min(room, em * 3.4, Math.max(em * 2, p[1] - r - top - h / 2)), y0 = clamp(p[1] - r, top + h / 2 + rise, low - h / 2), over = o.far * clamp((y0 + h / 2 - p[1]) / h + .2, 0, 1);
       const x = clamp(p[0] + (o.far ? s.dir * (.5 * em * u + over * (w / 2 + r)) : 0), w / 2 + 12, W - w / 2 - 12); let y = y0 - rise * (.6 * u + .4 * u * u); for (const q of set) if (Math.abs(q.x - x) < (q.w + w) / 2 && y < q.y + (q.h + h) / 2) y = q.y + (q.h + h) / 2 + 4; set.push({ x, y, w, h });
-      e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - w / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
+      e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - e.offsetWidth / 2).toFixed(1)}px,${(y - e.offsetHeight / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
     }
   }
 
@@ -158,8 +159,8 @@ const Battle = (() => {
   function round() { const b = B, e = el('div', { id: 'bt-round', textContent: `ROUND ${b.st.turn}` }); if (b.round) b.round.e.remove(); $('bt-words').append(e); b.round = { e, t0: null }; }
   function swell(W, top, quiet) { // between the bars where there is room, else between the buttons on a low screen, else under the bars. Words that are still leaving a creature go first
     const b = B, o = b.round; if (!o) return; if (o.t0 === null) { if (b.words.length) return; o.t0 = b.now; } const t = b.now - o.t0, e = o.e; if (t >= TOLL) { e.remove(); b.round = null; return; }
-    const u = t / TOLL, size = quiet ? 1 : .3 + .7 * (1 - Math.pow(1 - Math.min(1, t / .75), 3)) + .12 * u, w = e.offsetWidth, h = e.offsetHeight, need = 1.12 * w + 24, box = i => $('bc-' + i).offsetWidth, l = line(), mid = l.right - l.left - box(0) - box(1), row = $('bt-top'), low = l.y - GAP, y = need < mid ? (row.offsetTop + top - 8) / 2 : 1.12 * h <= low && need < l.right - l.left - $('bt-leave').offsetWidth - $('bt-speed').offsetWidth ? (row.offsetTop + low) / 2 : top + .56 * h + 4;
-    e.style.opacity = (Math.min(1, t / .2) * clamp((TOLL - t) / .6, 0, 1)).toFixed(3); e.style.transform = `translate(${((W - w) / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${size.toFixed(4)})`;
+    const u = t / TOLL, size = quiet ? 1 : .3 + .7 * (1 - Math.pow(1 - Math.min(1, t / .75), 3)) + .12 * u, em = parseFloat(getComputedStyle(e).fontSize), w = e.offsetWidth - SLANT[0] * em, h = e.offsetHeight - SLANT[1] * em, need = 1.12 * w + 24, fit = Math.min(1, (W - 16) / (1.12 * w)) /* a long number stays on the screen */, box = i => $('bc-' + i).offsetWidth, l = line(), mid = l.right - l.left - box(0) - box(1), row = $('bt-top'), low = l.y - GAP, y = need < mid ? (row.offsetTop + top - 8) / 2 : 1.12 * h <= low && need < l.right - l.left - $('bt-leave').offsetWidth - $('bt-speed').offsetWidth ? (row.offsetTop + low) / 2 : top + .56 * h + 4;
+    e.style.opacity = (Math.min(1, t / .2) * clamp((TOLL - t) / .6, 0, 1)).toFixed(3); e.style.transform = `translate(${((W - e.offsetWidth) / 2).toFixed(1)}px,${(y - e.offsetHeight / 2).toFixed(1)}px) scale(${(fit * size).toFixed(4)})`;
   }
 
   return {

@@ -175,6 +175,7 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #bt{position:absolute;inset:0;overflow:hidden;pointer-events:none;--m:max(12px,env(safe-area-inset-bottom))}
 #bt :is(button,section){pointer-events:auto}
 #bt-words{position:absolute;inset:0;pointer-events:none}
+/* The slanted letters reach out of their box on the right, and Safari cuts off what does, so both kinds of words have a padding. battle.js: SLANT */.cry,#bt-round{padding:.08em .16em}
 .cry{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:.08em;font:400 clamp(38px,min(6vw,10vh),69px)/1 var(--shout);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;color:#5d5a5f;will-change:transform,opacity}
 .cry b{font-weight:inherit}.cry .n{font-size:.84em}.cry .m{font-size:.5em}
 #bt[data-deep] .cry{color:#46474d} /* gray on blue water and on green leaves */.cry.hurt,#bt[data-deep] .cry.hurt{color:#b21f29}#stage[data-ui=dark] .cry{color:#b3b0b6}#stage[data-ui=dark] .cry.hurt{color:#cf2a35}
