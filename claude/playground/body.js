@@ -269,7 +269,8 @@ const Body = (() => {
     const tex = new Float32Array(16 * 4 * Math.max(sets.length, 1));
     sets.forEach((m, r) => m.forEach((k, i) => { const o = (r * 16 + i * 3) * 4; tex.set([FORMS[k.form] || 0, k.count, k.width, k.phase, ...hsl(k.hue, k.sat, k.lum), k.alpha, k.sharp, k.jitter || 0, 0, 0], o); }));
     const feet = chains.filter(c => c.host && c.side !== 'mid').map(c => Math.min(...c.smp.map(s => s.p[2] - Math.min(s.w, s.h) * .9))), fz = feet.length ? Math.min(...feet) : 1e9, ground = fz < lo[2] + (hi[2] - lo[2]) * .3 ? fz : lo[2];
-    return { ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, mouths, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi, pins) };
+    const wit = dev.orgs.find(o => o.type === 'brain'), seat = wit && place(wit), mind = seat ? { id: wit.e.id, p: V.add(seat.S.p, seat.n, seat.rr * (1 - wit.o.depth)), r: (seat.S.w + seat.S.h) / 2 } : { id: els[0].id, p: els[0].p, r: (els[0].w[1] + els[0].h[1]) / 2 }; // where it thinks, and how big the head is there
+    return { mind, ground, data, stride: STRIDE, lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, new Uint32Array(v)])), marks: tex, markRows: sets.length, mouths, center, radius, lo, hi, hull, chains, els, shoulder, nv, rig: rig(dev, [lo[0], lo[1], ground], hi, pins) };
   }
 
   // ---- idle motion: breathing, swaying necks and tails, slow wingbeats

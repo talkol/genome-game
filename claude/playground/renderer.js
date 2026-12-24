@@ -68,7 +68,7 @@ class Renderer {
   }
   use(p, vals, tex) {
     const gl = this.gl; gl.useProgram(p.p); let n = 0;
-    for (const k in vals) { const u = p.u[k]; if (!u) continue; const v = vals[k]; switch (u[1]) { case gl.FLOAT: gl.uniform1f(u[0], v); break; case gl.INT: gl.uniform1i(u[0], v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u[0], v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u[0], v); break; case gl.FLOAT_MAT4: gl.uniformMatrix4fv(u[0], false, v); break; } }
+    for (const k in vals) { const u = p.u[k]; if (!u) continue; const v = vals[k]; switch (u[1]) { case gl.FLOAT: gl.uniform1f(u[0], v); break; case gl.INT: gl.uniform1i(u[0], v); break; case gl.FLOAT_VEC2: gl.uniform2fv(u[0], v); break; case gl.FLOAT_VEC3: gl.uniform3fv(u[0], v); break; case gl.FLOAT_VEC4: gl.uniform4fv(u[0], v); break; case gl.FLOAT_MAT4: gl.uniformMatrix4fv(u[0], false, v); break; } }
     for (const k in tex) { if (!p.u[k]) continue; gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, tex[k]); gl.uniform1i(p.u[k][0], n++); }
   }
   quad(t, p, vals, tex) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(0, 0, t ? t.w : this.cv.width, t ? t.h : this.cv.height); gl.disable(gl.DEPTH_TEST); this.use(p, vals, tex); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
@@ -117,7 +117,7 @@ class Renderer {
     } else if (L.aa > 0 && L.pixel < .01) { this.quad(dst, this.p.aa, { uRes: [W, H] }, { uS: src.t[0] }); swap(); }
     if (L.bloom > .01) { const s = 1.5; this.quad(T.q2, this.p.blur, { uDir: [s / T.q1.w, 0], uCut: L.night > .5 ? .72 : 1.02 }, { uS: src.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); this.quad(T.q2, this.p.blur, { uDir: [s * 2.6 / T.q1.w, 0], uCut: 0 }, { uS: T.q1.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s * 2.6 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
-    this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });
+    this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast, uRipple: opt.ripple || [0, 0, 0, 0] /* a wave that bends the picture: its middle, its radius as a part of the height, its strength */ }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });
   }
   turn(M, v) { return [0, 1, 2].map(i => M[0][i] * v[0] + M[1][i] * v[1] + M[2][i] * v[2]); } // from the tilted scene back to the body's own axes
   // from a place in the scene to CSS pixels of a canvas w by h

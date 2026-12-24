@@ -394,10 +394,11 @@ in vec2 uv;out vec4 o;uniform sampler2D uS;uniform vec2 uDir;uniform float uCut;
 void main(){vec4 c=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 s=texture(uS,uv+uDir*float(i));if(uCut>.01){float l=max(s.r,max(s.g,s.b));s.a=smoothstep(uCut,uCut+(1.021-uCut)*1.6+.001,l);s.rgb=max(s.rgb-1.02,0.)*2.2+s.rgb*(uCut<1.?1.1:.35)*s.a;} /* uCut: how bright a thing has to be to shine */c+=s*w;t+=w;}o=c/t;}`;
 
   const finalFS = HEAD + NOISE + `
-in vec2 uv;out vec4 o;uniform sampler2D uS,uBlur,uSoftT,uA1,uB1;uniform vec2 uRes,uOut;uniform float uBloom,uDof,uVig,uGrain,uPaperAmt,uCa,uMis,uPixel,uDpr,uSS,uClear,uTime,uContrast;
+in vec2 uv;out vec4 o;uniform sampler2D uS,uBlur,uSoftT,uA1,uB1;uniform vec2 uRes,uOut;uniform float uBloom,uDof,uVig,uGrain,uPaperAmt,uCa,uMis,uPixel,uDpr,uSS,uClear,uTime,uContrast;uniform vec4 uRipple;
+vec2 bend(vec2 u){if(uRipple.w<=0.)return u;vec2 a=vec2(uOut.x/uOut.y,1),e=(u-uRipple.xy)*a;float r=length(e)+1e-5,k=(r-uRipple.z)/(.16*uRipple.z+.018);return u+e/r/a*sin(k*2.6)*exp(-k*k)*uRipple.w;} // a wave that runs through the picture
 vec3 samp(vec2 u){vec2 h=.25*uSS/uRes;return .25*(texture(uS,u+h).rgb+texture(uS,u-h).rgb+texture(uS,u+vec2(h.x,-h.y)).rgb+texture(uS,u+vec2(-h.x,h.y)).rgb);}
-void main(){vec2 u=uv;vec3 c;
-  if(uPixel>.01){float n=mix(2.,7.,uPixel)*uDpr;u=(floor(gl_FragCoord.xy/n)+.5)*n/uOut;vec2 h=n*.25/uOut;vec3 a=texture(uS,u+h).rgb,b=texture(uS,u-h).rgb,d=texture(uS,u+vec2(h.x,-h.y)).rgb,e=texture(uS,u+vec2(-h.x,h.y)).rgb;vec3 lo=min(min(a,b),min(d,e));c=mix((a+b+d+e)*.25,lo,.45);vec2 g=mod(floor(gl_FragCoord.xy/n),2.);float di=(g.x*2.+g.y*3.-g.x*g.y*4.)/4.-.375;c=floor(c*14.+.5+di*.8)/14.;}
+void main(){vec2 u=bend(uv);vec3 c;
+  if(uPixel>.01){float n=mix(2.,7.,uPixel)*uDpr;u=bend((floor(gl_FragCoord.xy/n)+.5)*n/uOut);vec2 h=n*.25/uOut;vec3 a=texture(uS,u+h).rgb,b=texture(uS,u-h).rgb,d=texture(uS,u+vec2(h.x,-h.y)).rgb,e=texture(uS,u+vec2(-h.x,h.y)).rgb;vec3 lo=min(min(a,b),min(d,e));c=mix((a+b+d+e)*.25,lo,.45);vec2 g=mod(floor(gl_FragCoord.xy/n),2.);float di=(g.x*2.+g.y*3.-g.x*g.y*4.)/4.-.375;c=floor(c*14.+.5+di*.8)/14.;}
   else c=samp(u);
   if(uMis>.01){vec2 d=vec2(1.6,-1.1)*uMis*uDpr/uOut*1.4;vec3 a=samp(u+d),b=samp(u-d*.8);c=vec3(a.r,c.g,b.b);}
   if(uCa>.01){vec2 d=(u-.5)*uCa*.012;c.r=samp(u+d).r;c.b=samp(u-d).b;}

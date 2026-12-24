@@ -12,9 +12,9 @@ const Arena = (() => {
     const { rig, els } = body, { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
     for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); }
     const strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
-    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0, silk: null, tied: false, tie: 0 };
+    return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0, silk: null, tied: false, tie: 0, daze: 0, lift: null };
   }
-  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = null; a.w = a.gape = a.tie = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
+  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = a.lift = null; a.w = a.gape = a.tie = a.daze = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
 
   // puts a body into the pose it has T seconds into the shot. time and idle: the clock and the strength of its idle movement, dt: seconds since the last frame, null for a look ahead
   function pose(a, T, time = 0, idle = 0, dt = null) {
@@ -29,15 +29,18 @@ const Arena = (() => {
   function act(a, T, time = 0, idle = 0, dt = null) {
     const { rig, body, track: k } = a; let play = null, go = [0, 0, 0]; a.w = a.gape = 0; a.state = null; let X = null;
     if (k && T >= k.t0) {
-      const c = k.clip, len = Player.length(c), t = T - k.t0, s = Player.at(c, Math.min(t, len + Player.REST - .002), a.n); a.w = ease(t / .28) * (1 - ease((t - len - .3) / .5)); if (k.part) { s.go = s.go.map(v => v * k.part); s.off = s.off.map(v => v * k.part); } a.state = s; go = s.go.slice(); if (k.pass && t > k.pass.at) { const p = k.pass; if (p.back) go[0] = p.from - .5 * (go[0] - p.from); go[1] += p.side * ease((t - p.at) / .55); } if (dt) a.loose.step(s, dt); a.gape = (s.mouth || 0) * a.w; a.lips = s.lips; play = { ...s, w: a.w, size: c.size, shell: c.tuck, loose: dt === null ? null : a.loose };
+      const c = k.clip, len = Player.length(c), t = T - k.t0, s = Player.at(c, Math.min(t, len + Player.REST - .002), a.n); a.w = ease(t / .28) * (1 - ease((t - len - .3) / .5)); if (k.part) { s.go = s.go.map(v => v * k.part); s.off = s.off.map(v => v * k.part); if (k.stay) s.root = s.root.map((v, i) => i < 2 ? .25 * v : v); } a.state = s; go = s.go.slice(); if (k.pass && t > k.pass.at) { const p = k.pass; if (p.back) go[0] = p.from - .5 * (go[0] - p.from); go[1] += p.side * ease((t - p.at) / .55); } if (dt) a.loose.step(s, dt); a.gape = (s.mouth || 0) * a.w; a.lips = s.lips; play = { ...s, w: a.w, size: c.size, shell: c.tuck, loose: dt === null ? null : a.loose };
       const g = k.aim ? ease((t - k.aim.from) / (k.aim.to - k.aim.from)) * (1 - ease((t - k.aim.until) / .5)) : 0;
       if (g > .001) { // reach up or down by bending the joints between the part that strikes and the trunk, and hold the trunk where it was
         const o = 12 * k.aim.anchor, A = Array.from(rig.pose(time, idle, { ...play, loose: null }).subarray(o, o + 12)), q = s.angles.slice(); for (const [i, v] of k.aim.turns) q[i] += v * g; play.angles = q; X = mul(A, back(rig.pose(time, idle, play).subarray(o, o + 12)));
       }
     }
-    const raw = X ? rig.pose(time, idle * (1 - a.w), play) : rig.pose(time, idle, play); let dx = 0, tip = 0;
+    const raw = X ? rig.pose(time, idle * (1 - a.w), play) : rig.pose(time, idle, play); let dx = 0, tip = 0, roll = 0, turn = 0;
     if (a.shove && T > a.shove.t0) { const u = T - a.shove.t0, v = a.shove; dx = v.far * ease(u / .13) * (1 - .4 * ease((u - .18) / .6)); tip = v.spin * Math.sin(u * 13) * Math.exp(-u * 4.5); } // knocked back
-    const c = body.center, h = c[2] - body.ground, z = about(a.face, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h), z), mul(about(0, tip, 0), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
+    if (a.daze && idle) { const k = a.daze * (1 - a.w) * Math.min(1, 2 * idle); tip += .035 * k * Math.sin(1.9 * time); roll = .05 * k * Math.sin(1.3 * time + 1); turn = .09 * k * Math.sin(1.1 * time); } // it sways, with its head spinning
+    let raised = 0; if (a.lift) { const v = a.lift, u = T - v.hit, f = Powers.rise(u, a.wet); raised = v.high * f * (1 + .06 * Math.sin(4.6 * u)); tip += f * v.spin * (.5 + Math.sin(2.1 * u)); roll += f * .16 * Math.sin(1.7 * u + 1); if (a.wet && v.deep) raised -= v.deep * (u < 0 ? ease((u + Powers.DROP(true)) / Powers.DROP(true)) ** 2 : 1 - ease(u / 1.5)); else if (u > 0 && u < .26 && !v.dead) raised += .09 * v.high * Math.sin(Math.PI * u / .26); } // in the grip of another: up, held there, and down
+
+    const c = body.center, h = c[2] - body.ground, z = about(a.face + turn, 0, 0), g = app(z, go); if (k && k.hop) { const t = T - k.t0, j = k.hop; g[2] += j.high * ease((t - j.at + j.time) / j.time) * (1 - ease((t - j.at - .06) / j.time)); } let W = mul(mul(shift(a.at[0] + g[0] + dx, a.at[1] + g[1], a.alt + g[2] + h + raised), z), mul(about(0, tip, roll), shift(-c[0], -c[1], -c[2]))); if (X) W = mul(W, X);
     const put = () => { a.world = W; const B = a.bones; for (let i = 0; i < a.n; i++) { const o = 12 * i; for (let r = 0; r < 12; r += 4) { const x = W[r], y = W[r + 1], w = W[r + 2]; for (let j = 0; j < 4; j++) B[o + r + j] = x * raw[o + j] + y * raw[o + 4 + j] + w * raw[o + 8 + j] + (j === 3 ? W[r + 3] : 0); } } }; put();
     if (play) { const dip = -.07 * a.size - points(a).reduce((m, p) => Math.min(m, p[2]), 1e9); if (dip > 0) { W = mul(shift(0, 0, dip), W); put(); } } // no move pushes a body into the ground
     return a;
@@ -60,15 +63,39 @@ const Arena = (() => {
   }
   const middle = P => [0, 1, 2].map(i => { const [a, b] = span(P, i); return (a + b) / 2; }), reach = P => { const c = middle(P); return Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]))); };
 
+  const mind = a => worn(a.bones, [0, 0, 0, a.body.mind.id * 12, 0, 0, 1, 0, 0], a.body.mind.p); // where its brain is
+  // how the other body stands when it is hit. Something that dodges in time has left; something that dodges too late is still there
+  function answer(B, d) {
+    const slip = !!(d && (d.scroll || d.turn || d.rise || d.repeat)), dl = d ? Player.length(d) : 0; let ready = .5 * dl; if (slip) { const far = u => { const s = Player.at(d, u * dl, B.n); return Math.hypot(...s.go.map((v, i) => v + s.off[i])); }; let m = 0; for (let i = 0; i <= 20; i++) m = Math.max(m, far(i / 20)); for (let i = 0; i <= 20; i++) if (far(i / 20) > .7 * m) { ready = i / 20 * dl; break; } } return { slip, dl, ready, held: !!d && !slip };
+  }
+  // when each of them starts, so that the blow falls H seconds into the attack
+  function begin(A, B, H, d, { slip, held, ready }, out) {
+    const lead = .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } A.track.t0 = t0; B.track = d ? { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 } : null; return { t0, b0, hit: t0 + H }; // a dodge that comes too late does not get far
+  }
+  // ---- an attack from a distance: a blast at the mind, or a grip that lifts the other and throws it down. Nobody has to touch anybody: there is only a gap to keep between them
+  function afar(A, B, out, arena) {
+    clear(A); clear(B); const c = out.attack.move.clip, d = out.defence && out.defence.move.clip, len = Player.length(c), H = c.hit * len, lift = c.fx.type === 'lift', dir = A.side ? -1 : 1, wet = arena === 'water', ratio = B.size / A.size, foe = answer(B, d); for (const a of [A, B]) { a.wet = wet; if (wet && a.swims) a.alt = float(a); }
+    A.track = { clip: c, t0: 0 }; pose(A, H); pose(B, 0); const P = points(B), [x0, x1] = span(P, 0), [y0, y1] = span(P, 1), [z0, z1] = span(P, 2), [a0, a1] = span(points(A), 0), gap = .34 * A.size + (lift ? .16 : .1) * Math.min(B.size, 3 * A.size); A.at = [dir > 0 ? x0 - gap - a1 : x1 + gap - a0, 0]; if (wet && A.swims) A.alt += clamp((z0 + z1) / 2 - A.alt, -.1 * A.size, 1.5 * A.size);
+    const { t0, b0, hit } = begin(A, B, H, d, foe, out), q = Math.min(1, out.part / FULL), spot = [(x0 + x1) / 2 - (out.landed || foe.slip ? 0 : dir * .75 * (x1 - x0)), (y0 + y1) / 2], high = Math.min(.55 * B.size, .4 * B.size + .5 * A.size) * (1 - .4 * (out.blocked || 0) / 100);
+    if (lift) { if (out.landed) B.lift = { hit, high, deep: wet ? .92 * z0 : 0, dead: out.down === B.side, spin: .2 * dir }; } else if (out.damage) B.shove = { t0: hit + .03, far: dir * B.size * .02, spin: .05 + .09 * q }; else if (!foe.slip) B.shove = null;
+    if (out.down === B.side) B.fall = hit + .16; const fell = B.fall !== null, end = Math.max(t0 + len + .5, d ? b0 + foe.dl * .9 : 0, hit + (lift ? 1.9 : 1.6), fell ? hit + (wet ? 3 : 2.3) : 0); for (const a of [A, B]) if (a.track) a.loose = Player.loose(a.rig).use(a.track.clip);
+    const head = (pose(B, t0), mind(B)), at = (pose(B, hit), lift ? [spot[0], y0, .3 * (z1 - z0)] : out.landed ? mind(B) : head), see = (a, T) => points(pose(a, T)), top = lift && out.landed ? see(B, hit - .4) : [], face = see(B, hit).filter(p => Math.hypot(...p.map((v, i) => v - at[i])) < Math.max(.55 * A.size, 2.2 * B.body.mind.r)), me = [...see(A, t0 + .3 * H), ...see(A, hit)], near0 = P => P.filter(p => Math.hypot(p[0] - spot[0], p[1] - spot[1]) < .9 * B.size + .9 * A.size), all = [...me, ...see(B, t0), ...near0(see(B, hit)), ...top], then = [...all, ...see(A, end), ...near0(see(B, hit + .4)), ...near0(see(B, end))]; // whoever jumps far away may leave the picture
+    // first the attacker alone, while it gathers its strength, then the two of them until it is over
+    const near = thin([...see(A, hit), ...(lift ? see(B, hit + .3) : face)]), both = thin(all), wide = thin(then), track = [[.1, thin(see(A, t0))], [t0 + .3 * H, thin(see(A, t0 + .3 * H))], [t0 + .52 * H, both], [hit + .05, both], ...(out.landed && !fell ? [[hit + .75, near]] : [[hit + .6, wide]])];
+    pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at, track, close: 3, still: both, then, base: middle(then), scale: reach(then), pitch: .05, yaw: -dir * (.3 + .3 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short: 0, kind: 'mind', aimed: 0, slip: foe.slip, power: { lead: H, spot, r: Math.max(.3 * (x1 - x0), .5 * (y1 - y0), .25 * A.size), tall: z1 - z0, high, head } };
+  }
+  // a confused creature starts its attack, and strikes itself. It does so where they face each other. Returns when that is
+  function oops(s, a, out, T) {
+    const c = out.attack.move.clip, hit = T + (c.hit ?? c.fx.at ?? .5) * Player.length(c), way = a.side ? 1 : -1; a.track = { clip: c, t0: T, part: .08, stay: 1 }; a.loose = Player.loose(a.rig).use(c); pose(a, hit); s.dir = way; s.oops = { a, hit, at: mind(a), damage: out.backPart, way }; a.shove = { t0: hit, far: way * a.size * .06, spin: .2 }; pose(a, T); if (out.down === a.side) a.fall = hit + .2; return hit;
+  }
+
   // ---- one attack. out: what Fight.act returned. Sets both actors up and returns the times and the views
   function stage(A, B, out, arena) {
-    clear(A); clear(B); const c = out.attack.move.clip, d = out.defence && out.defence.move.clip, len = Player.length(c), fx = c.fx, H = (fx.at ?? c.hit ?? .5) * len + (fx.type === 'spray' ? .28 : 0), dir = A.side ? -1 : 1, wet = arena === 'water', small = Math.min(A.size, B.size), ratio = B.size / A.size;
+    if (/psi|lift/.test(out.attack.move.clip.fx.type)) return afar(A, B, out, arena); clear(A); clear(B); const c = out.attack.move.clip, d = out.defence && out.defence.move.clip, len = Player.length(c), fx = c.fx, H = (fx.at ?? c.hit ?? .5) * len + (fx.type === 'spray' ? .28 : 0), dir = A.side ? -1 : 1, wet = arena === 'water', small = Math.min(A.size, B.size), ratio = B.size / A.size;
     for (const a of [A, B]) { a.wet = wet; if (wet && a.swims) a.alt = float(a); } A.track = { clip: c, t0: 0 }; pose(A, H);
     // which way it strikes: some bite or spray with the far end, and then have to turn their back
     const L = A.rig.tip(fx.from, fx.end ?? 1); if (fx.type === 'spray' ? fx.end !== 0 : /hit|poison/.test(fx.type) && L[0] - (A.body.center[0] + A.state.off[0]) > .12 * A.size) { A.face += Math.PI; pose(A, H); }
-    // how the other body stands when it is hit. Something that dodges in time has left; something that dodges too late is still there
-    const slip = d && (d.scroll || d.turn || d.rise || d.repeat), dl = d ? Player.length(d) : 0, held = d && !slip; let ready = .5 * dl; if (slip) { const far = u => { const s = Player.at(d, u * dl, B.n); return Math.hypot(...s.go.map((v, i) => v + s.off[i])); }; let m = 0; for (let i = 0; i <= 20; i++) m = Math.max(m, far(i / 20)); for (let i = 0; i <= 20; i++) if (far(i / 20) > .7 * m) { ready = i / 20 * dl; break; } }
-    if (d) B.loose.use(d); if (held) { B.track = { clip: d, t0: 0 }; pose(B, ready); } else pose(B, 0); let Q = points(B); let [low, high] = span(Q, 2); const [near, far] = dir > 0 ? span(Q, 0) : span(Q, 0).reverse(), deep = Math.abs(far - near);
+    const foe = answer(B, d), { slip, dl, held, ready } = foe; if (d) B.loose.use(d); if (held) { B.track = { clip: d, t0: 0 }; pose(B, ready); } else pose(B, 0); let Q = points(B); let [low, high] = span(Q, 2); const [near, far] = dir > 0 ? span(Q, 0) : span(Q, 0).reverse(), deep = Math.abs(far - near);
     // the point of the attacker that has to arrive
     let tip = spot(A, fx.from, fx.end ?? 1), skin = points(A); const front = () => skin.reduce((m, p) => dir * p[0] > dir * m[0] ? p : m); let kind = 'touch';
     if (fx.type === 'spray') { tip = [tip[0] + dir * .72 * Math.min(fx.reach, 1) * A.size, tip[1], tip[2] - .1 * A.size * Math.min(fx.reach, 1)]; kind = 'far'; } else if (fx.type === 'zap') { const f = front(); tip = [f[0] + dir * .16 * A.size, f[1], f[2]]; kind = 'far'; } else if (fx.type === 'squeeze') { const [a, b] = span(skin, 1), w = b - a; if (B.size < 1.1 * w) { tip = middle(skin); kind = 'coil'; } else tip = front(); }
@@ -94,8 +121,7 @@ const Arena = (() => {
     if (kind === 'touch' && Math.abs(hitAt[2] - tip[2]) > .4 * A.size) { // hardly anything to strike at this height: go for the nearest part of the other body, however far up that is
       const n = Q.reduce((m, q) => Math.abs(q[2] - tip[2]) < Math.abs(m[2] - tip[2]) ? q : m), p = [n[0], n[1], Math.max(n[2], tip[2])], up = Math.max(0, p[2] - tip[2]), high = (A.track.hop ? A.track.hop.high : 0) + up; A.track.hop = { high, at: H, time: Math.min(.9 * H + .1, .34 * Math.max(1, Math.sqrt(high / A.size))) }; tip = [tip[0], tip[1], tip[2] + up]; hitAt = p; off = [p[0] - tip[0], p[1] - tip[1]];
     }
-    // when each of them starts
-    const lead = .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } const hit = t0 + H; A.at = off; A.track.t0 = t0; if (d) B.track = { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 }; else B.track = null; // a dodge that comes too late does not get far
+    A.at = off; const { t0, b0, hit } = begin(A, B, H, d, foe, out);
     // a miss stops short of the skin, and a dodge has to clear it
     let short = 0; if (!out.landed) { pose(A, hit); pose(B, hit); const P = points(B), t = kind === 'touch' ? [spot(A, fx.from, fx.end ?? 1)] : [hitAt], gap = Math.min(...P.map(p => Math.hypot(...p.map((v, i) => v - t[0][i])))), want = (slip ? .1 : .24) * small + .02 * A.size; if (gap < want || !slip) short = Math.max(0, slip ? want - gap : want); A.at = [off[0] - dir * short, off[1]]; if (!slip && B.size < 6 * A.size) B.shove = { t0: hit - .12, far: dir * .07 * B.size, spin: .05 * dir }; }
     else if (out.damage) { const q = Math.min(1, out.part / FULL), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
@@ -172,16 +198,24 @@ const Arena = (() => {
     });
   }
 
-  function effects(g, W, H, { shot: s, T, cast, project, arena, out, dark, weight, time = T }) {
+  function effects(g, W, H, { shot: s, T, cast, project, arena, out, dark, night, weight, time = T }) {
     const px = q => { const m = q.map((v, i) => v), a = project(m), k = s.scale / 4, f = [[k, 0, 0], [0, k, 0], [0, 0, k]].map(d => { const b = project(m.map((v, i) => v + d[i])); return Math.hypot(b[0] - a[0], b[1] - a[1]) / k; }); return Math.max(...f); };
     if (arena === 'water') Player.draw(g, W, H, { clip: { place: 'water', size: 1.1 * s.scale, fx: null }, state: { go: [0, 0, 0], u: 0, after: 0 }, t: time, project, tip: null, count: 0, centre: s.base, unit: px(s.base), w: 1, dark, weight });
     const done = out && out.damage ? clamp(out.part / FULL, .02, 1) : 0, v = clamp(Math.min(W, H) / 640, .62, 1.25); for (const a of cast) {
-      if (!a.state) continue; const c = a.track.clip, by = out && out.by === a.side, f = c.fx && (by ? !/hit|poison|squeeze/.test(c.fx.type) ? { ...c.fx, power: out.landed ? done : .15 } : null : c.fx), m = a.body.center; if (!f && !c.swoop && !c.rise && !c.dash) continue;
+      if (!a.state || !a.track) continue; const c = a.track.clip, by = out && out.by === a.side, f = s.oops && s.oops.a === a ? null : c.fx && (by ? !/hit|poison|squeeze/.test(c.fx.type) ? { ...c.fx, power: out.landed ? done : .15 } : null : c.fx), m = a.body.center; if (!f && !c.swoop && !c.rise && !c.dash) continue;
       Player.draw(g, W, H, { clip: { ...c, fx: f, place: c.swoop || c.rise ? c.place : 'land' }, state: a.state, t: T - a.track.t0, project: p => project(app(a.world, p)), tip: a.rig.tip, count: a.n, centre: [m[0] + a.state.off[0] * .6, m[1] + a.state.off[1] * .6, m[2] + a.state.off[2] * .6], unit: px(a.world ? app(a.world, m) : m), w: a.w, dark, weight });
     }
+    // the powers of aliens, and what they leave behind
+    let ripple = null; for (const a of cast) {
+      const k = a.track, f = k && k.clip.fx; if (a.daze > 0 && a.world && a.fall === null) Powers.daze(g, { project, at: mind(a), r: a.body.mind.r, t: time, k: a.daze, v }); if (!f || !Powers.KINDS[f.type] || s.oops && s.oops.a === a) continue;
+      if (f.type === 'field') Powers.field(g, { pts: points(a).map(project), u: (T - k.t0) / Player.length(k.clip), t: T, v, hit: out && out.landed && !out.attack.mind ? project(s.at) : null, q: T - s.hit });
+      else if (s.power && out && out.by === a.side) { const foe = cast.find(b => b !== a), p = s.power, o = { d: T - s.hit, lead: p.lead, project, src: f.all.map(i => spot(a, i, 1)), S: a.size, v, landed: out.landed }; ripple = f.type === 'psi' ? Powers.psi(g, W, H, { ...o, to: out.landed ? mind(foe) : p.head, r: foe.body.mind.r }) : Powers.lift(g, W, H, { ...o, spot: p.spot, r: p.r, tall: p.tall, mid: out.landed ? middle(points(foe))[2] : null, high: p.high, wet: arena === 'water', body: out.landed, night }); }
+    }
+    if (s.oops) { const o = s.oops, q = T - o.hit, [x, y] = project(o.at), u = px(o.at); if (q > 0 && q < .46) Player.impact(g, x, y, Math.min(clamp(.16 * o.a.size * u, 16, 60), 60) * v, (2 + 2 * clamp(o.damage / FULL, 0, 1)) * v * (weight || 1), q, 5, false, dark ? '#eef4f6' : '#34262f'); Player.blood(g, { at: o.at, out: o.way, damage: o.damage, q, size: s.scale, wet: arena === 'water', project, v, weight, seed: 7 }); }
     for (const a of cast) if (a.tie > 0 && a.world) bind(g, a, cast, { project, v, weight, unit: px(app(a.world, a.body.center)) });
-    if (out && out.landed) for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
+    if (out && out.landed && !out.attack.mind) /* a thought breaks no skin */ for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
+    return ripple && [ripple[0] / W, 1 - ripple[1] / H, ripple[2] / H, ripple[3]]; // for the renderer: the picture bends there
   }
-  return { shot, effects, threads, surface, actor, pose, spot, points, span, standoff, stage, STAND, clear, app, ease };
+  return { shot, effects, threads, surface, actor, pose, spot, points, span, standoff, stage, oops, mind, STAND, clear, app, ease };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;

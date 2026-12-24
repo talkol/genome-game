@@ -176,6 +176,6 @@ const Player = (() => {
   function around(c, tip, centre) {
     const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; return [];
   }
-  return { rnd, thread, at, loose, draw, blood, drops, length, around, REST };
+  return { rnd, pen, puff, blob, oval, impact, thread, at, loose, draw, blood, drops, length, around, REST };
 })();
 if (typeof module !== 'undefined') module.exports = Player;

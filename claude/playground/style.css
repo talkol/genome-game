@@ -46,8 +46,9 @@ canvas#view:active{cursor:grabbing}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #was{position:absolute;left:0;top:0;pointer-events:none}#was[hidden]{display:none}
 #top{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:8px;pointer-events:none}
-#top>*{pointer-events:auto}#top .gap{flex:1;pointer-events:none;display:grid;place-items:center;min-width:0}
+#top>*{pointer-events:auto}#top .gap{flex:1;pointer-events:none;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-width:0}
 #playing{max-width:100%;pointer-events:auto;display:flex;align-items:center;gap:8px;font:500 18px/1.2 var(--serif)}#playing span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#playing svg{flex:none;width:16px;height:16px}#playing:disabled{opacity:1;border-color:transparent;background:none}#playing:disabled svg{display:none}
+@media(max-width:520px){#playing{font-size:16px;line-height:1.05;gap:6px;padding-block:3px}#playing span{white-space:normal;text-align:center;text-wrap:balance}}@media(max-width:350px){#playing svg{display:none}#playing{font-size:14px;padding-inline:6px}} /* a long name takes two lines */
 #top button,#styles button{background:var(--glass);border-color:var(--gl);color:var(--on)}
 #top .ic{width:44px;padding:0}
 #foot{z-index:0;position:absolute;left:0;right:0;bottom:0;padding:0 0 calc(12px + env(safe-area-inset-bottom));text-align:center;color:var(--on);pointer-events:none}
