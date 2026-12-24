@@ -60,9 +60,9 @@ const Battle = (() => {
 
   // ---- the course of a battle
   async function play(b) {
-    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand(); say(`${b.name[0]} meets ${b.name[1]}`); turn(); await fade(0, .8); await pass(.7);
+    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; b.round = null; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand(); say(`${b.name[0]} meets ${b.name[1]}`); await fade(0, .8); if (!alive()) return; round(); await pass(TOLL + .1);
     while (alive()) {
-      turn(); b.plan = [{}, {}]; b.open = false; const picks = []; say('');
+      b.plan = [{}, {}]; b.open = false; const picks = []; say('');
       for (const i of [0, 1]) { if (b.who[i] === 'player') { picks[i] = await ask(i); if (!alive()) return; } } for (const i of [0, 1]) if (b.who[i] === 'computer') picks[i] = Fight.choose(st, i, rnd);
       b.plan = picks.map(p => ({ ...p })); b.open = true; const f = Fight.order(st, rnd), both = picks[0].attack && picks[1].attack; cards(); say(picks[0].attack || picks[1].attack ? both ? `${b.name[f]} is quicker this time` : '' : 'Both catch their breath'); if (!picks[0].attack && !picks[1].attack) orbit(false); await pass(both ? 1.7 : 1.4); if (!alive()) return;
       for (const i of [f, 1 - f]) {
@@ -73,10 +73,10 @@ const Battle = (() => {
       await calmly(); if (!alive()) return; b.plan = [{}, {}]; cards(); say(''); // the turn ends: poison and wounds first, then rest
       const hurt = Fight.finish(st); if (hurt.length) { const seen = {}; for (const [i, k, n] of hurt) { const s = seen[i] ||= { n: 0, why: [] }; s.n += n; s.why.push(Fight.MARKS[k][0]); } for (const i in seen) { cry(+i, [[`−${seen[i].n}`, 'n'], [seen[i].why.join(', '), 'm']], { hurt: true }); tween(+i, 'health', st.side[i].health, .6); } await pass(1.1); if (!alive()) return; }
       marks(); const end = Fight.over(st); if (end) { st.side.forEach((s, i) => { if (s.health <= 0) b.actors[i].fall = b.T; }); await pass(1.6); if (alive()) over(end); return; }
-      Fight.recover(st); say('Catching their breath'); $('bt').dataset.rest = 'on'; st.side.forEach((s, i) => { tween(i, 'energy', s.energy, 1.8); for (const g in s.glands) tween(i, g, s.glands[g], 1.8); }); await pass(BREATH); if (!alive()) return; delete $('bt').dataset.rest;
+      Fight.recover(st); say('Catching their breath'); round(); $('bt').dataset.rest = 'on'; st.side.forEach((s, i) => { tween(i, 'energy', s.energy, 1.8); for (const g in s.glands) tween(i, g, s.glands[g], 1.8); }); await pass(BREATH); if (!alive()) return; delete $('bt').dataset.rest;
     }
   }
-  const turn = () => { $('bt-turn').textContent = `Turn ${B.st.turn}`; }, marks = () => { B.marks = B.st.side.map(f => ({ ...f.marks })); cards(); };
+  const marks = () => { B.marks = B.st.side.map(f => ({ ...f.marks })); cards(); };
   async function stand() { B.turn = null; B.shot = Arena.standoff(B.actors[0], B.actors[1], B.where); B.out = null; B.phase = 'stand'; B.T = 0; B.cut = true; }
   async function calmly() { if (B.phase === 'stand') return; const b = B; await fade(1, .3); if (B !== b) return; await stand(); orbit(true); await fade(0, .45); } // back to where they face each other
   // While they catch their breath the camera goes slowly round them. After an attack it comes in from one side, the next time from the other, and settles where the next move is chosen; if they have been standing there already it goes out and back
@@ -94,7 +94,7 @@ const Battle = (() => {
     const foeName = b.name[1 - i], left = k => out.marks.filter(m => m[0] === k).map(m => [Fight.MARKS[m[1]][0], 'm']); if (out.landed) { cry(1 - i, [out.critical && [`${out.critical} hit`, 'c'], [`−${out.damage}`, 'n'], ...left(1 - i)], { hurt: true, at: b.shot.at }); tween(1 - i, 'health', st.side[1 - i].health, .45); say(out.down === 1 - i ? `${a.name} ${out.critical ? `strikes the ${out.critical} and ` : ''}brings ${foeName} down` : `${a.name} hits ${out.critical ? `the ${out.critical} ` : ''}for ${out.damage}${out.blocked ? `, ${out.blocked}% blocked` : ''}${out.scared ? ', held back in fright' : ''}`); } else { cry(1 - i, [[out.end === 'evaded' ? 'Dodged' : 'Missed', 'n'], ...left(1 - i)]); say(out.end === 'evaded' ? `${foeName} gets out of the way` : `${a.name} misses`); }
     if (out.back) tween(i, 'health', st.side[i].health, .45); cry(i, [out.back && [`−${out.back}`, 'n'], ...left(i)], { hurt: !!out.back }); marks(); await until(b.shot.end);
   }
-  function over(end) { const b = B, w = end.winner, h = w < 0 ? 0 : b.st.side[w].health; say(''); b.phase = 'end'; $('bt-end').hidden = false; $('bt-won').textContent = w < 0 ? 'Nobody is left standing' : `${b.name[w]} wins`; $('bt-how').textContent = `After ${b.st.turn} turn${b.st.turn > 1 ? 's' : ''}${w < 0 ? '' : `, with ${Math.round(h)} of ${b.st.side[w].full.health} health left`}.`; $('bt-again').focus({ preventScroll: true }); }
+  function over(end) { const b = B, w = end.winner, h = w < 0 ? 0 : b.st.side[w].health; say(''); b.phase = 'end'; $('bt-end').hidden = false; $('bt-won').textContent = w < 0 ? 'Nobody is left standing' : `${b.name[w]} wins`; $('bt-how').textContent = `After ${b.st.turn} round${b.st.turn > 1 ? 's' : ''}${w < 0 ? '' : `, with ${Math.round(h)} of ${b.st.side[w].full.health} health left`}.`; $('bt-again').focus({ preventScroll: true }); }
 
   // ---- choosing moves
   const both = (f, a, d) => !a || !d || a.cost + d.cost <= f.energy && !(a.gland && a.gland === d.gland && f.glands[a.gland] < a.dose + d.dose);
@@ -131,7 +131,7 @@ const Battle = (() => {
     // keep the creatures clear of the bars, the buttons and the line of text
     const card = $('bc-0'), dk = $('bt-dock').hidden ? $('bt-end').hidden ? 64 : $('bt-end').offsetHeight + 24 : Sheet.low($('bt-dock')) + 8, ch = Math.max(card.offsetHeight, $('bc-1').offsetHeight), want = [line().y + ch + 8, dk], k = b.cut || quiet ? 1 : 1 - Math.exp(-dt * 6); b.room = b.room ? b.room.map((x, i) => x + (want[i] - x) * k) : want; b.moving = b.room.some((x, i) => Math.abs(x - want[i]) > .5); const [top, foot] = b.room, free = Math.max(.1, (H - top - foot) / H), cam = app.cam;
     const shot = Arena.shot(s, b.T, { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, pan: [cam.px, cam.py], asp: W / H, all: b.actors, free, low: (foot - top) / H, calm: quiet }); shot.opt.ripple = quiet || b.cut ? null : b.ripple; app.draw(shot, L, b.actors); const [g] = app.layer(), P = p => app.renderer.project(p, W, H); b.ripple = Arena.effects(g, W, H, { shot: s, T: b.T, cast: b.actors, project: P, arena: b.where, out: b.phase === 'stand' ? null : b.out, dark: $('stage').dataset.ui === 'dark', night: !!L.night, weight: L.inkWidth, time: b.clock });
-    $('bt-dark').style.opacity = b.dark.toFixed(3); bars(); hang(k); shout(W, H, top, foot, P, quiet); b.cut = false; const now = b.waits.filter(w => w.T !== undefined ? b.T >= w.T : b.now >= w.at); if (now.length) { b.waits = b.waits.filter(w => !now.includes(w)); for (const w of now) w.ok(); }
+    $('bt-dark').style.opacity = b.dark.toFixed(3); bars(); hang(k); $('bt').toggleAttribute('data-deep', b.where === 'water' || L.blades > 0); shout(W, H, top, foot, P, quiet); swell(W, top, quiet); b.cut = false; const now = b.waits.filter(w => w.T !== undefined ? b.T >= w.T : b.now >= w.at); if (now.length) { b.waits = b.waits.filter(w => !now.includes(w)); for (const w of now) w.ok(); }
   }
   const GAP = 12, line = () => { const t = $('bt-top'); return { left: t.offsetLeft, right: t.offsetLeft + t.offsetWidth, y: t.offsetTop + t.offsetHeight + GAP }; }; // the cards line up with the buttons above them, as far below those as those are from the edge
   function hang(k) { // the cards stand at the top of the stage, where the camera leaves room for them, each on the side of its creature. They change places only when the viewer has turned the scene round
@@ -151,6 +151,15 @@ const Battle = (() => {
       const x = clamp(p[0] + (o.far ? s.dir * (.5 * em * u + over * (w / 2 + r)) : 0), w / 2 + 12, W - w / 2 - 12); let y = y0 - rise * (.6 * u + .4 * u * u); for (const q of set) if (Math.abs(q.x - x) < (q.w + w) / 2 && y < q.y + (q.h + h) / 2) y = q.y + (q.h + h) / 2 + 4; set.push({ x, y, w, h });
       e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - w / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
     }
+  }
+
+  // ROUND 2, at the top in the middle: it grows while the creatures catch their breath, and has gone before the next move is chosen
+  const TOLL = 2.3; // how long it stays, in seconds
+  function round() { const b = B, e = el('div', { id: 'bt-round', textContent: `ROUND ${b.st.turn}` }); if (b.round) b.round.e.remove(); $('bt-words').append(e); b.round = { e, t0: null }; }
+  function swell(W, top, quiet) { // between the bars where there is room, else between the buttons on a low screen, else under the bars. Words that are still leaving a creature go first
+    const b = B, o = b.round; if (!o) return; if (o.t0 === null) { if (b.words.length) return; o.t0 = b.now; } const t = b.now - o.t0, e = o.e; if (t >= TOLL) { e.remove(); b.round = null; return; }
+    const u = t / TOLL, size = quiet ? 1 : .3 + .7 * (1 - Math.pow(1 - Math.min(1, t / .75), 3)) + .12 * u, w = e.offsetWidth, h = e.offsetHeight, need = 1.12 * w + 24, box = i => $('bc-' + i).offsetWidth, l = line(), mid = l.right - l.left - box(0) - box(1), row = $('bt-top'), low = l.y - GAP, y = need < mid ? (row.offsetTop + top - 8) / 2 : h <= row.offsetHeight && need < l.right - l.left - $('bt-leave').offsetWidth - $('bt-speed').offsetWidth ? (row.offsetTop + low) / 2 : top + .56 * h + 4;
+    e.style.opacity = (Math.min(1, t / .2) * clamp((TOLL - t) / .6, 0, 1)).toFixed(3); e.style.transform = `translate(${((W - w) / 2).toFixed(1)}px,${(y - h / 2).toFixed(1)}px) scale(${size.toFixed(4)})`;
   }
 
   return {
