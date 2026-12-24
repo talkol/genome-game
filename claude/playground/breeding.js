@@ -64,7 +64,7 @@ const Breeding = (() => {
   let shown = ''; const weigh = k => { if (k.sum && k.sum.v === Change.V) return; const b = any(k.base); try { k.sum = Change.sum(b.text, k.text); } catch { k.sum = { v: Change.V, icons: [], stats: [] }; } };
   async function signs(k) {
     if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-sum'), b = any(k.base), old = !k.sum || k.sum.v !== Change.V; box.hidden = true; if (old) { if (!b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
-    box.replaceChildren(Change.row(k.sum)); box.setAttribute('aria-label', 'What changed. ' + Change.words(k.sum)); box.hidden = false;
+    box.replaceChildren(Change.row(k.sum, true)); box.setAttribute('aria-label', 'What changed. ' + Change.words(k.sum)); box.hidden = false;
   }
   async function catchUp() { const L = B.kids.filter(k => !k.sum || k.sum.v !== Change.V); for (const k of L) { await Change.rest(); if ($('fam-full').hidden) break; weigh(k); const n = $('tree-big').querySelector(`[data-id="${k.id}"]`); if (n && !n.querySelector('.chg')) n.append(Change.row(k.sum)); } if (L.length) keep(); }
 

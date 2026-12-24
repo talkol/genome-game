@@ -71,6 +71,10 @@ canvas#view:active{cursor:grabbing}
 @media(max-height:520px){#fm-row{margin-bottom:8px}#fm-row .chg{--i:32px}#fm-out{bottom:calc(38px + env(safe-area-inset-bottom))}#fm-out h2{font-size:18px}}
 /* the two lines under a picture of what changed. --i: how wide the disc of an icon is, --sheet: what lies behind it */
 .chg{--i:46px;--sheet:#f8ead6;color:#3a2c38}.chg svg{margin:0;stroke:none}.chg .ci,.chg .cs{display:flex;justify-content:center;align-items:center;min-width:0}.chg .ci{gap:calc(var(--i)*.28);padding-left:calc(var(--i)*.22)}.chg .ci svg{flex:0 1 calc(var(--i)*1.261);min-width:0;height:auto;overflow:visible}.chg .rim{fill:var(--sheet)}
+.chg svg{transition:scale .18s}.chg svg.on{scale:1.14}#born-sum svg{cursor:pointer}.chg svg:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:8px}
+/* what an icon stands for, when it is tapped. --a: where its tail is */
+.tip{position:fixed;z-index:70;width:max-content;max-width:calc(100vw - 20px);padding:9px 15px 10px;border-radius:13px;background:#3a2c38;color:#fff8ec;font-size:16px;font-weight:600;line-height:1.25;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .16s,transform .16s,visibility 0s .16s}.tip.on{opacity:1;visibility:visible;transform:none;transition:opacity .16s,transform .16s}
+.tip::after{content:'';position:absolute;left:var(--a);top:100%;margin:-1px 0 0 -7px;border:7px solid transparent;border-top-color:#3a2c38;border-bottom:0}.tip.low::after{top:auto;bottom:100%;margin:0 0 -1px -7px;border:7px solid transparent;border-bottom-color:#3a2c38;border-top:0}
 .chg .cs{gap:calc(var(--i)*.7);height:calc(var(--i)*.53);margin-top:calc(var(--i)*.3)}.chg .cs svg{flex:none;width:auto;height:100%}
 #styles{display:flex;gap:8px;padding:0 12px;pointer-events:auto;justify-content:center;min-width:0}
 #b-cmp{flex:none}
