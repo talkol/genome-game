@@ -13,7 +13,7 @@ button.main{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 h1,h2{font-family:var(--serif);font-weight:500;margin:0;text-wrap:balance}
 #app{display:flex;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 aside{width:324px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--paper);border:0 solid var(--line)}
-#left,#breed,#learn,#battle{border-right-width:1px}#right{border-left-width:1px}
+#left,#breed,#learn,#battle,#senses{border-right-width:1px}#right{border-left-width:1px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--line);flex:none}
 .head h2{font-size:19px}
 /* a panel that can be made taller (sheet.js): --up is by how much it is taller than usual */
@@ -171,6 +171,16 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #bt-go{width:100%;min-height:48px;font:500 18px var(--serif)}#battle #bt-msg:not(:empty){margin-top:8px}#battle #bt-msg.bad{color:var(--red)}#battle #bt-note{margin-top:10px}
 #bt-run{margin-top:14px}#bt-run strong{display:block;font:500 17px/1.3 var(--serif);margin-top:12px}
 .fillbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.fillbar::before{content:"";display:block;height:100%;width:var(--v,0%);background:var(--red)}
+/* the senses: a panel, and a map on the stage (prowl.js) */
+#sn-who{width:100%;display:grid;grid-template:1fr auto auto 1fr/45% 1fr;column-gap:14px;text-align:left}#sn-who .th{grid-row:1/5;margin:0}#sn-who small{grid-area:2/2}#sn-who strong{grid-area:3/2}#senses p{margin:0;color:var(--soft)}#senses #sn-body{margin:8px 0 0}#sn-main h3{font:500 17px/1.3 var(--serif);margin:20px 0 8px}#sn-go{width:100%;min-height:48px;margin-top:16px;font:500 18px var(--serif)}#senses #sn-msg:not(:empty){margin-top:8px}#senses #sn-msg.bad{color:var(--red)}#senses #sn-note{margin-top:10px}
+#sn-list,#sn-wild{list-style:none;margin:0;padding:0}#sn-list li{display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}#sn-list li>span{min-width:0}#sn-list i{flex:none;width:36px;height:36px;border-radius:50%;background:rgb(146,74,186);color:#fff8ec;display:grid;place-items:center}#sn-list svg{width:24px;height:24px}#sn-list strong{display:block;font-weight:500}#sn-list small,#sn-wild small{font-size:14px;color:var(--soft)}
+#sn-wild li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}#sn-run{margin-top:14px}#sn-run strong{display:block;font:500 17px/1.3 var(--serif);margin-top:12px}
+#stage[data-mode=prowl] :is(#top,#foot){display:none}
+#pw{position:absolute;inset:0;pointer-events:none;color:var(--on)}#pw button{pointer-events:auto;background:var(--glass);border-color:var(--gl);color:var(--on)}#pw button[aria-checked=true]{background:var(--on);border-color:var(--on);color:var(--paper)}#stage[data-ui=dark] #pw button[aria-checked=true]{color:#101c2c}
+#pw-top{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;gap:12px}#pw-mode button{padding:0 18px;min-width:92px}
+#pw-dock{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px}#pw-say{margin:0;max-width:60ch;padding:7px 14px;border-radius:3px;background:var(--glass);text-align:center;text-wrap:balance}
+#pw-kinds{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}#pw-kinds button{display:flex;align-items:center;gap:7px;padding:0 13px 0 9px}#pw-kinds button:first-child{padding:0 15px}#pw-kinds svg{width:22px;height:22px;margin:0}
+@media(max-width:520px){#pw-kinds{gap:5px}#pw-kinds button{padding:0 10px 0 7px;font-size:14px;gap:5px}#pw-say{font-size:14px}#pw-mode button{padding:0 12px;min-width:78px}}
 #stage[data-mode=battle] :is(#top,#foot){display:none}
 #bt{position:absolute;inset:0;overflow:hidden;pointer-events:none;--m:max(12px,env(safe-area-inset-bottom))}
 #bt :is(button,section){pointer-events:auto}

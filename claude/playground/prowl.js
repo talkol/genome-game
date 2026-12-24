@@ -1,0 +1,158 @@
+// The Senses panel and the map on the stage: choosing the creature to lead, walking it over the grid, and showing the others in one of two ways: as they are, or as this creature notices them.
+// What can be noticed is decided in senses.js and what happens on the map in roam.js. Here it is only drawn: bodies by the renderer, cues on the flat layer over the picture.
+// The grid is only a backdrop. Every cue is a mark of its own that lies on the land or stands over it, so that it can be used on any map, whatever its ground looks like.
+const Prowl = (() => {
+  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, out = t => 1 - (1 - clamp(t, 0, 1)) ** 3, TAU = Math.PI * 2;
+  const num = v => v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(2)), metre = v => v < .01 ? num(v * 1000) + ' mm' : v < 1 ? num(v * 100) + ' cm' : num(v) + ' m', kilo = v => v < .001 ? num(v * 1e6) + ' mg' : v < 1 ? num(v * 1000) + ' g' : v < 1000 ? num(v) + ' kg' : num(v / 1000) + ' t', volume = v => v >= 80 ? 'very loud' : v >= 60 ? 'loud' : v >= 40 ? 'audible' : v >= 15 ? 'quiet' : 'silent';
+  let app, chosen = null, job = null, B = null, group = null, stock = null; const facts = new Map();
+  const rec = () => chosen && app.find(chosen) || app.record(), fact = r => { if (!facts.has(r.text)) { let b = null, dev = null, s = {}; try { dev = Genome.develop(Genome.parse(r.text)); s = Senses.read(dev); b = Motor.body(r.text); } catch { } facts.set(r.text, { body: b, dev, senses: s }); } return facts.get(r.text); };
+  const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${Change.ICON[k].map(p => p[1] === ':' ? `<path d="${p.slice(2)}"${p[0] === 'f' ? ' fill="currentColor"' : ''}/>` : `<path d="${p}"/>`).join('')}</svg>`;
+
+  // ---- the panel
+  const tell = (t, bad) => { $('sn-msg').textContent = t; $('sn-msg').classList.toggle('bad', !!bad); };
+  function sync() {
+    if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; b.disabled = !!job; $('sn-body').textContent = f.body ? `${kilo(f.body.mass)}, ${metre(f.body.length)} long.` : '';
+    const K = Senses.KINDS.filter(k => f.senses[k]); $('sn-list').replaceChildren(...K.map(k => { const i = el('i'); i.innerHTML = icon(k); return el('li', {}, i, el('span', {}, el('strong', { textContent: Senses.NAME[k] }), el('small', { textContent: Senses.say(f.senses[k]).replace(/^./, c => c.toUpperCase()) }))); })); if (!K.length) $('sn-list').append(el('li', {}, el('span', { textContent: 'It has no sense organs at all.' })));
+    $('sn-go').textContent = job ? 'Stop' : 'Enter the map'; $('sn-go').classList.toggle('main', !job); $('sn-run').hidden = !job; $('sn-note').hidden = !!job; $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
+    if (group && !$('sn-wild').children.length) $('sn-wild').replaceChildren(...group.map(g => { const c = app.find(g.id), m = g.moves.reduce((a, b) => b.loud > a.loud ? b : a); return el('li', {}, el('span', { textContent: c.name }), el('small', { textContent: `${kilo(g.mass)}, ${volume(m.loud)}` })); }));
+  }
+  function pick() { $('sn-main').hidden = true; $('sp').hidden = false; $('sp-find').value = ''; list(); $('sp-back').focus(); }
+  const list = () => app.fill($('sp-list'), $('sp-find').value, chosen || app.current(), id => { chosen = id; tell(''); back(); });
+  function back() { $('sp').hidden = true; $('sn-main').hidden = false; sync(); $('sn-who').focus(); }
+
+  // ---- what has to be ready first: the group and its bodies, and the way of walking of the creature that is led
+  async function load() { // wild.json: who walks there, with the moves they have learned (tools/wild.js)
+    if (group) return group; const r = await fetch(app.fresh('wild.json')); if (!r.ok) throw Error('The other creatures did not load. Try again.'); const all = await r.json(); return group = all.filter(g => app.find(g.id)).map(g => { const c = app.find(g.id), dev = fact(c).dev; return { ...g, name: c.name, text: c.text, scent: Senses.scent(dev, g.shade), zap: dev.orgs.some(o => o.type === 'zap') }; });
+  }
+  const bodies = (r, L) => Detail.set(share => Body.build(Genome.develop(Genome.parse(r.text), { curl: L.pose > .5 && !app.plain(r) }), { ...L, lod: share }));
+  async function go() {
+    if (job) { job.stop(); job = null; tell('Stopped.'); sync(); return; } const r = rec(), my = job = { stop() { if (my.task) my.task.stop(); } }; Learning.halt(); tell(''); const part = [Learning.get(r.text) ? 1 : 0, 0], show = () => { const v = .7 * part[0] + .3 * part[1]; $('sn-bar').style.setProperty('--v', (100 * v).toFixed(1) + '%'); $('sn-bar').setAttribute('aria-valuenow', Math.round(100 * v)); $('sn-doing').textContent = part[0] < 1 ? `${r.name} learns to walk` : 'The others take their places'; }; show(); sync();
+    try {
+      const L = app.base(), key = [L.blend, L.flow, L.pose, L.xray > .01].join(), learned = part[0] ? Learning.get(r.text) : (my.task = Learning.teach(r.text, s => { part[0] = Math.min(.99, s.done); if (job === my) show(); })).done.then(x => { part[0] = 1; if (job === my) show(); return x; }); if (learned.catch) learned.catch(() => { });
+      const G = await load(); if (!stock || stock.key !== key) stock = { key, sets: G.map(g => bodies(app.find(g.id), L)) }; const mine = bodies(r, L), all = [...stock.sets, mine], todo = all.flatMap(s => Detail.LEVELS.map((_, i) => [s, i])).filter(([s, i]) => !s.has(i) && (i || s === mine)); let since = 0; for (const [i, [s, l]] of todo.entries()) { if (performance.now() - since > 60) { part[1] = i / todo.length; show(); await app.wait(); if (job !== my) return; since = performance.now(); } s.get(l); } part[1] = 1; // the others are seen from afar, so they are made without the finest level
+      const known = await learned; if (job !== my) return; await app.wait(); if (job !== my) return; job = null; enter(r, known, G, mine);
+    } catch (e) { my.stop(); if (job !== my && job) return; job = null; tell(e.message, true); } sync();
+  }
+
+  // ---- on the map
+  const VIEW = { yaw: 0, pitch: 1, zoom: 1 }, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
+  const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
+  function enter(r, known, G, mine) {
+    const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); app.enter({ frame, restore, view: VIEW, tap });
+    B = { r, w, me, all: [me, ...w.wild.map((c, i) => actor(c, stock.sets[i], i + 1))], mode: 'senses', solo: null, order: {}, keys: new Set(), at: [w.me.x, w.me.y], ray: null, time: 0, moved: false }; restore(); $('pw').hidden = false; $('stage').dataset.mode = 'prowl'; dock(); addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
+  }
+  function restore() { for (const a of B.all) a.slots = []; }
+  function slot(a, dots) { const R = app.renderer, i = a.set.near(a.level = Detail.pick(dots, a.level)); if (!a.slots[i]) R.load(a.slots[i] = R.slot(), a.set.get(i)); a.used = i; return a.slots[i]; } // the body with as much detail as its size on the screen needs
+  function leave() { if (!B) return; const b = B; B = null; removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) app.renderer.drop(s); $('pw').hidden = true; delete $('stage').dataset.mode; app.leave(); sync(); $('sn-go').focus(); }
+
+  // the controls: which of the two views, and which of the senses
+  function radios(box, items, now, pick, label) { box.replaceChildren(...items.map(([k, t, i]) => { const b = el('button'); b.innerHTML = i || ''; b.append(el('span', { textContent: t })); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === now); b.tabIndex = k === now ? 0 : -1; b.dataset.k = k; b.onclick = () => pick(k); return b; })); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label); box.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = items[(items.findIndex(i => i[0] === now) + d + items.length) % items.length][0]; pick(n); box.querySelector(`[data-k=${n}]`).focus(); }; }
+  function dock() {
+    const b = B, K = Senses.KINDS.filter(k => b.w.senses[k]), senses = b.mode === 'senses'; radios($('pw-mode'), MODES, b.mode, k => setMode(k), 'What is shown'); $('pw-kinds').hidden = !senses || K.length < 2; radios($('pw-kinds'), [['all', 'All'], ...K.map(k => [k, Senses.NAME[k], icon(k)])], b.solo || 'all', k => { b.solo = k === 'all' || k === b.solo ? null : k; dock(); $('pw-kinds').querySelector('[aria-checked=true]').focus({ preventScroll: true }); }, 'Which sense');
+    const only = b.solo || (K.length === 1 ? K[0] : null); $('pw-say').textContent = !b.moved ? matchMedia('(pointer:fine)').matches ? 'Click on the ground to walk there, or use W\u00a0A\u00a0S\u00a0D. Drag to turn the view, scroll to zoom.' : 'Tap the ground to walk there. Drag to turn the view, pinch to zoom.' : !senses ? 'Everything that is really there.' : only ? Senses.CUE[only] : `What the ${b.r.name} notices. The land it remembers.`;
+  }
+  function setMode(k) { const b = B; if (!b || b.mode === k) return; app.veil(420, () => paint(0)); b.mode = k; dock(); $('pw-mode').querySelector('[aria-checked=true]').focus({ preventScroll: true }); app.touch(); }
+
+  // walking: a tap on the ground, or keys held down
+  const KEYS = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] };
+  function key(e) {
+    if (!B || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), group = e.target.closest && e.target.closest('[role=radiogroup]'); if (e.type === 'keydown' && k === 'escape') { e.preventDefault(); return leave(); } if (e.type === 'keydown' && k === ' ' && !(e.target instanceof HTMLButtonElement) && !e.repeat) { e.preventDefault(); setMode(B.mode === 'world' ? 'senses' : 'world'); return; }
+    if (!KEYS[k] || group && k.startsWith('arrow')) return; if (e.type === 'keyup') { B.keys.delete(k); return; } e.preventDefault(); e.stopPropagation(); B.keys.add(k); B.order.go = null; began();
+  }
+  const drop = () => { if (B) B.keys.clear(); }, began = () => { if (!B.moved) { B.moved = true; setTimeout(() => { if (B) dock(); }, 1800); } };
+  function ground(x, y) { const { eye, right, up, back, tx, ty, W, H } = B.ray, u = (x / W * 2 - 1) * tx, v = (1 - y / H * 2) * ty, d = [0, 1, 2].map(i => right[i] * u + up[i] * v - back[i]); if (d[2] > -.02) return null; const t = -eye[2] / d[2]; return [eye[0] + d[0] * t, eye[1] + d[1] * t]; }
+  function tap(x, y) { if (!B || !B.ray) return; const p = ground(x, y), e = Roam.HALF - .5; if (!p) return; B.order.go = [clamp(p[0], -e, e), clamp(p[1], -e, e)]; B.mark = { p: B.order.go, t: B.time }; began(); $('view').focus({ preventScroll: true }); }
+
+  // ---- a body on the map: the pose of its walk, made as large as it is drawn here, and turned the way it goes
+  function pose(a, dt, idle) {
+    const { c, rig, bones } = a, m = Roam.move(c); let play = null; if (m) { const s = Player.at(m.clip, c.clock, a.n); if (a.using !== m) { a.loose.use(m.clip); a.using = m; } a.loose.step(s, dt); s.go = [0, 0, 0]; if (c.w > .001) play = { ...s, w: ease(c.w), size: m.clip.size, shell: m.clip.tuck, loose: a.loose }; }
+    const raw = rig.pose(B.time + c.seed, idle, play), t = Roam.head(c) - Math.PI, k = a.k, C = Math.cos(t) * k, S = Math.sin(t) * k, o = a.body.center, g = a.body.ground, x0 = c.x - C * o[0] + S * o[1], y0 = c.y - S * o[0] - C * o[1], z0 = c.alt - k * g; a.M = [C, S, k, x0, y0, z0];
+    for (let i = 0; i < 12 * a.n; i += 12) for (let j = 0; j < 4; j++) { const x = raw[i + j], y = raw[i + 4 + j], z = raw[i + 8 + j], e = j === 3; bones[i + j] = C * x - S * y + (e ? x0 : 0); bones[i + 4 + j] = S * x + C * y + (e ? y0 : 0); bones[i + 8 + j] = k * z + (e ? z0 : 0); }
+  }
+  const world = (a, p) => { const [C, S, k, x, y, z] = a.M; return [C * p[0] - S * p[1] + x, S * p[0] + C * p[1] + y, k * p[2] + z]; };
+
+  function frame(dt) {
+    const b = B, w = b.w; b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
+    Roam.step(w, dt, b.order); paint(dt);
+  }
+  function paint(dt) {
+    const b = B, w = b.w, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, cam = app.cam; cam.pitch = clamp(cam.pitch, .62, 1.45); cam.zoom = clamp(cam.zoom, .22, 2.2); const { yaw, pitch } = cam, tx = LINE * Math.max(asp, 1), ty = tx / asp, base = (asp < 1 ? 15 : 17) / 2 / LINE, dist = base * cam.zoom;
+    const f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    b.ray = { eye: at.map((q, i) => q + back[i] * dist), right, up, back, tx, ty, W, H }; const far = [[0, 0], [W, 0], [0, H], [W, H]].map(p => ground(...p)).reduce((m, p) => Math.max(m, p ? Math.hypot(p[0] - at[0], p[1] - at[1]) : 70), 0), dark = $('stage').dataset.ui === 'dark', L0 = app.base();
+    // the style of the viewer, on a plain without anything on it
+    const L = { ...L0, bg: 0, bgA: L0.groundCol.map((g, i) => dark ? L0.bgA[i] : lerp(g, L0.bg === 4 ? g : 1, L0.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, ao: 0, vignette: Math.min(L0.vignette, .12), bloom: Math.min(L0.bloom, .5), inkWidth: L0.inkWidth * .62, motion: L0.motion }, senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
+    const spot = p => { const q = p.map((v, i) => v - b.ray.eye[i]), z = -(q[0] * back[0] + q[1] * back[1] + q[2] * back[2]); if (z < .1) return [-1e9, 0]; return [(q[0] * right[0] + q[1] * right[1]) / z / tx * W / 2 + W / 2, H / 2 - (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) / z / ty * H / 2, z]; }, size = c => W / 2 / tx / Math.max(.1, spot([c.x, c.y, c.alt])[2] || .1); // where a point is on the screen, and how long a cell is there
+    const cast = []; b.view = []; for (const a of b.all) {
+      const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const u = size(c), [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
+      if (shown || seen) pose(a, dt, L.motion); b.view.push(a); if (shown) cast.push({ slot: slot(a, c.size * u * app.dots()), bones: a.bones });
+    }
+    const wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0] }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: Math.max(.08 * dist, dist - far * cp - 7), far: dist + far * cp + 7, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol } } }, L, cast);
+    const [g] = app.layer(), P = p => R.project(p, W, H), unit = p => { const q = P(p), r = P([p[0] + right[0], p[1] + right[1], p[2] || 0]); return Math.hypot(r[0] - q[0], r[1] - q[1]); }; cues({ g, W, H, P, unit, dark, on, senses, dt, sp });
+  }
+
+  // ---- the cues
+  const INK = { ear: ['#d8461a', '#ff8a4c'], vibro: ['#5b4330', '#e2c9a2'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
+  const puffs = new Map(); // a small cloud of a few round lobes, painted once for each colour and shape
+  function cloud(hue, sat, n, dark) {
+    const k = `${Math.round(hue / 4)} ${Math.round(sat / 6)} ${n} ${dark}`; if (puffs.has(k)) return puffs.get(k); if (puffs.size > 300) puffs.clear(); const N = 88, c = el('canvas', { width: N, height: N }), g = c.getContext('2d'), R = Player.rnd, lobes = Array.from({ length: 7 }, (_, i) => { const a = i / 7 * TAU + R(n * 9 + i), d = i ? N * (.13 + .1 * R(n * 5 + i)) : 0; return [N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d * .8, N * (.15 + .08 * R(n * 3 + i))]; });
+    const fill = (l, s, x, y) => { g.fillStyle = `hsl(${hue},${sat}%,${l}%)`; g.beginPath(); for (const [a, b, r] of lobes) { g.moveTo(a + x + r * s, b + y); g.arc(a + x, b + y, r * s, 0, TAU); } g.fill(); }; fill(dark ? 44 : 42, 1.09, 0, 0); fill(dark ? 58 : 60, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; fill(dark ? 70 : 74, .74, -N * .045, -N * .06); puffs.set(k, c); return c;
+  }
+  // the shape of a body as its eye sees it: every segment as a thick stroke, all in one colour, then only as many points as it can tell apart
+  const pad = el('canvas', { width: 1, height: 1 });
+  function outline(a, P, unit, px, colour) {
+    const { c, rig, body } = a, q = [], els = a.els ||= facts.get(c.text).dev.els; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const u = unit([c.x, c.y, c.alt]); for (const e of els) { const s = P(world(a, rig.tip(e.id, 0))), t = P(world(a, rig.tip(e.id, 1))), r = Math.max(.6, (e.w[1] + e.w[2] + e.h[1] + e.h[2]) / 4 * a.k * u); q.push([s, t, r]); x0 = Math.min(x0, s[0] - r, t[0] - r); x1 = Math.max(x1, s[0] + r, t[0] + r); y0 = Math.min(y0, s[1] - r, t[1] - r); y1 = Math.max(y1, s[1] + r, t[1] + r); } void body;
+    const size = Math.max(x1 - x0, y1 - y0) * 1.5, X = (x0 + x1) / 2 - size / 2, Y = (y0 + y1) / 2 - size / 2, N = 128, z = N / size, S = a.sprite ||= el('canvas', { width: N, height: N }), g = S.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.setTransform(z, 0, 0, z, -X * z, -Y * z); g.strokeStyle = g.fillStyle = colour; g.lineCap = 'round'; for (const [s, t, r] of q) { g.lineWidth = 2 * r; g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(t[0] + .01, t[1]); g.stroke(); }
+    const n = clamp(Math.round(px * 1.5), 4, N); if (n < 90) { const h = pad.getContext('2d'); if (pad.width !== N) pad.width = pad.height = N; h.imageSmoothingQuality = g.imageSmoothingQuality = 'high'; h.clearRect(0, 0, N, N); g.setTransform(1, 0, 0, 1, 0, 0); let from = N, m = N; while (m > n) { m = Math.max(n, m >> 1); h.clearRect(0, 0, m, m); h.drawImage(S, 0, 0, from, from, 0, 0, m, m); g.clearRect(0, 0, N, N); g.drawImage(pad, 0, 0, m, m, 0, 0, m, m); from = m; } while (m < N) { const k = Math.min(N, m * 2); h.clearRect(0, 0, k, k); h.drawImage(S, 0, 0, m, m, 0, 0, k, k); g.clearRect(0, 0, N, N); g.drawImage(pad, 0, 0, k, k, 0, 0, k, k); m = k; } } // halved step by step and doubled again: a soft blur in every browser
+    const o = P([c.x, c.y, 0]); a.shot = { dx: X - o[0], dy: Y - o[1], size, u }; }
+  // vibration: a broken ring that runs outwards over the ground, and grit that hops up as it passes. Both lie on the land by themselves, whatever it is made of
+  function shock(g, P, unit, j, u, dark) {
+    const R = Player.rnd, seed = Math.floor(j.t * 97) % 997, k = (1 - u) ** 1.1 * (.35 + .65 * j.strength), px = unit([j.x, j.y, 0]), heavy = clamp(j.wide / 6, 0, 1), at = (t, r, z = 0) => P([j.x + Math.cos(t) * r, j.y + Math.sin(t) * r, z]); g.strokeStyle = g.fillStyle = INK.vibro[+dark];
+    for (const [lag, much] of [[0, 1], [.2, .55]]) { const v = clamp((u - lag) / (1 - lag), 0, 1); if (v <= 0) continue; const r = j.wide * (.12 + .88 * out(v)), n = 5 + Math.round(4 * heavy); g.globalAlpha = k * much; g.lineWidth = (1.6 + 4.2 * heavy) * (1 - .55 * v); for (let i = 0; i < n; i++) { const t0 = (i + .5 * R(seed + i)) / n * TAU + seed, len = (.5 + .3 * R(seed + 9 * i)) / n * TAU; g.beginPath(); for (let q = 0; q <= 5; q++) { const p = at(t0 + q / 5 * len, r * (1 + (q % 2 ? .05 : -.05) * (q && q < 5 ? 1 : 0))); if (q) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.stroke(); } }
+    const N = 6 + Math.round(16 * heavy); for (let i = 0; i < N; i++) { const t = R(seed + i * 3) * TAU, f = Math.sqrt(R(seed + i * 5 + 1)), start = .5 * f, v = (u - start) / .5; if (v <= 0 || v >= 1) continue; const r = j.wide * f * .95, p = at(t, r, (.18 + .75 * heavy) * (.5 + R(seed + i)) * 4 * v * (1 - v)), o = at(t, r), s = clamp((.045 + .06 * heavy) * (.6 + .8 * R(seed + i * 7)) * px, 1.2, 6); g.globalAlpha = .22 * k; g.beginPath(); g.ellipse(o[0], o[1], s, .6 * s, 0, 0, TAU); g.fill(); g.globalAlpha = Math.min(1, k * 1.5); g.beginPath(); g.moveTo(p[0] - s, p[1] + .3 * s); g.lineTo(p[0] - .2 * s, p[1] - s); g.lineTo(p[0] + s, p[1] - .3 * s); g.lineTo(p[0] + .4 * s, p[1] + .8 * s); g.closePath(); g.fill(); }
+  }
+  // hearing: arcs around the listener, on the side the sound comes from. It shows no place, because an ear knows none. Each step is a pulse of its own that comes in from outside and is gone before the next
+  function heard(g, P, unit, s, age, colour) {
+    const me = B.me.c, u = unit([me.x, me.y, 0]), gap = Math.max(.46, 11 / u), first = .5 * me.size + .45 + .25 * gap, k = clamp(age / .06, 0, 1) * (1 - clamp((age - .1) / (s.life - .1), 0, 1)) ** 1.5, N = 22, half = s.wide / 2, come = app.calm() ? 0 : .3 * gap * (1 - out(age / .3)); g.fillStyle = colour;
+    const band = (r, thick) => { g.beginPath(); for (let q = 0; q <= 2 * N + 1; q++) { const back = q > N, i = back ? 2 * N + 1 - q : q, x = i / N * 2 - 1, t = s.at + x * half, e = r + (back ? -1 : 1) * thick * Math.sqrt(Math.max(0, 1 - x * x)), p = P([me.x + Math.cos(t) * e, me.y + Math.sin(t) * e, 0]); if (q) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.closePath(); g.fill(); };
+    const last = first + (s.arcs === 1 ? .5 : s.arcs - 1) * gap; g.globalAlpha = k * (.06 + .1 * s.level); zone(g, P, me.x, me.y, [...Array.from({ length: N + 1 }, (_, i) => [s.at + (i / N - .5) * s.wide * .86, last + .2 * gap]), ...Array.from({ length: N + 1 }, (_, i) => [s.at + (.5 - i / N) * s.wide * .86, .4 * me.size])]); g.fill(); // the side as a whole
+    for (let i = 0; i < s.arcs; i++) { const r = (s.arcs === 1 ? first + .5 * gap : first + i * gap) + come, thick = Math.max(gap * (.09 + .13 * s.level), 1.3 / u); g.globalAlpha = k * (.1 + .14 * s.level); band(r, thick * 2.6); g.globalAlpha = k * (.5 + .5 * s.level); band(r, thick); }
+  }
+  const zone = (g, P, x, y, pts) => { g.beginPath(); pts.forEach(([a, r], i) => { const q = P([x + Math.cos(a) * r, y + Math.sin(a) * r, 0]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
+
+  function cues({ g, W, H, P, unit, dark, on, senses, dt, sp }) {
+    const b = B, w = b.w, me = w.me, d = +dark, ink = k => INK[k][d], flat = lerp(1, sp, .7), hd = Roam.head(me); g.lineJoin = g.lineCap = 'round';
+    // where it is walking to
+    if (b.order.go) { const p = b.order.go, q = P([p[0], p[1], 0]), u = unit([p[0], p[1], 0]), k = 1 + .5 * (1 - out((b.time - b.mark.t) / .35)); g.strokeStyle = ink('text'); g.globalAlpha = .55; g.lineWidth = 1.6; g.beginPath(); g.ellipse(q[0], q[1], .34 * u * k, .34 * u * k * flat, 0, 0, TAU); g.moveTo(q[0] + 2, q[1]); g.arc(q[0], q[1], 2, 0, TAU); g.stroke(); }
+    const only = senses && (b.solo || Object.keys(w.senses).length === 1 && Object.keys(w.senses)[0]), s = only && w.senses[only]; if (s && only !== 'touch') { // one sense alone: how far it reaches, for something of middling strength
+      const part = s.cones || [{ at: 0, wide: s.field * TAU, reach: s.reach }]; g.setLineDash([5, 6]); g.lineWidth = 1.3; g.strokeStyle = ink('text'); for (const c of part) { const all = c.wide > .97 * TAU, n = 60, arc = Array.from({ length: n + 1 }, (_, i) => [hd + c.at + (i / n - .5) * c.wide, c.reach]), rest = all ? [] : only === 'eye' ? [[0, 0]] : Array.from({ length: 25 }, (_, i) => [hd + c.at + c.wide / 2 + i / 24 * (TAU - c.wide), c.reach * Senses.BEHIND]); zone(g, P, me.x, me.y, [...arc, ...rest]); g.globalAlpha = .4; g.stroke(); } g.setLineDash([]);
+    }
+    if (on('vibro')) for (const j of w.jolts) shock(g, P, unit, j, (w.t - j.t) / j.life, dark);
+    if (on('chemo')) for (const p of w.puffs) { // smell
+      const m = Roam.smell(w, p); if (!m) continue; const age = (w.t - p.t) / p.life, q = P([p.x, p.y, .2 + .5 * age]), u = unit([p.x, p.y, 0]), r = p.r * (.62 + 1.25 * Math.pow(age, .8)) * u * 1.35 * out((w.t - p.t) / .8), [h, c] = Senses.tint(w.senses.chemo, p.by.scent); if (q[0] < -r || q[0] > W + r || q[1] < -r || q[1] > H + r) continue; g.globalAlpha = (.06 + .6 * m.strength) * (only ? 1 : .8); g.drawImage(cloud(h, c, p.n % 5, dark), q[0] - r, q[1] - r * .85, 2 * r, 1.7 * r);
+    }
+    if (on('chemo') || on('vibro')) for (const a of b.view) if (a === b.me || a.near) { outline(a, P, unit, 200, '#000'); const t = a.shot, o = P([a.c.x, a.c.y, 0]); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = .82; g.drawImage(a.sprite, o[0] + t.dx, o[1] + t.dy, t.size, t.size); g.globalCompositeOperation = 'source-over'; a.inked = -9; } // bodies stand in front of the rings and the clouds
+    if (on('eye')) for (const a of b.view) if (a !== b.me) { // sight: a blur, a shape, or a shadow where it was last
+      const c = a.c, e = c.sensed.eye; if (e) { a.whole = a.near; if (!a.near) { outline(a, P, unit, e.px, ink('eye')); a.inked = b.time; } if (a.near && !(a.glow > 0 && b.time - a.inked < .5)) continue; const t = a.shot, o = P([c.x, c.y, 0]); g.globalAlpha = (a.near ? a.glow : 1) * e.strength * lerp(.55, .85, ease((e.px - 2) / 14)); g.drawImage(a.sprite, o[0] + t.dx, o[1] + t.dy, t.size, t.size); a.ghost = g.globalAlpha; } // where the creature itself comes into sight, its shape fades
+      else if (c.last && c.lost < 5) { if (a.whole) { a.whole = false; pose(a, 0, 0); outline(a, P, unit, c.last.px, ink('eye')); a.ghost = .5; } const t = a.shot; if (t && a.sprite) { const o = P([c.last.x, c.last.y, 0]), z = unit([c.last.x, c.last.y, 0]) / t.u; g.globalAlpha = Math.min(.5, a.ghost || .5) * (1 - c.lost / 5) ** 1.3; g.drawImage(a.sprite, o[0] + t.dx * z, o[1] + t.dy * z, t.size * z, t.size * z); } }
+    }
+    if (on('ear')) for (const s of w.sounds) heard(g, P, unit, s, w.t - s.t, ink('ear'));
+    if (on('electro')) for (const c of w.wild) if (c.sensed.electro) { // the electric sense: a spark on the exact place
+      const m = c.sensed.electro.strength, q = P([c.x, c.y, c.alt + .15 * c.size]), u = unit([c.x, c.y, 0]), r = clamp(.62 * u, 9, 30) * (.75 + .5 * m), n = Math.floor(b.time * 11 + c.seed * 7), R = Player.rnd; g.beginPath(); for (let i = 0; i < 4; i++) { const a = (i + R(n + i * 3)) / 4 * TAU, l = r * (.6 + .6 * R(n * 3 + i)), bend = (R(n * 5 + i) - .5) * 1.1; g.moveTo(q[0], q[1]); g.lineTo(q[0] + Math.cos(a + bend) * l * .45, q[1] + Math.sin(a + bend) * l * .45); g.lineTo(q[0] + Math.cos(a - bend * .4) * l * .62, q[1] + Math.sin(a - bend * .4) * l * .62); g.lineTo(q[0] + Math.cos(a) * l, q[1] + Math.sin(a) * l); }
+      const k = (.45 + .55 * m) * (.65 + .35 * R(n)); g.globalAlpha = k; if (!dark) { g.strokeStyle = '#5b3a10'; g.lineWidth = 4.4; g.stroke(); } g.strokeStyle = ink('electro'); g.lineWidth = 2.2; g.stroke(); g.fillStyle = ink('electro'); g.beginPath(); g.arc(q[0], q[1], 3, 0, TAU); g.fill();
+    }
+    if (on('touch')) for (const c of w.wild) if (c.sensed.touch) { // touch: a glow at the side of its own body
+      const a0 = Math.atan2(c.y - me.y, c.x - me.x), m = c.sensed.touch.strength, rad = 1.2 * me.r + .15, z = me.alt + .2 * me.size, mid = P([me.x + Math.cos(a0) * rad, me.y + Math.sin(a0) * rad, z]), u = unit([me.x, me.y, z]), r = u * (.45 + .5 * me.r); const f = g.createRadialGradient(mid[0], mid[1], 0, mid[0], mid[1], r); f.addColorStop(0, ink('touch')); f.addColorStop(.35, ink('touch') + '99'); f.addColorStop(1, ink('touch') + '00'); g.globalAlpha = m * (.7 + .3 * Math.sin(b.time * 9)); g.fillStyle = f; g.fillRect(mid[0] - r, mid[1] - r, 2 * r, 2 * r);
+      g.beginPath(); for (let i = 0; i <= 14; i++) { const t = a0 + (i / 14 - .5) * 1.5, q = P([me.x + Math.cos(t) * rad, me.y + Math.sin(t) * rad, z]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } g.strokeStyle = ink('touch'); g.lineWidth = 3; g.globalAlpha = m; g.stroke();
+    }
+    if (!senses) { // the world as it is: names, and what each is doing
+      g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = INK.halo[d]; g.fillStyle = ink('text'); const say = (t, x, y, f, a) => { g.font = f; g.globalAlpha = a; g.strokeText(t, x, y); g.fillText(t, x, y); }; const put = []; for (const { c, q, u } of b.view.filter(a => a !== b.me).map(({ c }) => ({ c, q: P([c.x, c.y, c.alt]), u: unit([c.x, c.y, c.alt]) })).sort((p, q) => p.q[1] - q.q[1])) { const m = Roam.move(c); let y = q[1] + .36 * c.size * u * flat + 16; if (q[0] < -40 || q[0] > W + 40 || y < 0 || y > H + 30) continue; const hit = () => put.find(o => Math.abs(o[0] - q[0]) < 118 && Math.abs(y - o[1]) < 34), o = hit(); if (o) { y = Math.max(y, o[1] + 34); if (hit()) continue; } put.push([q[0], y]); say(c.name, q[0], y, '500 14px "Shippori Mincho",Georgia,serif', 1); say(c.v > .08 ? `${m.name}, ${volume(m.loud)}` : 'Standing still', q[0], y + 15, '400 12px "Zen Kaku Gothic New",system-ui,sans-serif', .85); }
+    }
+    g.globalAlpha = 1;
+  }
+
+  return {
+    sync, leave, get on() { return !!B; }, get now() { return B; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, choose(id) { chosen = id; sync(); },
+    open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
+    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
+  };
+})();

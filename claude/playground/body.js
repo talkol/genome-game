@@ -32,6 +32,7 @@ const Body = (() => {
   };
 
   function build(dev, opts) {
+    const LOD = opts.lod || 1, fine = (n, least) => LOD === 1 ? n : Math.max(least, Math.round(n * LOD)); // a body that is only seen from afar needs fewer points, and nothing inside that does not show: opts.lod, the share of them it gets (detail.js)
     const { chains, els, skins, marks } = dev, vb = [], lists = { solid: [], clear: [], inner: [], anatomy: [] };
     let nv = 0; const bones = els.map(e => e);
     const DEFSKIN = { id: '', cover: 'bare', grain: .2, relief: .2, clear: 0, gloss: .1, hue: 100, sat: .15, lum: .55, shade: 0 };
@@ -51,7 +52,7 @@ const Body = (() => {
     for (const c of chains) {
       const E = c.els, n = E.length; c.smp = [];
       const flat0 = Math.max(...E[0].w) / Math.max(...E[0].h); c.flat = Math.max(flat0, 1 / flat0);
-      const M = n === 1 ? 14 : n <= 3 ? 10 : n < 14 ? 7 : 5;
+      const M = fine(n === 1 ? 14 : n <= 3 ? 10 : n < 14 ? 7 : 5, 2);
       const prof = E.map((e, k) => {
         const hard = e.S.tis.shell > .15 && c.flat < 3, P = E[k - 1], N = E[k + 1], f = key => {
           const s = e[key].slice(); let g0, g5;
@@ -131,13 +132,14 @@ const Body = (() => {
     const fades = id => marks.some(k => k.form === 'gradient' && k.args[0] === id);
     // ---- 3. loft every chain
     for (const c of chains) {
-      const S = c.smp, rows = [], rel = Math.sqrt(c.rMax / R), blade = c.flat > 3.2, N = 2 * Math.round(clamp(8 + 46 * rel, 8, 44) / 2) + (blade ? 6 : 0);
+      if (LOD < .2 && c.host && V.len(V.sub(c.smp[c.smp.length - 1].p, c.smp[0].p)) + 2 * c.rMax < .09 * R) continue; // smaller than two or three dots at the size this level is for
+      const S = c.smp, rows = [], rel = Math.sqrt(c.rMax / R), blade = c.flat > 3.2, N = 2 * fine(Math.round(clamp(8 + 46 * rel, 8, 44) / 2), 3) + (blade ? 6 : 0);
       const wrapN = Math.max(4, Math.round(6.283 * c.rMax / R / (.012 + .05 * skinOf(c.els[0].S.skin).grain)));
       const first = S[0], last = S[S.length - 1], capL = s => c.flat > 2.5 ? Math.max(s.w, s.h) * .75 : Math.sqrt(s.w * s.h) * (c.hard ? .5 : .85);
-      if (!c.host) for (let j = 5; j > 0; j--) { const f = j / 5 * Math.PI / 2; rows.push({ ...first, p: V.add(first.p, first.x, -capL(first) * Math.sin(f)), sc: Math.max(Math.cos(f), .02), s: first.s - capL(first) * Math.sin(f) }); }
+      const round = fine(5, 2); if (!c.host) for (let j = round; j > 0; j--) { const f = j / round * Math.PI / 2; rows.push({ ...first, p: V.add(first.p, first.x, -capL(first) * Math.sin(f)), sc: Math.max(Math.cos(f), .02), s: first.s - capL(first) * Math.sin(f) }); }
       else { const h = c.host, hr = Math.min(...h.w.slice(1, 3), ...h.h.slice(1, 3)), bury = Math.min(hr * .7, Math.max(c.r0 * 1.1, c.k * .6)); for (const q of [1, .5]) rows.push({ ...first, p: V.add(first.p, first.x, -bury * q), sc: 1, s: first.s - bury * q }); }
       S.forEach(s => rows.push({ ...s, sc: 1 }));
-      for (let j = 1; j <= 5; j++) { const f = j / 5 * Math.PI / 2; rows.push({ ...last, p: V.add(last.p, last.x, capL(last) * Math.sin(f)), sc: Math.max(Math.cos(f), .02), s: last.s + capL(last) * Math.sin(f) }); }
+      for (let j = 1; j <= round; j++) { const f = j / round * Math.PI / 2; rows.push({ ...last, p: V.add(last.p, last.x, capL(last) * Math.sin(f)), sc: Math.max(Math.cos(f), .02), s: last.s + capL(last) * Math.sin(f) }); }
       const kids = c.kids.filter(k => !k.stud && !(k.rMax < c.rMax * .1)), sibs = c.host ? c.host.ch.kids.filter(k => k !== c && k.host === c.host && V.len(V.sub(k.base, c.base)) < k.reach + c.reach) : [];
       const grid = rows.map(row => {
         const out = []; for (let i = 0; i <= N; i++) {
@@ -192,7 +194,7 @@ const Body = (() => {
     const at = (c, f) => { const S = c.smp, x = f * S[S.length - 1].s; let i = 1; while (i < S.length - 1 && S[i].s < x) i++; const a = S[i - 1], b = S[i], t = clamp((x - a.s) / (b.s - a.s || 1), 0, 1); return { p: V.mix(a.p, b.p, t), e: t < .5 ? a.e : b.e, r: a.h, z: a.z, y: a.y }; };
     let pn = 0;
     for (const { w, a, b } of dev.panels) {
-      const sk = skinOf(w.skin), col = hsl(sk.hue, sk.sat, sk.lum), set = setFor(w.skin, null, 0, 1, w.id), span = w.upto - w.from, La = a.len, NU = 14, NV = 18, id = 300 + dev.G.ins.indexOf(w); pn++;
+      const sk = skinOf(w.skin), col = hsl(sk.hue, sk.sat, sk.lum), set = setFor(w.skin, null, 0, 1, w.id), span = w.upto - w.from, La = a.len, NU = 2 * fine(7, 2), NV = 2 * fine(9, 2), id = 300 + dev.G.ins.indexOf(w); pn++;
       const tipGap = b ? V.len(V.sub(at(a, w.upto).p, at(b, w.upto).p)) : La * .8, sc = b ? clamp(.05 + .2 * tipGap / (La * span + 1e-9), .05, .26) : .16, hx = a.host.F.slice(0, 3);
       const g = []; for (let j = 0; j <= NV; j++) { const row = []; for (let i = 0; i <= NU; i++) {
         const u = i / NU, v = j / NV, f = w.from + span * v * (1 - sc * 4 * u * (1 - u) * v), A = at(a, f), ch = 4 * u * (1 - u); let B;
@@ -206,7 +208,7 @@ const Body = (() => {
       const list = sk.clear >= .3 ? lists.clear : lists.solid; for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const k = base + j * (NU + 1) + i; list.push(k, k + NU + 1, k + 1, k + 1, k + NU + 1, k + NU + 2); }
     }
     // ---- 5. eyes and lids
-    const blob = (list, c, ax, ay, az, col, bone, id, kind, sk, NU = 18, NV = 12, keep, mold, long = 0) => {
+    const blob = (list, c, ax, ay, az, col, bone, id, kind, sk, NU = 18, NV = 12, keep, mold, long = 0) => { if (LOD < 1) { if (list === lists.anatomy && !(opts.xray > .01)) return; NU = fine(NU, 6); NV = fine(NV, 5); }
       const at = l => { const m = mold(l); return V.add(V.add(V.add(c, ax, m[0]), ay, m[1]), az, m[2]); };
       const base = nv; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const t = j / NV * Math.PI, f = i / NU * Math.PI * 2, l = [Math.cos(t), Math.sin(t) * Math.cos(f), Math.sin(t) * Math.sin(f)];
         let p = V.add(V.add(V.add(c, ax, l[0]), ay, l[1]), az, l[2]), q = v => V.dot(v, v) || 1, n = V.norm(V.add(V.add([ax[0] * l[0] / q(ax), ax[1] * l[0] / q(ax), ax[2] * l[0] / q(ax)], ay, l[1] / q(ay)), az, l[2] / q(az)));
@@ -229,14 +231,14 @@ const Body = (() => {
       if (!e.host && pins.length < 64) { pin(v0, pins.length); pins.push({ e, c }); }
     }
     // ---- 6. what shows inside: vessels for translucent bodies, organs and bones for the anatomy view
-    const tube = (list, P, rs, col, bs, id, kind, NS = 7) => {
+    const tube = (list, P, rs, col, bs, id, kind, NS = 7) => { if (LOD < 1) { if (list === lists.anatomy && !(opts.xray > .01)) return; NS = fine(NS, 4); }
       const base = nv; let y = Math.abs(V.sub(P[1], P[0])[2]) < .8 * V.len(V.sub(P[1], P[0])) ? [0, 0, 1] : [0, 1, 0];
       P.forEach((p, j) => { const t = V.norm(V.sub(P[Math.min(P.length - 1, j + 1)], P[Math.max(0, j - 1)])), a = V.norm(V.cross(t, y)), b = V.cross(a, t); y = b;
         for (let i = 0; i <= NS; i++) { const f = i / NS * Math.PI * 2, n = V.add(scale3(a, Math.cos(f)), b, Math.sin(f)); vert(V.add(p, n, rs[j]), i / NS, n, 0, col, 1, j / P.length, 0, rs[j], 0, [bs[j], bs[j], bs[j]], [1, 0, 0], 4, 0, id, 0, kind, { gloss: .3, clear: 0, grain: 0, relief: 0 }, [-1e3, 0, -1, 0]); } });
       for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < NS; i++) { const k = base + j * (NS + 1) + i; list.push(k, k + NS + 1, k + 1, k + 1, k + NS + 1, k + NS + 2); }
     };
     const rnd = rng(7), coral = [.98, .56, .5];
-    if (skinOf(root.els[0].S.skin).clear >= .3) {
+    if (skinOf(root.els[0].S.skin).clear >= .3 && LOD > .4) {
       const S = root.smp, st = Math.max(1, Math.floor(S.length / 26)), P = [], rs = [], bs = [];
       for (let i = 1; i < S.length; i += st) { const s = S[i], r = Math.min(s.w, s.h), q = i / S.length; P.push(V.add(V.add(s.p, s.z, r * .22 * Math.sin(i * .7)), s.y, r * .15 * Math.sin(i * .5 + 1))); rs.push(Math.min(1, .25 + .25 * P.length) * r * .13 * (1 - q * .6) + r * .02 * rnd()); bs.push(s.e.id); }
       tube(lists.inner, P, rs, coral, bs, 900, KIND.vessel, 9);

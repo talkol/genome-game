@@ -1,0 +1,74 @@
+// The map of the Senses item: a flat square of cells on which one creature is led by the player and a group of others walks about by itself.
+// Everything that happens leaves something behind for a time: a smell, a sound, a jolt of the ground. Each of them is judged by the senses of the player's creature (senses.js), and what gets through is a cue.
+// No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
+const Roam = (() => {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 24; // the map is twice as wide
+  // Sizes and speeds are pressed together: a Tyrannosaurus is 200 times as long as a frog, and here only 8 times. The senses still work with the true weights and loudness
+  const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
+  const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
+
+  // a: { id, name, mass, length, moves: [{ name, speed, loud, shake, clip }], odds, scent, zap }
+  function being(a, rnd) {
+    const size = drawn(a.length); return { ...a, size, r: .3 * size, x: 0, y: 0, dir: rnd() * TAU, v: 0, gait: 0, clock: rnd() * 9, w: 0, goal: null, wait: 0, beat: 0, hush: 0, side: 1, seed: rnd() * 99, air: a.moves[0] && a.moves[0].clip.place === 'air', alt: 0, pulse: Senses.pulse(a.mass, a.zap), left: 0, from: null, sensed: {}, lost: 1e9 };
+  }
+  const move = c => c.moves[c.gait], head = c => { const m = move(c), h = m && m.clip.heading || [-1, 0]; return c.dir - Math.atan2(h[1], h[0]) + Math.PI; }; // which way its head points: a crab walks sideways
+  // how fast its clip has to run for the feet to stay on the ground, and how far it comes in one round of it
+  const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
+
+  function start(me, senses, wild, rnd = Math.random) {
+    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: wild.map(a => being(a, rnd)), puffs: [], sounds: [], jolts: [], half: HALF };
+    for (const c of w.wild) { do { c.x = (rnd() * 2 - 1) * (HALF - 2); c.y = (rnd() * 2 - 1) * (HALF - 2); } while (Math.hypot(c.x, c.y) < 5); } // nobody stands on the player
+    for (let i = 0; i < 400; i++) step(w, .125, null, true); w.sounds = []; w.jolts = []; // they have walked for a while already, so there are trails to find
+    let best = -1; for (let i = 0; i < 60 && best < 3; i++) { const x = (rnd() * 2 - 1) * i / 6, y = (rnd() * 2 - 1) * i / 6, free = Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)); if (free > best) { best = free; w.me.x = x; w.me.y = y; } } return w; // a free place near the middle
+  }
+
+  // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. Of several ways it takes the easiest that is not slow. result: what Motor.learn returned
+  function gaits({ body, moves }) {
+    const fish = body.gills && !body.lungs, all = moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0), of = k => { const M = all.filter(m => m.params[k]), top = Math.max(0, ...M.map(m => m.params.speed)); return M.filter(m => m.params.speed >= .3 * top).sort((a, b) => a.params.energy - b.params.energy)[0]; }, m = (fish ? ['water', 'land', 'air'] : ['air', 'land', 'water']).map(of).find(Boolean);
+    return m ? [{ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip }] : [];
+  }
+
+  // ---- walking
+  function choose(w, c) { // somewhere else on the map, and how to get there. Now and then it stands still first
+    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < .45 ? 2 + 5 * rnd() : 0; do c.goal = [(rnd() * 2 - 1) * (HALF - 1.5), (rnd() * 2 - 1) * (HALF - 1.5)]; while (Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 7);
+  }
+  function walk(w, c, dt, order) {
+    const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8;
+    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { const dx = order.go[0] - c.x, dy = order.go[1] - c.y; if (Math.hypot(dx, dy) > Math.max(.25, .2 * c.size)) to = Math.atan2(dy, dx); else order.go = null; } want = to === null ? 0 : Math.max(1.3, 1.35 * top); } // the player's own creature is a little quicker, and never as slow as a snail
+    else { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = Math.atan2(c.goal[1] - c.y, c.goal[0] - c.x); want = top; } }
+    if (to !== null) { const d = near(to - c.dir), most = (c.lead ? 4.5 : c.air ? 1.1 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= c.air ? 1 : Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
+    c.v += (want - c.v) * (1 - Math.exp(-dt * 6)); if (c.v < .02) c.v = 0; c.x += Math.cos(c.dir) * c.v * dt; c.y += Math.sin(c.dir) * c.v * dt; const e = HALF - .5; c.x = clamp(c.x, -e, e); c.y = clamp(c.y, -e, e);
+    const on = c.v > .08 || c.air || m && m.clip.place === 'water'; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.alt += ((c.air ? 2.4 : m && m.clip.place === 'water' ? .3 * c.size : 0) - c.alt) * (1 - Math.exp(-dt * 3));
+    if (!m) return; const turns = clamp(c.v / stride(c, m), c.air || m.clip.place === 'water' ? .7 : 0, 2.6); c.rate = turns * m.clip.seconds; c.clock += c.rate * dt; c.beat += turns * dt; // rounds of the clip, and its own time
+  }
+  function apart(a, b) { // two on the ground do not walk through each other
+    if (a.air !== b.air) return; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, gap = a.r + b.r - d; if (gap <= 0) return; const k = b.mass / (a.mass + b.mass), ux = dx / d * gap, uy = dy / d * gap; a.x -= ux * k; a.y -= uy * k; b.x += ux * (1 - k); b.y += uy * (1 - k);
+  }
+
+  // ---- what they leave behind
+  const LIFE = 48; // seconds that a smell lasts
+  function trail(w, c, dt) { // a cloud for every step of the way, and one now and then while it stands. In the air nearly nothing is left
+    c.left += dt; const moved = c.from ? Math.hypot(c.x - c.from[0], c.y - c.from[1]) : 9; if (!(moved > .55 + .3 * c.size || c.left > 5)) return; c.left = 0; c.from = [c.x, c.y]; w.puffs.push({ x: c.x + (w.rnd() - .5) * .5 * c.size, y: c.y + (w.rnd() - .5) * .5 * c.size, t: w.t, by: c, r: .38 + .16 * c.size, life: LIFE * c.scent.strength * (c.air ? .35 : 1), dx: (w.rnd() - .5) * .05, dy: (w.rnd() - .5) * .05, n: Math.floor(w.rnd() * 1e6) });
+  }
+  function steps(w, c, dt, quiet) { // two footfalls for each round of the clip, and never more than the eye can follow
+    c.hush -= dt; if (c.beat < .5) return; c.beat = Math.min(c.beat - .5, .5); if (c.hush > 0 || quiet || c.w < .5) return; const m = move(c), P = w.me, s = w.senses; c.hush = c.air ? .8 : .42; c.side = -c.side; const x = c.x - Math.sin(c.dir) * .16 * c.size * c.side, y = c.y + Math.cos(c.dir) * .16 * c.size * c.side, dx = x - P.x, dy = y - P.y, d = Math.max(0, Math.hypot(dx, dy) - .5 * P.r), at = Math.atan2(dy, dx), off = near(at - head(P));
+    const h = s.ear && m.loud !== undefined && Senses.hear(s.ear, m.loud, d, off); if (h) w.sounds.push({ at: near(at + .4 * h.wide * wave(w.t, c.seed)), wide: h.wide, level: h.level, arcs: h.arcs, t: w.t, life: .45 + .3 * h.level, by: c }); // a little off, but the source is always inside the arc
+    const f = s.vibro && !c.air && Senses.feel(s.vibro, m.shake, d, off); if (f) w.jolts.push({ x: x + f.miss * wave(w.t + 11, c.seed), y: y + f.miss * wave(w.t + 23, c.seed + 2), wide: f.wide, strength: f.strength, t: w.t, life: .75 + .1 * f.wide, by: c });
+  }
+
+  // ---- what is noticed at this moment: sight, the electric sense and touch
+  function notice(w, c, dt) {
+    const P = w.me, s = w.senses, dx = c.x - P.x, dy = c.y - P.y, d = Math.hypot(dx, dy), off = near(Math.atan2(dy, dx) - head(P)), was = c.sensed.eye, now = c.sensed = { d, off, eye: s.eye ? Senses.see(s.eye, c.size, d, off) : null, electro: s.electro ? Senses.current(s.electro, c.pulse, d, off) : null, touch: s.touch && !c.air ? Senses.touch(s.touch, d - 1.15 * (c.r + P.r)) : null };
+    if (now.eye) { c.lost = 0; c.last = { x: c.x, y: c.y, px: now.eye.px, strength: now.eye.strength }; } else c.lost = was ? dt : c.lost + dt; // lost: seconds since it was last seen
+  }
+  // the smell of a cloud, as it is at this moment. null: not noticed
+  const smell = (w, p) => { const P = w.me, s = w.senses.chemo, dx = p.x - P.x, dy = p.y - P.y; return s ? Senses.smell(s, p.by.scent, (w.t - p.t) / p.life, Math.hypot(dx, dy), near(Math.atan2(dy, dx) - head(P))) : null; };
+
+  // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. early: before the player comes in
+  function step(w, dt, order, early) {
+    w.t += dt; const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]);
+    for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { p.x += p.dx * dt; p.y += p.dy * dt; } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
+  }
+  return { HALF, LIFE, start, gaits, step, head, move, smell, drawn, pace };
+})();
+if (typeof module !== 'undefined') module.exports = Roam;
