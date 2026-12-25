@@ -1,4 +1,5 @@
 // The map of the Senses item: a flat square of cells on which one creature is led by the player and a group of others walks about by itself.
+// Here and there stands a cube. It is in the way of feet and of eyes, but not of sounds, smells or anything else.
 // Everything that happens leaves something behind for a time: a smell, a sound, a jolt of the ground. Each of them is judged by the senses of the player's creature (senses.js), and what gets through is a cue.
 // No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
 const Roam = (() => {
@@ -16,10 +17,39 @@ const Roam = (() => {
   const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
 
   function start(me, senses, wild, rnd = Math.random) {
-    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF };
+    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF) }; build(w);
     for (const a of wild) { const c = being(a, rnd); [c.x, c.y] = roomy(w, c, 0, 12); w.wild.push(c); }
     for (let i = 0; i < 400; i++) step(w, .125, null, true); w.sounds = []; w.jolts = []; // they have walked for a while already, so there are trails to find
-    let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF, off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
+    let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1, 0)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
+  }
+
+  // ---- the cubes. They stand on whole cells, 1, 2 or 3 of them long, wide and high, with room between them for the largest creature. Nobody walks through one, and nobody sees through one
+  const CUBES = [[3, 18], [2, 26], [1, 34]], ROOM = 6; // size and number
+  const cell = (x, y) => (Math.floor(y) + HALF) * 2 * HALF + Math.floor(x) + HALF; // where a place is in full, the list of all cells that tells which ones a cube covers
+  function build(w) {
+    const { rnd } = w, e = HALF - 5; for (const [n, many] of CUBES) for (let i = 0, tries = 0; i < many && tries < 4000; tries++) { const x = Math.floor(rnd() * (2 * e - n + 1)) - e, y = Math.floor(rnd() * (2 * e - n + 1)) - e; if (w.blocks.some(b => Math.max(b.x - x - n, x - b.x - b.n, b.y - y - n, y - b.y - b.n) < ROOM)) continue; w.blocks.push({ x, y, n }); i++; for (let a = 0; a < n * n; a++) w.full[cell(x + a % n, y + Math.floor(a / n))] = 1; }
+  }
+  const beside = (b, x, y) => Math.max(b.x - x, x - b.x - b.n, b.y - y, y - b.y - b.n); // how far a place is from the sides of a cube, less than 0 inside
+  const free = (w, x, y, room, alt) => { for (const b of w.blocks) if (b.n > alt && beside(b, x, y) <= room) return false; return true; }; // whoever flies high enough passes over
+  // where a line from p to q enters a box, from 0 to 1, or null. box: [[from, to], ...] for as many axes as p and q have
+  function enters(p, q, box) { let a = 0, b = 1; for (let i = 0; i < box.length; i++) { const d = q[i] - p[i], [lo, hi] = box[i]; if (Math.abs(d) < 1e-9) { if (p[i] <= lo || p[i] >= hi) return null; continue; } const s = (lo - p[i]) / d, t = (hi - p[i]) / d; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); if (a >= b) return null; } return a; }
+  const apartFrom = (b, g, p, q) => p[0] < b.x - g && q[0] < b.x - g || p[0] > b.x + b.n + g && q[0] > b.x + b.n + g || p[1] < b.y - g && q[1] < b.y - g || p[1] > b.y + b.n + g && q[1] > b.y + b.n + g; // both ends on the same side of a cube: most of them are ruled out by this
+  const around = c => .35 * c.size + .3; // how far from the side of a cube a creature walks round it
+  function route(w, c, goal) { // the next place on the way to a goal: the goal itself, or the corner of the cube that is in between
+    const me = [c.x, c.y], m = around(c), line = (b, p, q) => { if (apartFrom(b, m, p, q)) return null; const g = Math.min(m - .1, beside(b, ...p) - .02, beside(b, ...q) - .02); return g < -.1 ? null : enters(p, q, [[b.x - g, b.x + b.n + g], [b.y - g, b.y + b.n + g]]); }; let b = null, first = 2; for (const o of w.blocks) { if (o.n <= c.alt) continue; const t = line(o, me, goal); if (t !== null && t < first) { first = t; b = o; } } if (!b) return goal;
+    const L = b.n + 2 * m, K = [[b.x - m, b.y - m], [b.x + b.n + m, b.y - m], [b.x + b.n + m, b.y + b.n + m], [b.x - m, b.y + b.n + m]], from = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), left = K.map(k => line(b, k, goal) === null ? from(k, goal) : 1e9), rest = K.map((_, i) => Math.min(left[i], L + left[(i + 1) % 4], L + left[(i + 3) % 4], 2 * L + left[(i + 2) % 4]));
+    let i = -1, best = 1e9; K.forEach((k, j) => { const d = from(me, k) + rest[j]; if (d < best && line(b, me, k) === null) { best = d; i = j; } }); if (i < 0) return goal; if (from(me, K[i]) > (c.air ? 1.5 : .3)) return K[i]; return left[i] < 1e8 ? goal : K[rest[(i + 1) % 4] < rest[(i + 3) % 4] ? (i + 1) % 4 : (i + 3) % 4]; // at the corner already: on to what comes after it
+  }
+  function solid(w, c) { // out of the cubes: a body is three discs, from the head to the tail
+    const h = head(c), X = Math.cos(h), Y = Math.sin(h), r = .2 * c.size; for (const b of w.blocks) { if (b.n <= c.alt || beside(b, c.x, c.y) > .6 * c.size) continue; for (const s of [0, .3, -.3]) { const x = c.x + X * s * c.size, y = c.y + Y * s * c.size, dx = x - clamp(x, b.x, b.x + b.n), dy = y - clamp(y, b.y, b.y + b.n), d = Math.hypot(dx, dy); if (d >= r) continue; if (d > 1e-6) { c.x += dx / d * (r - d); c.y += dy / d * (r - d); continue; } const out = [x - b.x, b.x + b.n - x, y - b.y, b.y + b.n - y], k = out.indexOf(Math.min(...out)); c[k < 2 ? 'x' : 'y'] += (k % 2 ? 1 : -1) * (out[k] + r); } }
+  }
+  // a place that the player points at, moved to where the creature can stand
+  function reach(w, c, [x, y]) { const m = around(c); for (const b of w.blocks) { const d = m - beside(b, x, y); if (b.n <= c.alt || d <= 0) continue; const out = [x - b.x, b.x + b.n - x, y - b.y, b.y + b.n - y], k = out.indexOf(Math.min(...out)); if (k < 2) x += (k ? 1 : -1) * d; else y += (k > 2 ? 1 : -1) * d; } return [x, y]; }
+  // how much of a creature shows past the cubes, for the eyes of the player's creature: 0 nothing, 1 all of it. A low cube hides a small one, and a tall one looks over it
+  const tall = c => c.tall || .5 * c.size;
+  function shows(w, c) {
+    const P = w.me, h = head(P), E = [P.x + Math.cos(h) * .35 * P.size, P.y + Math.sin(h) * .35 * P.size, P.alt + .85 * tall(P)], p = [P.x, P.y], q = [c.x, c.y], near = w.blocks.filter(b => !apartFrom(b, 3, p, q)); if (!near.length) return 1; const t = head(c); let n = 0;
+    for (const s of [-.35, 0, .35]) for (const z of [.2, .85]) { const q = [c.x + Math.cos(t) * s * c.size, c.y + Math.sin(t) * s * c.size, c.alt + z * tall(c)]; if (near.every(b => enters(E, q, [[b.x, b.x + b.n], [b.y, b.y + b.n], [0, b.n]]) === null)) n++; } return n / 6;
   }
 
   // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. First the easiest way, which is its walk, then the fastest, if that is another one: its run. result: what Motor.learn returned
@@ -33,7 +63,7 @@ const Roam = (() => {
   // a place with room around it: the best of a few, by how far it is from the others, from where they are going, and from the edge. So they stay spread over the whole map and seldom meet. reach: how far it may be from here, 0: anywhere
   function roomy(w, c, reach, tries) {
     const { rnd } = w, e = HALF - 2; let best = [.7 * c.x, .7 * c.y], most = -1; for (let i = 0; i < tries; i++) {
-      const a = rnd() * TAU, d = 7 + rnd() * (reach - 7), x = reach ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = reach ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e) continue;
+      const a = rnd() * TAU, d = 7 + rnd() * (reach - 7), x = reach ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = reach ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e || !free(w, x, y, around(c) + .3, 0)) continue;
       let room = 2 * (HALF - edge); for (const o of w.wild) if (o !== c) room = Math.min(room, Math.hypot(o.x - x, o.y - y), o.goal ? Math.hypot(o.goal[0] - x, o.goal[1] - y) : 1e9); if (room > most) { most = room; best = [x, y]; }
     } return best;
   }
@@ -41,9 +71,9 @@ const Roam = (() => {
     const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < .45 ? 2 + 5 * rnd() : 0; c.goal = roomy(w, c, 45, 5);
   }
   function walk(w, c, dt, order) {
-    if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8;
-    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { const dx = order.go[0] - c.x, dy = order.go[1] - c.y; if (Math.hypot(dx, dy) > Math.max(.25, .2 * c.size)) to = Math.atan2(dy, dx); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
-    else { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = Math.atan2(c.goal[1] - c.y, c.goal[0] - c.x); want = top; } }
+    if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8, towards = p => { const q = route(w, c, p); return Math.atan2(q[1] - c.y, q[0] - c.x); };
+    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { if (Math.hypot(order.go[0] - c.x, order.go[1] - c.y) > Math.max(.25, .2 * c.size)) to = towards(order.go); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
+    else { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = towards(c.goal); want = top; } }
     if (to !== null) { const d = near(to - c.dir), most = (c.lead ? 4.5 : c.air ? 1.1 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= c.air ? 1 : Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
     c.v += (want - c.v) * (1 - Math.exp(-dt * 6)); if (c.v < .02) c.v = 0; c.x += Math.cos(c.dir) * c.v * dt; c.y += Math.sin(c.dir) * c.v * dt; const e = HALF - .5; c.x = clamp(c.x, -e, e); c.y = clamp(c.y, -e, e);
     const on = c.v > .08 || c.air || m && m.clip.place === 'water'; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.alt += ((c.air ? 2.4 : m && m.clip.place === 'water' ? .3 * c.size : 0) - c.alt) * (1 - Math.exp(-dt * 3));
@@ -66,7 +96,7 @@ const Roam = (() => {
 
   // ---- what is noticed at this moment: sight, the electric sense and touch
   function notice(w, c, dt) {
-    const P = w.me, s = w.senses, dx = c.x - P.x, dy = c.y - P.y, d = Math.hypot(dx, dy), off = near(Math.atan2(dy, dx) - head(P)), was = c.sensed.eye, now = c.sensed = { d, off, eye: s.eye ? Senses.see(s.eye, c.size, d, off) : null, electro: s.electro ? Senses.current(s.electro, c.pulse, d, off) : null, touch: s.touch && !c.air ? Senses.touch(s.touch, d - 1.15 * (c.r + P.r)) : null };
+    const P = w.me, s = w.senses, dx = c.x - P.x, dy = c.y - P.y, d = Math.hypot(dx, dy), off = near(Math.atan2(dy, dx) - head(P)), was = c.sensed.eye, part = s.eye && d < s.eye.reach || s.touch && d < 12 ? shows(w, c) : 1, now = c.sensed = { d, off, part, eye: s.eye && part ? Senses.see(s.eye, c.size * Math.sqrt(part), d, off) : null, electro: s.electro ? Senses.current(s.electro, c.pulse, d, off) : null, touch: s.touch && !c.air && part ? Senses.touch(s.touch, d - 1.15 * (c.r + P.r)) : null };
     if (now.eye) { c.lost = 0; c.last = { x: c.x, y: c.y, px: now.eye.px, strength: now.eye.strength }; } else c.lost = was ? dt : c.lost + dt; // lost: seconds since it was last seen
   }
   // the smell of a cloud, as it is at this moment. null: not noticed
@@ -74,9 +104,9 @@ const Roam = (() => {
 
   // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in
   function step(w, dt, order, early) {
-    w.t += dt; const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]);
-    for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { p.x += p.dx * dt; p.y += p.dy * dt; } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
+    w.t += dt; const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) solid(w, c);
+    for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, start, gaits, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, start, free, beside, enters, reach, shows, gaits, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;

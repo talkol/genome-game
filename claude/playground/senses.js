@@ -62,9 +62,9 @@ const Senses = (() => {
   const say = s => { const r = s.reach < 10 ? +s.reach.toFixed(1) : Math.round(s.reach); if (s.kind === 'touch') return `${exact(s.acuity)}, ${r} cells beyond its skin`; if (s.kind !== 'eye') return `${exact(s.acuity)}, ${r} cells${s.field >= .97 ? ' all round' : ' ahead'}`; const c = s.cones.reduce((a, b) => b.wide > a.wide ? b : a); return `${exact(s.acuity)}, ${r} cells, ${deg(c.field)}`; };
   // what the player sees of each sense
   const CUE = {
-    eye: 'A blur far away, a dark shape closer up, and the creature itself when it is near. Where one was last seen a shadow stays for a moment.',
+    eye: 'A blur far away, a dark shape closer up, and the creature itself when it is near. Where one was last seen a shadow stays for a moment. A cube hides whoever is behind it.',
     ear: 'Every step is a pulse on the side it comes from. More and stronger arcs are louder. A wide arc is far away or hard to place.',
-    chemo: 'Clouds along the way a creature has walked. Small and dense is fresh, large and thin is old. Warm colours eat flesh, cool colours eat plants.',
+    chemo: 'A cloud along the way a creature has walked. Narrow and dense is fresh, wide and thin is old. Warm colours eat flesh, cool colours eat plants.',
     vibro: 'A broken ring runs out over the ground from every step, and grit hops as it passes. The wider the ring, the heavier the creature. Fliers and those that stand still are not felt.',
     electro: 'A spark on the exact place of a living body, even if it stands still. It does not tell what it is.',
     touch: 'A glow on the side of the body where something touches it.'

@@ -5,7 +5,7 @@ class Renderer {
     if (!gl) throw Error('This browser cannot start WebGL 2, which the viewer needs.');
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.getExtension('OES_texture_float_linear');
     if (!this.half) throw Error('This device cannot render to floating-point textures, which the viewer needs.');
-    const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], tubeShadow: [S.tubeVS, S.shadowFS], tube: [S.tubeVS, S.tubeFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], paint: [f, S.paintFS], ink: [f, S.inkFS], aa: [f, S.aaFS], copy: [f, S.copyFS], blur: [f, S.blurFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
+    const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], tubeShadow: [S.tubeVS, S.shadowFS], tube: [S.tubeVS, S.tubeFS], boxShadow: [S.boxVS, S.shadowFS], box: [S.boxVS, S.boxFS], puff: [S.puffVS, S.puffFS], mist: [f, S.mistFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], paint: [f, S.paintFS], ink: [f, S.inkFS], aa: [f, S.aaFS], copy: [f, S.copyFS], blur: [f, S.blurFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
     this.empty = gl.createVertexArray(); this.own = this.slot();
     const N = this.shN = 2048; this.shTex = this.tex(N, N, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
@@ -44,7 +44,7 @@ class Renderer {
     if (this.W === w && this.H === h) return; const gl = this.gl;
     if (this.T) for (const t of Object.values(this.T)) { gl.deleteFramebuffer(t.fb); t.t.forEach(x => gl.deleteTexture(x)); if (t.rb) gl.deleteRenderbuffer(t.rb); }
     this.W = w; this.H = h; const g = [[0, 0], [1, 0], [0, 0]], q = Math.max(1, w >> 2), r = Math.max(1, h >> 2);
-    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), acc: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]) };
+    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), acc: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]), mist: this.target(q, r, [[1, 1], [1, 1]]) };
   }
   // room on the graphics card for one body. The viewer has one; a battle makes two more and hands them to draw as opt.cast
   slot() { const gl = this.gl; return { vao: gl.createVertexArray(), vbo: gl.createBuffer(), ibo: gl.createBuffer(), bones: this.tex(960, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST), marks: gl.createTexture() }; }
@@ -58,6 +58,21 @@ class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bar.all); gl.bufferData(gl.ARRAY_BUFFER, f.subarray(0, n * 20), gl.DYNAMIC_DRAW);
   }
   drawBars(p, vals, n) { if (!n) return; const gl = this.gl; this.use(p, vals, {}); gl.bindVertexArray(this.bar.vao); gl.drawElementsInstanced(gl.TRIANGLES, this.bar.n, gl.UNSIGNED_SHORT, 0, n); }
+  // shapes that are drawn many times. corners: the numbers of one shape, or null if the shader makes them. each: [size, ...] of what differs from one to the next
+  many(k, corners, parts, each) {
+    const gl = this.gl, o = { vao: gl.createVertexArray(), all: gl.createBuffer(), wide: each.reduce((a, b) => a + b, 0) }; gl.bindVertexArray(o.vao); let i = 0; const lay = (sizes, by) => { const all = sizes.reduce((a, b) => a + b, 0) * 4; let at = 0; for (const s of sizes) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, s, gl.FLOAT, false, all, at); gl.vertexAttribDivisor(i++, by); at += s * 4; } };
+    if (corners) { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW); lay(parts, 0); } gl.bindBuffer(gl.ARRAY_BUFFER, o.all); lay(each, 1); gl.bindVertexArray(null); return this[k] = o;
+  }
+  fill(o, f, n) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, o.all); gl.bufferData(gl.ARRAY_BUFFER, f.subarray(0, n * o.wide), gl.DYNAMIC_DRAW); }
+  boxes(p, vals, f, n) { // cubes: f holds n of them, 4 numbers each (see boxVS)
+    if (!n) return; const gl = this.gl; if (!this.box) { const v = []; for (let a = 0; a < 3; a++) for (const s of [0, 1]) for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = [0, 0, 0], q = [0, 0, 0]; p[a] = s; p[(a + 1) % 3] = x; p[(a + 2) % 3] = y; q[a] = 2 * s - 1; v.push(...p, ...q); } this.many('box', v, [3, 3], [4]); }
+    this.fill(this.box, f, n); this.use(p, vals, {}); gl.bindVertexArray(this.box.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+  }
+  mist(to, { f, n }, vals, a1) { // clouds over the finished picture: f holds n puffs, 8 numbers each (see puffVS)
+    const gl = this.gl, m = this.T.mist, o = this.puff || this.many('puff', null, [], [3, 1, 4]); this.fill(o, f, n); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb); gl.viewport(0, 0, m.w, m.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendFunc(gl.ONE, gl.ONE); this.use(this.p.puff, vals, {}); gl.bindVertexArray(o.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.quad(to, this.p.mist, vals, { uP: m.t[0], uZ: m.t[1], uA1: a1 }); gl.disable(gl.BLEND);
+  }
   setBody(b) { this.body = b; this.load(this.own, b); }
   load(s, b) {
     const gl = this.gl; s.body = b; gl.bindVertexArray(s.vao); gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo); gl.bufferData(gl.ARRAY_BUFFER, b.data, gl.STATIC_DRAW);
@@ -81,10 +96,11 @@ class Renderer {
   // a battle draws several bodies that already stand in one shared world, with the ground at height 0: cast: [{ slot, bones, mouth, lips }]. The frame is then given as
   // cam.at: the point looked at, scale: about half the width of the picture, base: a fixed point near the middle of it, near and far: depths that hold everything
   // grid: a flat map instead of land (roam.js): { half: cells from its middle to its edge, col: the colour of its lines }
+  // blocks: cubes on the map, { solid, n, clear, m, col }: the second list for those that let what is behind them shine through. clouds: { f, n }, smells that hang over it
   // cam.flat: no perspective (orthographic): what lies further away is as large as what is near. dist then only sets the size of the picture. The map uses it, without blades and ao, which do not know it
   // DNA has no body: cast is empty, and strands: { solid, n, clear, m } holds its bars, the second list for those that let what is behind them shine through
   draw(cam, L, opt) {
-    const gl = this.gl, b = this.body, cast = opt.cast, S = opt.strands; if (!b && !cast) return; const cw = this.cv.width, ch = this.cv.height, ss = opt.ss; this.size(Math.max(2, Math.round(cw * ss)), Math.max(2, Math.round(ch * ss)));
+    const gl = this.gl, b = this.body, cast = opt.cast, S = opt.strands, Q = opt.blocks; if (!b && !cast) return; const cw = this.cv.width, ch = this.cv.height, ss = opt.ss; this.size(Math.max(2, Math.round(cw * ss)), Math.max(2, Math.round(ch * ss)));
     const W = this.W, H = this.H, T = this.T, R = cast ? opt.scale : b.radius, R2 = Math.max(R, opt.reach || 0), D = Math.PI / 180, tan = Math.tan(13 * D), asp = W / H, dist = cam.dist, dpx = opt.dpr * ss;
     // line weight follows the size of the drawing: zoom relative to the fitted view, and (gently) how large that view is
     const full = opt.full || dist, fitPx = R / (full * tan * Math.max(1 / asp, 1)) * H / dpx / 2, zoomBy = full / dist, room = Math.min(1.25, Math.max(.5, fitPx / 300));
@@ -100,12 +116,12 @@ class Renderer {
     const LVP = [lx[0] / lr, ly[0] / lr, -l[0] / (lr * 3), 0, lx[1] / lr, ly[1] / lr, -l[1] / (lr * 3), 0, lx[2] / lr, ly[2] / lr, -l[2] / (lr * 3), 0, -dt(lx, c) / lr, -dt(ly, c) / lr, dt(l, c) / (lr * 3), 1];
     const all = cast || [{ slot: this.own, bones: b.rig.pose(opt.time, L.motion, opt.play, opt.young), mouth: opt.play && opt.play.mouth * opt.play.w, lips: opt.play && opt.play.lips }], bean = !cast && b.rig.bean || { uBean: new Float32Array(16), uEnds: [0, 1, 1] };
     for (const a of all) { gl.bindTexture(gl.TEXTURE_2D, a.slot.bones); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 960, 1, gl.RGBA, gl.FLOAT, a.bones); const m = a.mouth && a.slot.body.mouths.find(m => m.id === a.lips); a.jaw = m ? { uMouth: [a.mouth, m.n], uHinge: m.hinge, uLipX: m.x, uLipZ: m.z } : { uMouth: [0, 0], uHinge: [0, 0, 0], uLipX: [1, 0, 0], uLipZ: [0, 0, 1] }; }
-    const xray = L.xray > .01, hasClear = all.some(a => a.slot.body.lists.clear.length > 0) || xray || S && S.m ? 1 : 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    const xray = L.xray > .01, hasClear = all.some(a => a.slot.body.lists.clear.length > 0) || xray || S && S.m || Q && Q.m ? 1 : 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     // shadow map
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shN, this.shN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); for (const { slot, jaw } of all) { this.use(this.p.shadow, { uVP: LVP, ...jaw, uGrow: opt.young ? 1 : 0, ...bean }, { uBones: slot.bones }); gl.bindVertexArray(slot.vao); this.elems(slot, 'solid'); this.elems(slot, 'clear'); } if (S) { this.bars(S.solid, S.n); this.drawBars(this.p.tubeShadow, { uVP: LVP, uV: V }, S.n); } gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shN, this.shN); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); for (const { slot, jaw } of all) { this.use(this.p.shadow, { uVP: LVP, ...jaw, uGrow: opt.young ? 1 : 0, ...bean }, { uBones: slot.bones }); gl.bindVertexArray(slot.vao); this.elems(slot, 'solid'); this.elems(slot, 'clear'); } if (S) { this.bars(S.solid, S.n); this.drawBars(this.p.tubeShadow, { uVP: LVP, uV: V }, S.n); } if (Q) { this.boxes(this.p.boxShadow, { uVP: LVP, uV: V }, Q.solid, Q.n); this.boxes(this.p.boxShadow, { uVP: LVP, uV: V }, Q.clear, Q.m); } gl.disable(gl.POLYGON_OFFSET_FILL);
     // surfaces
     const su = { uVP: VP, uV: V, uScale: R, uCam: dist, uFlat: flat, uDpx: dpx, uLine: line, uMarks: L.marks, uDetail: L.detail, uMottle: L.mottle, uEmblem: L.emblem, uVeins: L.veins, uRelief: L.relief, uTime: opt.time, uGrow: opt.young ? 1 : 0, uYoung: opt.young ? opt.young.fresh : 0, ...bean };
-    const layer = (t, lists, x) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, W, H); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 9, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.enable(gl.DEPTH_TEST); all.forEach(({ slot, jaw }, i) => { this.use(this.p.surf, { ...su, ...jaw, uR: slot.body.radius, uSelf: i * 512, uXray: x }, { uBones: slot.bones, uMarkTex: slot.marks }); gl.bindVertexArray(slot.vao); lists.forEach(k => this.elems(slot, k)); }); if (S) { if (t === T.b) this.bars(S.clear, S.m); this.drawBars(this.p.tube, su, t === T.b ? S.m : S.n); } };
+    const layer = (t, lists, x) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, W, H); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 9, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.enable(gl.DEPTH_TEST); all.forEach(({ slot, jaw }, i) => { this.use(this.p.surf, { ...su, ...jaw, uR: slot.body.radius, uSelf: i * 512, uXray: x }, { uBones: slot.bones, uMarkTex: slot.marks }); gl.bindVertexArray(slot.vao); lists.forEach(k => this.elems(slot, k)); }); if (S) { if (t === T.b) this.bars(S.clear, S.m); this.drawBars(this.p.tube, su, t === T.b ? S.m : S.n); } if (Q) this.boxes(this.p.box, { ...su, uCol: Q.col }, t === T.b ? Q.clear : Q.solid, t === T.b ? Q.m : Q.n); };
     layer(T.a, xray ? ['anatomy', 'inner'] : ['solid', 'inner'], 0); if (hasClear) layer(T.b, xray ? ['solid', 'clear'] : ['clear'], xray ? L.xray : 0);
     const [a0, a1, a2] = T.a.t, [b0, b1, b2] = T.b.t, G = { uA0: a0, uA1: a1, uA2: a2, uB0: b0, uB1: b1, uB2: b2 }, tn = [tx, ty], base = { uRes: [W, H], uTan: tn, uR: R, uCam: dist, uFlat: flat, uClear: hasClear, uTime: opt.time, uDpx: dpx, uLine: line };
     if (L.ao > .01) this.quad(T.ao, this.p.ao, opt.young ? { ...base, uR: R * b.rig.size } : base, G); else { gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fb); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
@@ -117,6 +133,7 @@ class Renderer {
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO); this.quad(T.acc, this.p.copy, { uK: 1 / (opt.sample + 1) }, { uS: src.t[0] }); gl.disable(gl.BLEND);
       if (opt.hold) return; src = T.acc;
     } else if (L.aa > 0 && L.pixel < .01) { this.quad(dst, this.p.aa, { uRes: [W, H] }, { uS: src.t[0] }); swap(); }
+    if (opt.clouds && opt.clouds.n) this.mist(src, opt.clouds, { ...base, uVP: VP, uV: V, uInvV: IV, uEye: eye, uNight: L.night }, a1);
     if (L.bloom > .01) { const s = 1.5; this.quad(T.q2, this.p.blur, { uDir: [s / T.q1.w, 0], uCut: L.night > .5 ? .72 : 1.02 }, { uS: src.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); this.quad(T.q2, this.p.blur, { uDir: [s * 2.6 / T.q1.w, 0], uCut: 0 }, { uS: T.q1.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s * 2.6 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     this.quad(null, this.p.final, { ...base, uOut: [cw, ch], uBloom: L.bloom, uDof: L.dof, uVig: L.vignette, uGrain: L.grain, uPaperAmt: L.paper, uCa: L.fringe, uMis: L.misprint, uPixel: L.pixel, uDpr: opt.dpr, uSS: ss, uContrast: L.contrast, uRipple: opt.ripple || [0, 0, 0, 0] /* a wave that bends the picture: its middle, its radius as a part of the height, its strength */ }, { uS: src.t[0], uBlur: T.q1.t[0], uSoftT: T.q3.t[0], uA1: a1, uB1: b1 });

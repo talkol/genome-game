@@ -168,6 +168,32 @@ layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=
 void main(){vec3 N=normalize(vN);N=normalize(vec3(N.xy,max(N.z,.001)));float hc=vH.x*3.,fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.; // lines for the engraving, as on a body
   o0=vec4(mix(vC.rgb,vec3(1),max(vC.w,0.)*.5),0);o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),vI.x+1.);o2=vec4(.45,vI.y,step(.5,vC.w)*.5,mix(1.-t0,max(1.-t1*2.,0.),smoothstep(.5,1.,lod-l0)));}`;
 
+  // Cubes that stand on the map (roam.js), one drawn many times
+  const boxVS = HEAD + `
+layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in vec4 p; // a: a corner, 0 to 1. b: the way its side looks. p: where the cube stands, its size, opacity
+uniform mat4 uVP,uV; out vec3 vN,vP,vQ; flat out vec2 vI; flat out float vL;
+void main(){vL=b.z>.5?1.07:abs(b.x)>.5?.9:.98;vQ=vec3(p.xy,0)+a*p.z;vN=mat3(uV)*b;vP=(uV*vec4(vQ,1)).xyz;vI=vec2(8192.+8.*float(gl_InstanceID),p.w);gl_Position=uVP*vec4(vQ,1);}`;
+  const boxFS = HEAD + `
+in vec3 vN,vP,vQ; flat in vec2 vI; flat in float vL; uniform float uScale,uCam,uDpx,uLine; uniform vec3 uCol; // vL: each pair of sides has a tone of its own, so that the three sides one sees never look the same
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+void main(){float hc=dot(vQ,vec3(1.1,1.1,3.)),fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.; // lines for the engraving, as on a body
+  o0=vec4(uCol*vL,.011);o1=vec4(normalize(vN).xy,min((-vP.z-uCam)/uScale,4.8),vI.x);o2=vec4(.05,vI.y,0,mix(1.-t0,max(1.-t1*2.,0.),smoothstep(.5,1.,lod-l0)));}`;
+
+  // Clouds of smell (prowl.js). First every puff is added up as a soft spot in a small picture: its colour, how dense, and how far away. Then mistFS makes one blurred cloud of all of them, that rolls slowly over the land
+  const puffVS = HEAD + `
+layout(location=0) in vec3 p; layout(location=1) in float r; layout(location=2) in vec4 c; uniform mat4 uVP,uV; uniform float uCam; out vec2 q; flat out vec4 vC; flat out float vZ; // p, r: middle and radius. c: colour, how strong
+void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 P=p+(vec3(uV[0][0],uV[1][0],uV[2][0])*q.x+vec3(uV[0][1],uV[1][1],uV[2][1])*q.y*.82)*r;vC=c;vZ=-(uV*vec4(p,1)).z-uCam;gl_Position=uVP*vec4(P,1);}`;
+  const puffFS = HEAD + `in vec2 q; flat in vec4 vC; flat in float vZ; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+void main(){float d=max(0.,1.-dot(q,q));d*=d*vC.a;o0=vec4(vC.rgb*d,d);o1=vec4(vZ*d,0,0,0);}`;
+  const mistFS = HEAD + NOISE + `
+in vec2 uv;out vec4 o;uniform sampler2D uP,uZ,uA1;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye;uniform float uCam,uR,uTime,uNight;
+float soft(vec2 p){return vn2(p)*.62+vn2(p*2.1+5.)*.28+vn2(p*4.3+9.)*.1;}
+void main(){vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z);vec2 g=G.xy,t=vec2(uTime*.07,-uTime*.05); // the place on the land behind this point: the billows belong to the land, not to the screen
+  vec2 w=vec2(soft(g*.6+t),soft(g*.6+31.-t))-.5,cell=vec2(.5)/(uTan*uCam),v=uv+w*1.3*cell;vec4 c=texture(uP,v);if(c.a<.004){o=vec4(0);return;}
+  float n=soft(g*.95+w-t*1.6+7.),d=c.a*(.45+1.15*smoothstep(.2,.8,n)),up=texture(uP,v+vec2(-.3,.5)*cell).a; // denser here, thinner there
+  float a=.7*(1.-exp(-1.7*d)),z=texture(uZ,v).r/c.a,s=texture(uA1,uv).z;if(s<5.)a*=smoothstep(-.35,.45,s*uR-z); // what stands in front of the cloud hides it
+  vec3 k=c.rgb/c.a;k=mix(k,vec3(1),(uNight>.5?.1:.22)*smoothstep(.25,-.25,up-c.a)+.12*(n-.5));o=vec4(k,a);}`;
+
   const fullVS = HEAD + `out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
 
   const aoFS = HEAD + NOISE + `
@@ -249,12 +275,12 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
   vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*(uFlat>.5?uCam:z),-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=uFlat>.5?vec3(0,0,1):normalize(-vp);
   float nl=dot(n,uL);bool web=kind==3.;if(web)nl=abs(nl)*.75+.25;
-  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;float ww=fb(P/uR*6.)-.5;
+  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;if(c1.w>8000.)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */float ww=fb(P/uR*6.)-.5;
   float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);t+=(ww*.1+(fb(P/uR*17.)-.5)*.05)*step(.5,uBands);
   float tone;if(uBands<.5)tone=smoothstep(.12,.92,t);else{float x=clamp((t-.24)/.5,0.,.9999)*uBands,f=floor(x),g=smoothstep(1.-uSoft*1.6-.02,1.,fract(x));tone=clamp((f+g)/uBands,0.,1.);}
   float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));vec3 c=mix(dk,lit,tone);
-  c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
+  if(c1.w<8000.)c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
   float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*(uNight>.5?1.15*smoothstep(.58,.88,fr)*(1.-.45*tone) /* at night a thinner edge, or smooth bodies turn white */:smoothstep(.55,.85,fr))*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
   vec3 H=normalize((transpose(mat3(uInvV))*uL)+V);float sp=max(dot(N,H),0.),gl=c2.x;
   if(kind==4.){vec3 h2v=normalize(vec3(-.42,.52,.74));c+=vec3(1.,.98,.94)*smoothstep(.955,.97,dot(N,h2v))*1.0;c+=vec3(.5,.5,.55)*smoothstep(.985,.992,dot(N,normalize(vec3(.4,-.38,.8))))*.7;}
@@ -355,9 +381,11 @@ vec2 edge(sampler2D g,vec2 u,float R){vec4 c=texture(g,u);float e=0.,cr=0.;int K
     float f=1.-smoothstep(.55,1.05,r-.12);float idd=step(.5,abs(A.w-c.w))+step(.5,abs(B.w-c.w));float lap=abs(A.z+B.z-2.*c.z);float s=smoothstep(.022,.06,lap)+min(idd,1.)*step(.004,abs(A.z-B.z)+abs(A.z-c.z));e=max(e,min(s,1.)*(j<J?1.:.45));
     if(A.z<5.&&B.z<5.&&c.z<5.){vec3 na=vec3(A.xy,sqrt(max(0.,1.-dot(A.xy,A.xy)))),nb=vec3(B.xy,sqrt(max(0.,1.-dot(B.xy,B.xy))));cr=max(cr,smoothstep(.45,1.05,1.-dot(na,nb))*(j<J?1.:.5));}}}
   return vec2(e,cr);}
+bool cube(sampler2D g){vec2 d=vec2(5.,0)*uDpx/uRes;return max(texture(g,uv).w,max(max(texture(g,uv+d).w,texture(g,uv-d).w),max(texture(g,uv+d.yx*uRes.x/uRes.y).w,texture(g,uv-d.yx*uRes.x/uRes.y).w)))>8000.;} // is this point on a cube, or right beside one
 vec3 nearAlb(sampler2D g0,sampler2D g1,vec2 u,float R){vec4 best=texture(g1,u);vec2 bu=u;for(int k=0;k<4;k++){float a=float(k)*1.5708+.6;vec2 q=u+vec2(cos(a),sin(a))*R/uRes;vec4 c=texture(g1,q);if(c.z<best.z-.02){best=c;bu=q;}}return texture(g0,bu).rgb;}
 void main(){
   float kz=uLine/uDpx,kh=clamp(kz,.55,1.7);vec2 p=gl_FragCoord.xy/uDpx,pz=(gl_FragCoord.xy-.5*uRes)/uLine+300.;vec2 w=(vec2(vn2(pz*.045+uBoil*17.),vn2(pz*.045+40.+uBoil*17.))-.5)*uWob*3.4*uLine/uRes;vec4 sc=texture(uS,uWash>.01?uv+w*uWash*2.:uv);vec3 c=sc.rgb;float hid=sc.a>1.5?clamp(sc.a-2.,0.,1.):0.,tone=min(sc.a,1.);vec2 u=uv+w;
+  if(cube(uA1)||uClear>.5&&cube(uB1)){w=vec2(0);u=uv;} // the edges of a cube are straight
   float press=mix(1.,.45+1.1*vn2(pz*.021+9.+uBoil*3.),min(uWob,1.));float raw=uW*uLine*press*1.15,R=max(raw,1.),thin=clamp(raw,.35,1.);
   vec4 a1=texture(uA1,u),b1=uClear>.5?texture(uB1,u):vec4(0,0,9,0);bool body=min(a1.z,b1.z)<5.;
   if(uWash>.01){vec2 e=edge(uA1,uv+w*2.,7.*max(uLine,.4*uDpx));if(uClear>.5)e=max(e,edge(uB1,uv+w*2.,7.*max(uLine,.4*uDpx))*.7);float g=fb2(p*.55),bl=fb2(p*.012+4.);bool in1=texture(uA1,uv+w*2.).z<5.||(uClear>.5&&texture(uB1,uv+w*2.).z<5.);
@@ -413,5 +441,5 @@ void main(){vec2 u=bend(uv);vec3 c;
   if(uPaperAmt>.01){float f=fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07;float sp=smoothstep(.985,1.,h2(floor(p*.8)));c*=1.+uPaperAmt*(f-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),sp*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, mistFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
 })();
