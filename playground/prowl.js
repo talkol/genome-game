@@ -13,7 +13,7 @@ const Prowl = (() => {
   const built = f => f.body ? `${kilo(f.body.mass)}, ${metre(f.body.length)} long.` : '';
   const organs = (senses, name) => { const K = Senses.KINDS.filter(k => senses[k]); return K.length ? K.map((k, n) => { const i = el('i'), li = el('li', {}, i, el('span', {}, el('strong', { textContent: name(k) }), el('small', { textContent: Senses.say(senses[k]).replace(/^./, c => c.toUpperCase()) }))); i.innerHTML = icon(k); li.style.setProperty('--i', n); return li; }) : [el('li', {}, el('span', { textContent: 'It has no sense organs at all.' }))]; };
   function sync() {
-    if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; $('sn-body').textContent = built(f); $('sn-list').replaceChildren(...organs(f.senses, k => Senses.NAME[k]));
+    if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; $('sn-body').textContent = built(f);
     $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
     if (group && !$('sn-wild').children.length) $('sn-wild').replaceChildren(...group.map(g => { const c = app.find(g.id), m = [...g.moves, ...(g.fly ? [g.fly] : [])].reduce((a, b) => b.loud > a.loud ? b : a); return el('li', {}, el('span', { textContent: c.name }), el('small', { textContent: `${kilo(g.mass)}, ${volume(m.loud)}` })); }));
   }

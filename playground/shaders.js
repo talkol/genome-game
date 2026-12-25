@@ -185,15 +185,20 @@ layout(location=0) in vec3 p; layout(location=1) in float r; layout(location=2) 
 void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 P=p+(vec3(uV[0][0],uV[1][0],uV[2][0])*q.x+vec3(uV[0][1],uV[1][1],uV[2][1])*q.y*.82)*r;vC=c;vK=k;vZ=-(uV*vec4(p,1)).z-uCam;gl_Position=uVP*vec4(P,1);}`;
   const puffFS = HEAD + `in vec2 q; flat in vec4 vC; flat in float vZ,vK; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 void main(){float d=max(0.,1.-dot(q,q));d*=d*vC.a;o0=vec4(vC.rgb*d,d);o1=vec4(vZ*d,vK*d,0,0);}`;
-  const mistFS = HEAD + NOISE + `
-in vec2 uv;out vec4 o;uniform sampler2D uP,uZ,uA1;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye;uniform float uCam,uR,uTime,uNight;
+  // the finished cloud, a quarter as fine as the picture each way: it is blurred anyway. Colour times cover and cover, depth times cover
+  const hazeFS = HEAD + NOISE + `
+in vec2 uv;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;uniform sampler2D uP,uZ;uniform mat4 uInvV;uniform vec2 uTan;uniform vec3 uEye;uniform float uCam,uTime,uNight;
 float soft(vec2 p){return vn2(p)*.62+vn2(p*2.1+5.)*.28+vn2(p*4.3+9.)*.1;}
-void main(){vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z);vec2 g=G.xy,t=vec2(uTime*.07,-uTime*.05); // the place on the land behind this point: the billows belong to the land, not to the screen
-  vec2 w=vec2(soft(g*.6+t),soft(g*.6+31.-t))-.5,cell=vec2(.5)/(uTan*uCam),v=uv+w*1.3*cell;vec4 c=texture(uP,v);if(c.a<.004){o=vec4(0);return;}
+void main(){o0=o1=vec4(0);vec2 cell=vec2(.5)/(uTan*uCam),k9=cell*.65;if(texture(uP,uv).a+texture(uP,uv+k9).a+texture(uP,uv-k9).a+texture(uP,uv+vec2(k9.x,-k9.y)).a+texture(uP,uv+vec2(-k9.x,k9.y)).a<.004)return; // no smell as far as the billows reach
+  vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z);vec2 g=G.xy,t=vec2(uTime*.07,-uTime*.05); // the place on the land behind this point: the billows belong to the land, not to the screen
+  vec2 w=vec2(soft(g*.6+t),soft(g*.6+31.-t))-.5,v=uv+w*1.3*cell;vec4 c=texture(uP,v);if(c.a<.004)return;
   float n=soft(g*.95+w-t*1.6+7.),d=c.a*(.45+1.15*smoothstep(.2,.8,n)),up=texture(uP,v+vec2(-.3,.5)*cell).a; // denser here, thinner there
-  float a=.7*(1.-exp(-1.7*d)),z=texture(uZ,v).r/c.a,k0=texture(uZ,v).g/c.a,s=texture(uA1,uv).z;if(s<5.)a*=smoothstep(-.35,.45,s*uR-z); // what stands in front of the cloud hides it
-  a*=k0; // the fog lies over the finished cloud: many faint puffs would add up to a dense one
-  vec3 k=c.rgb/c.a;k=mix(k,vec3(1),(uNight>.5?.1:.22)*smoothstep(.25,-.25,up-c.a)+.12*(n-.5));o=vec4(k,a);}`;
+  vec2 zk=texture(uZ,v).rg/c.a;float a=.7*(1.-exp(-1.7*d))*zk.y; // the fog lies over the finished cloud: many faint puffs would add up to a dense one
+  vec3 k=c.rgb/c.a;k=mix(k,vec3(1),(uNight>.5?.1:.22)*smoothstep(.25,-.25,up-c.a)+.12*(n-.5));o0=vec4(k*a,a);o1=vec4(zk.x*a,0,0,0);}`;
+  const mistFS = HEAD + `
+in vec2 uv;out vec4 o;uniform sampler2D uP,uZ,uA1;uniform float uR;
+void main(){vec4 c=texture(uP,uv);if(c.a<.001){o=vec4(0);return;}float a=c.a,s=texture(uA1,uv).z;if(s<5.)a*=smoothstep(-.35,.45,s*uR-texture(uZ,uv).r/c.a); // what stands in front of the cloud hides it
+  o=vec4(c.rgb/c.a,a);}`;
 
   // the soil: a wide triangle at one height that puts back what an empty picture holds, so that whatever lies below it is hidden and the land is drawn there
   const soilVS = HEAD + `uniform mat4 uVP; uniform vec4 uAt; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=uVP*vec4(uAt.xy+p*uAt.w,uAt.z,1);}`;
@@ -218,7 +223,7 @@ uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform flo
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
-float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}vec2 e=abs(c.xy-.5)*2.;return mix(s/8.,1.,uEdge>0.?smoothstep(uEdge,1.,length(e)):0.);}
+float shad(vec3 P){vec4 q=uLVP*vec4(P,1);vec3 c=q.xyz*.5+.5;if(any(lessThan(c.xy,vec2(0)))||any(greaterThan(c.xy,vec2(1))))return 1.;float s=0.,r=1.3/2048.,t=h2(gl_FragCoord.xy)*6.28;for(int i=7;i>=0;i--){if(i==3&&(s<.001||s>3.999)){s*=2.;break;} /* the outer half agrees: no edge of a shadow is near */ float a=t+float(i)*2.399,m=sqrt(float(i)+.5)*r;s+=texture(uShadow,vec3(c.xy+vec2(cos(a),sin(a))*m,c.z));}vec2 e=abs(c.xy-.5)*2.;return mix(s/8.,1.,uEdge>0.?smoothstep(uEdge,1.,length(e)):0.);}
 // Backdrops that are places stand still while the camera turns: everything lies in a fixed direction. Returns the height above the skyline in heights of the picture. D: the way out to there, seen from above
 float outward(vec2 u,out vec2 D){float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);vec2 t=(u*2.-1.)*uTan;vec3 d=vec3(cy,sy,0)*t.x+vec3(-sp*sy,sp*cy,cp)*t.y-vec3(sy*cp,-cy*cp,sp);float len=max(length(d.xy),1e-4);D=d.xy/len;return atan(d.z,len)*2.166+.258;}
 #define SIDE(v) (atan(D.x*v.y-D.y*v.x,dot(D,v))*2.166)
@@ -260,7 +265,7 @@ vec3 jungle(vec2 u){vec2 D;float y=outward(u,D),toSun=dot(D,uSun),sun=clamp(1.6*
   return c;}
 vec3 desert(){return mix(uGroundCol,uShTint*1.5,uViolet);} // the sand at dusk, violet on land
 vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
-  if(uBg==0){return uBgA*(1.-.03*dot(p,p))+ (fb2(u*vec2(3.,4.))-.5)*.018;}
+  if(uBg==0){return uBgA*(1.-.03*dot(p,p))+(uGrid>0.?0.:(fb2(u*vec2(3.,4.))-.5)*.018);}
   if(uBg==4)return jungle(u);
   if(uBg==1){ // a desert at dusk
     vec2 D;float y=outward(u,D),sun=dot(D,uSun);
@@ -330,16 +335,16 @@ vec4 blades(vec3 rd,float far,float body,out float shown){shown=0.;bool wide=uWi
   if(uBg==4){float R=length(root1);c=mix(c,mix(uBgB,vec3(1),.35),met?.5*smoothstep(1.1,rim0(root1,R),R*(.5+.5*dot(root1,vh)/max(R,1e-4))):0.);}
   return vec4(c,cover);}
 void main(){
-  vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;
+  vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;if(min(a1.z,b1.z)<5.){for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;}
   // ground: cast shadow, pebbles and scratches. On land (uEarth) there is more of it and it reaches further, on patches of darker earth with fine grit
   vec3 rd=normalize(mat3(uInvV)*vec3(uFlat>.5?vec2(0):(uv*2.-1.)*uTan,-1.)),eye=uFlat>.5?uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0):uEye;float tone=1.,rim=1e3;bool place=uBg==1||uBg==4,under=a1.z<5.;
   if(place&&!under&&min(uGround,1.)*1.5>=1.&&rd.z<-.01&&eye.z>uGz){vec2 g=(eye.xy+rd.xy*(uGz-eye.z)/rd.z-uCtr.xy)/uR;float r=length(g);under=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4))<2.05;} // well inside the ground of a place
   float open=1.;if(uBg==2&&rd.z<-.001&&eye.z>uGz)open-=min(uGround,1.)*smoothstep(3.3,2.5,length(eye.xy+rd.xy*(uGz-eye.z)/rd.z-uCtr.xy)/uR/mix(1.,2.4,step(1.5,uWide))); // the ground of the night is solid: the lights that drift in the air and the shafts of light do not show through it
   vec3 c=under?uGroundCol:bg(uv,open);
-  if(uGround>.01&&rd.z<-.01&&eye.z>uGz){float t=(uGz-eye.z)/rd.z;vec3 G=eye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
+  if(uGround>.01&&rd.z<-.01&&eye.z>uGz){float t=(uGz-eye.z)/rd.z;vec3 G=eye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g);float up=smoothstep(.015,.1,-rd.z);
     vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
     if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uBg==1?desert():uGroundCol;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
-    float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
+    float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:s<.24?0.:smoothstep(.42,.6,s+(fb2(g*vec2(9.,9.))-.5)*.35);m*=up*uGround;float con=uBands<.5||m<=0.?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(beyond,c,1.-uDeferTone);
     if(uNeon>.01)c=mix(c,neon(c,g+uGo/uR,r,up,s),uNeon*uGround);
     if(uMarksGround>.01){float E=uEarth,r1=r/mix(1.,uWide,E),out1=smoothstep(1.35+.95*E,.6+.2*E,r1)*up,M=uMarksGround;g+=uGo/uR;
@@ -371,6 +376,9 @@ void main(){
   if(uBlades>.01&&uEye.z>uGz){vec3 dir=vec3((uv*2.-1.)*uTan,-1.);float len=length(dir),z=min(a1.z,b1.z),shown=0.;vec4 b=blades(rd,z<5.?(z*uR+uCam)*len:1e9,s1(uv)*len,shown);if(b.a>.003){c=mix(c,b.rgb,b.a);if(uDeferTone<.01)tone=2.+shown;}} // 2 and more tells the pen how much of its line lies behind the grass
   o=vec4(c,tone);}`;
 
+  // the same for a flat map, which has none of the grounds and backdrops of the looks. With these numbers fixed at nothing, the browser leaves out all that belongs to them, and little is left to work through for each dot
+  const plainFS = ['uMarksGround', 'uEarth', 'uViolet', 'uGrass', 'uNeon', 'uBlades'].reduce((s, k) => s.replace(',' + k, ''), shadeFS).replace(';uniform int uBg;', ';const int uBg=0;const float uMarksGround=0.,uEarth=0.,uViolet=0.,uGrass=0.,uNeon=0.,uBlades=0.;');
+
   // Kuwahara filter: keeps edges, turns the fill into brush dabs
   const paintFS = HEAD + NOISE + `
 in vec2 uv;out vec4 o;uniform sampler2D uS,uA1;uniform vec2 uRes;uniform float uAmt,uDpx;
@@ -387,8 +395,16 @@ void main(){float me=step(texture(uA1,uv).z,5.);vec2 px=1./uRes*max(uAmt,.2);vec
     col=mix(col,pick,step(.001,best)*(L==0?.85:.7)*min(am*1.2,1.)*(me>.5&&L==0?.6:1.));}
   o.rgb=col;}`;
 
+  // where bodies and cubes are, in tiles of uTile dots: red for what is solid, green for the see-through parts. One look between four dots gives their average, and where nothing is, the depth is 9
+  const nearFS = HEAD + `
+out vec4 o;uniform sampler2D uA1,uB1;uniform vec2 uRes;uniform float uClear;uniform int uTile;
+void main(){vec2 at=floor(gl_FragCoord.xy)*float(uTile)+1.;float a=9.,b=9.;for(int y=0;y<uTile;y+=2)for(int x=0;x<uTile;x+=2){vec2 u=(at+vec2(x,y))/uRes;a=min(a,textureLod(uA1,u,0.).z);if(uClear>.5)b=min(b,textureLod(uB1,u,0.).z);}o=vec4(a<8.95,b<8.95,0,1);}`;
+  // and the tiles beside them
+  const wideFS = HEAD + `
+out vec4 o;uniform sampler2D uS;void main(){ivec2 p=ivec2(gl_FragCoord.xy),n=textureSize(uS,0)-1;vec4 m=vec4(0);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)m=max(m,texelFetch(uS,clamp(p+ivec2(x,y),ivec2(0),n),0));o=m;}`;
+
   const inkFS = HEAD + NOISE + `
-in vec2 uv;out vec4 o;uniform sampler2D uS,uA0,uA1,uA2,uB0,uB1,uB2;uniform vec2 uRes;
+in vec2 uv;out vec4 o;uniform sampler2D uNear;uniform int uTile;uniform sampler2D uS,uA0,uA1,uA2,uB0,uB1,uB2;uniform vec2 uRes;
 uniform float uClear,uInk,uW,uCrease,uInkMix,uWob,uHatch,uHalf,uWash,uDpx,uLine,uDetInk,uMis,uBoil;uniform vec3 uInkCol,uShTint,uPaper;
 vec2 edge(sampler2D g,vec2 u,float R){vec4 c=texture(g,u);float e=0.,cr=0.;int K=R>5.?7:4,J=R>5.?5:3;vec3 nc=vec3(c.xy,sqrt(max(0.,1.-dot(c.xy,c.xy))));
   for(int k=0;k<K;k++){float a=float(k)*3.14159/float(K)+.3;vec2 d=vec2(cos(a),sin(a));for(int j=1;j<=J;j++){float r=float(j)/float(J);vec2 q=d*R*r/uRes;vec4 A=texture(g,u+q),B=texture(g,u-q);
@@ -397,23 +413,24 @@ vec2 edge(sampler2D g,vec2 u,float R){vec4 c=texture(g,u);float e=0.,cr=0.;int K
   return vec2(e,cr);}
 bool cube(sampler2D g){vec2 d=vec2(5.,0)*uDpx/uRes;return max(texture(g,uv).w,max(max(texture(g,uv+d).w,texture(g,uv-d).w),max(texture(g,uv+d.yx*uRes.x/uRes.y).w,texture(g,uv-d.yx*uRes.x/uRes.y).w)))>8000.;} // is this point on a cube, or right beside one
 vec3 nearAlb(sampler2D g0,sampler2D g1,vec2 u,float R){vec4 best=texture(g1,u);vec2 bu=u;for(int k=0;k<4;k++){float a=float(k)*1.5708+.6;vec2 q=u+vec2(cos(a),sin(a))*R/uRes;vec4 c=texture(g1,q);if(c.z<best.z-.02){best=c;bu=q;}}return texture(g0,bu).rgb;}
-void main(){
+void main(){float clr=uClear;
+  if(uTile>0){vec2 n=texelFetch(uNear,ivec2(gl_FragCoord.xy)/uTile,0).rg;if(n.x+n.y<.5){o=texture(uS,uv);o.a=min(o.a,1.);return;}clr*=step(.5,n.y);} // bare ground, far from everything that has an outline
   float kz=uLine/uDpx,kh=clamp(kz,.55,1.7);vec2 p=gl_FragCoord.xy/uDpx,pz=(gl_FragCoord.xy-.5*uRes)/uLine+300.;vec2 w=(vec2(vn2(pz*.045+uBoil*17.),vn2(pz*.045+40.+uBoil*17.))-.5)*uWob*3.4*uLine/uRes;vec4 sc=texture(uS,uWash>.01?uv+w*uWash*2.:uv);vec3 c=sc.rgb;float hid=sc.a>1.5?clamp(sc.a-2.,0.,1.):0.,tone=min(sc.a,1.);vec2 u=uv+w;
-  if(cube(uA1)||uClear>.5&&cube(uB1)){w=vec2(0);u=uv;} // the edges of a cube are straight
+  if(cube(uA1)||clr>.5&&cube(uB1)){w=vec2(0);u=uv;} // the edges of a cube are straight
   float press=mix(1.,.45+1.1*vn2(pz*.021+9.+uBoil*3.),min(uWob,1.));float raw=uW*uLine*press*1.15,R=max(raw,1.),thin=clamp(raw,.35,1.);
-  vec4 a1=texture(uA1,u),b1=uClear>.5?texture(uB1,u):vec4(0,0,9,0);bool body=min(a1.z,b1.z)<5.;
-  if(uWash>.01){vec2 e=edge(uA1,uv+w*2.,7.*max(uLine,.4*uDpx));if(uClear>.5)e=max(e,edge(uB1,uv+w*2.,7.*max(uLine,.4*uDpx))*.7);float g=fb2(p*.55),bl=fb2(p*.012+4.);bool in1=texture(uA1,uv+w*2.).z<5.||(uClear>.5&&texture(uB1,uv+w*2.).z<5.);
+  vec4 a1=texture(uA1,u),b1=clr>.5?texture(uB1,u):vec4(0,0,9,0);bool body=min(a1.z,b1.z)<5.;
+  if(uWash>.01){vec2 e=edge(uA1,uv+w*2.,7.*max(uLine,.4*uDpx));if(clr>.5)e=max(e,edge(uB1,uv+w*2.,7.*max(uLine,.4*uDpx))*.7);float g=fb2(p*.55),bl=fb2(p*.012+4.);bool in1=texture(uA1,uv+w*2.).z<5.||(clr>.5&&texture(uB1,uv+w*2.).z<5.);
     if(in1){c=mix(c,uPaper,uWash*(.10+.34*smoothstep(.45,.75,bl)));c*=1.-uWash*.30*e.x*(.4+bl);c*=1.+uWash*(g-.5)*.22;c=mix(c,c*c*1.15,uWash*.35*smoothstep(.55,.58,fb2(p*.02+20.)));}
     else c=mix(c,c*texture(uS,uv+w*7.).rgb/max(uPaper,.1),uWash*.25);}
   if(uHalf>.01){float a=.42;mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a));vec2 q=m*p/4.6;vec2 f=fract(q)-.5;float d=clamp((1.-tone)*1.05,0.,1.);float r=sqrt(d)*.72;float k=smoothstep(.10,-.10,length(f)-r)*step(.02,d);c=mix(c,c*uShTint*vec3(.82,.74,.95),k*uHalf);}
   if(uHatch>.01){float h=(a1.z<b1.z?texture(uA2,uv):texture(uB2,uv)).a,d=1.-tone;float px=1.;if(body){float t=d*.95+.03;float l=smoothstep(t+.13,t-.13,h);c=mix(c,uInkCol,l*uHatch*.92);
       if(d>.55){vec2 q=p/kh*mat2(.8,-.6,.6,.8)*.21;float x=abs(fract(q.x+vn2(p*.03)*.7)-.5)*2.;c=mix(c,uInkCol,uHatch*.8*smoothstep(.12,-.12,x-(d-.55)*.95));}}
     else if(d>.02){float x=abs(fract(p.y/kh*.2+vn2(p*.02)*.5)-.5)*2.;c=mix(c,uInkCol,uHatch*.85*smoothstep(.15,-.15,x-d*.8));}}
-  float al=0.;if(uClear>.5&&b1.z<a1.z&&b1.z<5.)al=texture(uB2,u).y;
+  float al=0.;if(clr>.5&&b1.z<a1.z&&b1.z<5.)al=texture(uB2,u).y;
   if(uInk>.01||uDetInk>.01){
     vec2 e=edge(uA1,u,R);vec3 na=nearAlb(uA0,uA1,u,R);float det=a1.z<5.?texture(uA0,u).a:0.;float L=max(e.x,e.y*uCrease)*uInk,Dt=det*uDetInk;float front=1.-al*.8;L*=front;Dt*=front;if(a1.z<5.){float kd=floor(mod(texture(uA2,u).z*16.+.3,8.));if(kd==5.)L*=.42;}
     vec3 ic=mix(uInkCol,na*na*.42+uInkCol*.30,uInkMix);
-    if(uClear>.5){vec2 f=edge(uB1,u,R);float d2=(b1.z<a1.z)?texture(uB0,u).a:0.;float L2=max(f.x,f.y*uCrease*.6)*uInk*step(b1.z,a1.z+.05);if(b1.z>5.)L2=f.x*uInk*step(8.,a1.z)+f.x*uInk*step(a1.z,5.)*0.;if(max(L2,d2*uDetInk)>max(L,Dt)){vec3 nb=nearAlb(uB0,uB1,u,R);ic=mix(uInkCol,nb*nb*.42+uInkCol*.35,uInkMix);}L=max(L,L2*.92);Dt=max(Dt,d2*uDetInk*.85);}
+    if(clr>.5){vec2 f=edge(uB1,u,R);float d2=(b1.z<a1.z)?texture(uB0,u).a:0.;float L2=max(f.x,f.y*uCrease*.6)*uInk*step(b1.z,a1.z+.05);if(b1.z>5.)L2=f.x*uInk*step(8.,a1.z)+f.x*uInk*step(a1.z,5.)*0.;if(max(L2,d2*uDetInk)>max(L,Dt)){vec3 nb=nearAlb(uB0,uB1,u,R);ic=mix(uInkCol,nb*nb*.42+uInkCol*.35,uInkMix);}L=max(L,L2*.92);Dt=max(Dt,d2*uDetInk*.85);}
     float br=mix(1.,.6+.4*smoothstep(.2,.45,vn2(pz*.09+3.)),min(uWob,1.));c=mix(c,ic,clamp(max(L*thin,Dt*.8*br),0.,1.)*(1.-hid));}
   o=vec4(c,tone);}`;
 
@@ -439,8 +456,12 @@ void main(){vec2 px=1./uRes;vec4 c0=textureLod(uS,uv,0.);o=c0;
 in vec2 uv;out vec4 o;uniform sampler2D uS;uniform vec2 uDir;uniform float uCut;
 void main(){vec4 c=vec4(0);float t=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec4 s=texture(uS,uv+uDir*float(i));if(uCut>.01){float l=max(s.r,max(s.g,s.b));s.a=smoothstep(uCut,uCut+(1.021-uCut)*1.6+.001,l);s.rgb=max(s.rgb-1.02,0.)*2.2+s.rgb*(uCut<1.?1.1:.35)*s.a;} /* uCut: how bright a thing has to be to shine */c+=s*w;t+=w;}o=c/t;}`;
 
+  // the grain of the paper and its specks. They stay where they are on the screen, so they are drawn once and kept
+  const paperFS = HEAD + NOISE + `
+out vec4 o;uniform float uDpr;void main(){vec2 p=gl_FragCoord.xy/uDpr;o=vec4(fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07,smoothstep(.985,1.,h2(floor(p*.8))),0,1);}`;
+
   const finalFS = HEAD + NOISE + `
-in vec2 uv;out vec4 o;uniform sampler2D uS,uBlur,uSoftT,uA1,uB1;uniform vec2 uRes,uOut;uniform float uBloom,uDof,uVig,uGrain,uPaperAmt,uCa,uMis,uPixel,uDpr,uSS,uClear,uTime,uContrast;uniform vec4 uRipple;
+in vec2 uv;out vec4 o;uniform sampler2D uPaper,uS,uBlur,uSoftT,uA1,uB1;uniform vec2 uRes,uOut;uniform float uBloom,uDof,uVig,uGrain,uPaperAmt,uCa,uMis,uPixel,uDpr,uSS,uClear,uTime,uContrast;uniform vec4 uRipple;
 vec2 bend(vec2 u){if(uRipple.w<=0.)return u;vec2 a=vec2(uOut.x/uOut.y,1),e=(u-uRipple.xy)*a;float r=length(e)+1e-5,k=(r-uRipple.z)/(.16*uRipple.z+.018);return u+e/r/a*sin(k*2.6)*exp(-k*k)*uRipple.w;} // a wave that runs through the picture
 vec3 samp(vec2 u){vec2 h=.25*uSS/uRes;return .25*(texture(uS,u+h).rgb+texture(uS,u-h).rgb+texture(uS,u+vec2(h.x,-h.y)).rgb+texture(uS,u+vec2(-h.x,h.y)).rgb);}
 void main(){vec2 u=bend(uv);vec3 c;
@@ -452,8 +473,8 @@ void main(){vec2 u=bend(uv);vec3 c;
   if(uBloom>.01){vec4 b=texture(uBlur,u);c=c+b.rgb*uBloom*1.5;}
   c=mix(c,c*c*(3.-2.*c),uContrast);
   vec2 p=gl_FragCoord.xy/uDpr;
-  if(uPaperAmt>.01){float f=fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07;float sp=smoothstep(.985,1.,h2(floor(p*.8)));c*=1.+uPaperAmt*(f-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),sp*.35*uPaperAmt);}
+  if(uPaperAmt>.01){vec2 f=texelFetch(uPaper,ivec2(gl_FragCoord.xy),0).rg;c*=1.+uPaperAmt*(f.x-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),f.y*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, mistFS, soilVS, soilFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, hazeFS, mistFS, soilVS, soilFS, fullVS, aoFS, shadeFS, plainFS, paintFS, nearFS, wideFS, inkFS, aaFS, copyFS, blurFS, paperFS, finalFS };
 })();
