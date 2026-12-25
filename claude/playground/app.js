@@ -60,7 +60,8 @@
   const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(${fresh('thumbs.jpg')});background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
   function fill(box, q, now, pick) {
     const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
-    for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
+    const bred = d => !!d.gen, mine = Breeding.list; // the library first. What was bred comes last: it can become very long
+    for (const d of [...DATA, ...mine.filter(d => !bred(d)), ...mine.filter(bred)]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
     for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
