@@ -33,15 +33,15 @@ const Prowl = (() => {
       const learned = part[0] ? Learning.get(r.text) : (my.task = Learning.teach(r.text, s => { part[0] = Math.min(.99, s.done); if (job === my) tick(); })).done.then(x => { part[0] = 1; if (job === my) tick(); return x; }); if (learned.catch) learned.catch(() => { });
       const G = await load(); if (job !== my) return; if (!stock || stock.key !== key) stock = { key, sets: G.map(g => bodies(app.find(g.id), L)) }; const all = [...stock.sets, mine], todo = all.flatMap(s => Detail.LEVELS.map((_, i) => [s, i])).filter(([s, i]) => !s.has(i) && i); // the others are seen from afar, so they are made without the finest level
       let since = performance.now(), rest = 12; for (const [i, [s, l]] of todo.entries()) { if (performance.now() - since > rest) { part[1] = i / todo.length; tick(); const t = performance.now(); await app.wait(); if (job !== my) return; since = performance.now(); rest = Math.max(12, (since - t) / 2); } s.get(l); } part[1] = 1; tick(); // a little of it between two pictures, so that the creature goes on moving
-      const known = await learned; while (job === my && performance.now() - S.from < HOLD * 1000) await app.wait(); if (job !== my) return; job = null; app.veil(600, () => stand(0)); hide(true); enter(r, known, G, mine);
+      const known = await learned; while (job === my && performance.now() - S.from < HOLD * 1000) await app.wait(); if (job !== my) return; await new Promise(ready); if (job !== my) return; job = null; app.veil(600, () => stand(0)); hide(true); enter(r, known, G, mine);
     } catch (e) { my.stop(); if (job !== my) return; cancel(); tell(e.message, true); }
   }
 
-  // ---- on the way in: the creature that is led stands on the bare land beside a list of its sense organs, while it learns to use its body and the others are made. It stays for at least HOLD seconds, or nobody could read it
+  // ---- on the way in: the creature that is led stands on the bare land beside a list of its sense organs, while it learns to use its body and the others are made. After that, and HOLD seconds at the least, it waits for a tap, like the picture of a birth
   const HOLD = 2; let S = null;
   function show(r, mine) {
-    const f = fact(r), body = mine.get(0), [x, y] = body.center; S = { body, slot: null, bones: new Float32Array(3840), time: 0, dist: 0, pan: [0, 0], done: 0, doing: '', from: Infinity /* when it was first drawn */, skin: Arena.skinOf(body), big: Math.max(...body.hull.map(p => Math.hypot(p[0] - x, p[1] - y, p[2] - body.ground))) };
-    $('pi-name').textContent = r.name; $('pi-body').textContent = built(f); $('pi-list').replaceChildren(...organs(f.senses, k => Senses.count(f.senses[k]))); app.veil(420); app.enter({ frame: stand, restore() { S.slot = null; }, view: { yaw: -.5, pitch: .17 } }); $('pi').getAnimations().forEach(a => a.cancel()); $('pi').hidden = false; $('stage').dataset.mode = 'prowl'; addEventListener('keydown', quit, true); $('pi-name').focus({ preventScroll: true });
+    const f = fact(r), body = mine.get(0), [x, y] = body.center; S = { body, slot: null, bones: new Float32Array(3840), time: 0, dist: 0, pan: [0, 0], go: null /* what a tap does, once everything is ready */, done: 0, doing: '', from: Infinity /* when it was first drawn */, skin: Arena.skinOf(body), big: Math.max(...body.hull.map(p => Math.hypot(p[0] - x, p[1] - y, p[2] - body.ground))) };
+    $('pi-name').textContent = r.name; $('pi-body').textContent = built(f); $('pi-list').replaceChildren(...organs(f.senses, k => Senses.count(f.senses[k]))); app.veil(420); app.enter({ frame: stand, restore() { S.slot = null; }, view: { yaw: -.5, pitch: .17 }, tap: on }); delete $('pi').dataset.ready; $('pi').getAnimations().forEach(a => a.cancel()); $('pi').hidden = false; $('stage').dataset.mode = 'prowl'; addEventListener('keydown', quit, true); $('pi-name').focus({ preventScroll: true });
   }
   function stand(dt) {
     const s = S, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, L = bare(app.base()), { pitch, zoom } = app.cam, yaw = app.cam.yaw - (app.calm() ? 0 : .5 * Math.sin(.6 * s.time)) /* it is seen a little more from the front, then from the side again */, [x, y] = s.body.center, g = s.body.ground, now = performance.now(); if (s.from === Infinity) s.from = now; s.time += dt; if (!s.slot) R.load(s.slot = R.slot(), s.body);
@@ -55,9 +55,11 @@ const Prowl = (() => {
     }
     const dist = s.dist * zoom; app.draw({ cam: { yaw, pitch, dist, at: [0, 0, 0], pan: s.pan.map(v => v * zoom) }, opt: { full: s.dist, scale: s.body.radius, base: [0, 0, s.body.center[2] - g], reach: 1.1 * s.big, near: Math.max(.03 * dist, dist - 1.4 * s.big), far: dist + 1.6 * s.big } }, L, [{ slot: s.slot, bones: s.bones }]); app.layer();
   }
+  function ready(go) { S.go = go; $('pi').dataset.ready = ''; if (document.activeElement === $('pi-name')) $('pi-next').focus({ preventScroll: true }); }
+  function on() { if (S && S.go) { const go = S.go; S.go = null; go(); } }
   function hide(fade) { const s = S, p = $('pi'); S = null; removeEventListener('keydown', quit, true); if (s.slot) app.renderer.drop(s.slot); if (fade && !app.calm()) p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }).onfinish = () => { p.hidden = true; }; else p.hidden = true; }
   function cancel() { if (!job) return; job.stop(); if (S) { hide(); delete $('stage').dataset.mode; app.leave(); } job = null; sync(); $('sn-go').focus(); } // back to the panel, with the same creature still chosen
-  const quit = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } };
+  const quit = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } else if (/^(Enter| )$/.test(e.key) && e.target !== $('pi-stop')) { e.preventDefault(); if (!e.repeat) on(); } };
 
   // the style of the viewer, on a plain without anything on it
   const bare = L => { const dark = $('stage').dataset.ui === 'dark'; return { ...L, bg: 0, bgA: L.groundCol.map((g, i) => dark ? L.bgA[i] : lerp(g, L.bg === 4 ? g : 1, L.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, vignette: Math.min(L.vignette, .12), bloom: Math.min(L.bloom, .5) }; };
@@ -211,6 +213,6 @@ const Prowl = (() => {
   return {
     sync, leave, map: { VIEW, lens, sight, land, picture, middle, ground, actor, pose, slot, bodies }, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
-    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
+    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
   };
 })();
