@@ -1,6 +1,6 @@
 # Genome game
 
-Viewers used to make the game, served by GitHub Pages at https://talkol.github.io/genome-game/
+Viewers used to make the game, served by GitHub Pages at https://genome.land/ (the file `CNAME` holds the domain, so keep it). The old address, https://talkol.github.io/genome-game/, redirects there
 
 - `index.html`: the front page, which shows the title screen of `claude/`. It is written by a tool, so change `claude/index.html` instead
 - `viewers/`: the list of viewers
