@@ -22,10 +22,11 @@ const Roam = (() => {
     let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF, off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
   }
 
-  // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. Of several ways it takes the easiest that is not slow. result: what Motor.learn returned
+  // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. First the easiest way, which is its walk, then the fastest, if that is another one: its run. result: what Motor.learn returned
   function gaits({ body, moves }) {
-    const fish = body.gills && !body.lungs, all = moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0), of = k => { const M = all.filter(m => m.params[k]), top = Math.max(0, ...M.map(m => m.params.speed)); return M.filter(m => m.params.speed >= .3 * top).sort((a, b) => a.params.energy - b.params.energy)[0]; }, m = (fish ? ['water', 'land', 'air'] : ['air', 'land', 'water']).map(of).find(Boolean);
-    return m ? [{ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip }] : [];
+    const fish = body.gills && !body.lungs, all = moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0), of = k => {
+      const M = all.filter(m => m.params[k]); if (!M.length) return null; const fast = M.reduce((a, b) => b.params.speed > a.params.speed ? b : a), easy = M.filter(m => m.params.speed >= .08 * fast.params.speed).sort((a, b) => a.params.energy - b.params.energy || b.params.speed - a.params.speed)[0]; return fast.params.speed > 1.25 * easy.params.speed ? [easy, fast] : [easy];
+    }; return ((fish ? ['water', 'land', 'air'] : ['air', 'land', 'water']).map(of).find(Boolean) || []).map(m => ({ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip }));
   }
 
   // ---- walking
@@ -40,8 +41,8 @@ const Roam = (() => {
     const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < .45 ? 2 + 5 * rnd() : 0; c.goal = roomy(w, c, 45, 5);
   }
   function walk(w, c, dt, order) {
-    const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8;
-    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { const dx = order.go[0] - c.x, dy = order.go[1] - c.y; if (Math.hypot(dx, dy) > Math.max(.25, .2 * c.size)) to = Math.atan2(dy, dx); else order.go = null; } want = to === null ? 0 : Math.max(1.3, 1.35 * top); } // the player's own creature is a little quicker, and never as slow as a snail
+    if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8;
+    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { const dx = order.go[0] - c.x, dy = order.go[1] - c.y; if (Math.hypot(dx, dy) > Math.max(.25, .2 * c.size)) to = Math.atan2(dy, dx); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
     else { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = Math.atan2(c.goal[1] - c.y, c.goal[0] - c.x); want = top; } }
     if (to !== null) { const d = near(to - c.dir), most = (c.lead ? 4.5 : c.air ? 1.1 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= c.air ? 1 : Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
     c.v += (want - c.v) * (1 - Math.exp(-dt * 6)); if (c.v < .02) c.v = 0; c.x += Math.cos(c.dir) * c.v * dt; c.y += Math.sin(c.dir) * c.v * dt; const e = HALF - .5; c.x = clamp(c.x, -e, e); c.y = clamp(c.y, -e, e);
@@ -71,7 +72,7 @@ const Roam = (() => {
   // the smell of a cloud, as it is at this moment. null: not noticed
   const smell = (w, p) => { const P = w.me, s = w.senses.chemo, dx = p.x - P.x, dy = p.y - P.y; return s ? Senses.smell(s, p.by.scent, (w.t - p.t) / p.life, Math.hypot(dx, dy), near(Math.atan2(dy, dx) - head(P))) : null; };
 
-  // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. early: before the player comes in
+  // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in
   function step(w, dt, order, early) {
     w.t += dt; const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { p.x += p.dx * dt; p.y += p.dy * dt; } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
