@@ -59,7 +59,7 @@ void main(){
     float up=mass(p+vec2(-.10,.17)),lit=n-up; // darker where there is more cloud towards the light
     vec3 far=mix(vec3(.60,.59,.74),uDeep,uOut),c=mix(far,vec3(.985,.945,.885),smoothstep(.05,.7,z)),dim=mix(far*.90,vec3(.84,.75,.78),smoothstep(.05,.7,z));
     c=mix(dim,c,smoothstep(-.012,.012,lit+.02));c=mix(c,mix(c,vec3(1),.7),smoothstep(-.012,.012,lit-.085)*.7);
-    c=mix(c,mix(c,vec3(1.,.66,.36),.62),smoothstep(.25,.31,fire+.5*n));c=mix(c,mix(c,vec3(1.,.84,.55),.75),smoothstep(.55,.61,fire+.5*n));
+    float warm=fire*(.75+.9*clamp(lit+.1,0.,.3)+.5*n);c=mix(c,c*vec3(1.06,.74,.50)+vec3(.10,.03,0.),clamp(warm*1.5,0.,1.));c+=vec3(.55,.24,.06)*smoothstep(.35,1.1,warm);
     c=mix(c,INK,(1.-smoothstep(.5*uPx,1.5*uPx,d/w))*.42*smoothstep(.1,.4,z)); // its line
     o+=vec4(c*a,a)*(1.-o.a); if(o.a>.995)break;
   }}`;
@@ -67,17 +67,11 @@ void main(){
   const FLAT_VS = `#version 300 es
 uniform vec2 uRes,uAt,uX; uniform vec4 uBox; out vec2 q; void main(){q=mix(uBox.xy,uBox.zw,vec2(gl_VertexID&1,gl_VertexID>>1));vec2 p=uAt+uX*q.x+vec2(-uX.y,uX.x)*q.y;gl_Position=vec4(p/uRes*2.-1.,0,1);}`;
   const FLAT_FS = `#version 300 es
-precision highp float; in vec2 q; uniform int uKind; uniform float uT,uSeed,uAge,uLong,uHeat,uPx; uniform vec2 uX; uniform vec3 uA,uB; out vec4 o;${NOISE}
+precision highp float; in vec2 q; uniform int uKind; uniform float uT,uSeed,uAge,uPx; uniform vec2 uX; uniform vec3 uA,uB; out vec4 o;${NOISE}
 float cut(float d){float w=1.1/length(uX);return smoothstep(-w*.6,w*.6,d);} // 1 inside, where d is a length
 float puff(vec2 q){float e=.62-length(q);for(int i=0;i<7;i++){float k=float(i),h=h2(vec2(k,uSeed*97.)),g=h2(vec2(k+9.,uSeed*53.)),a=(k+h*.8)/7.*6.2832+uT*.25*(g-.5);e=max(e,.30+.17*g-length(q-vec2(cos(a),sin(a))*(.52+.16*h)));}return e;}
 void main(){
   float line=1.5*uPx/length(uX);
-  if(uKind==0){ // the tail. Its unit is the size of the asteroid, which sits at 0. uHeat 0: dust and ice in space, 1: fire
-    float x=q.x,y=q.y,t=clamp(x/uLong,0.,1.),n=vn(vec2(x*.55-uT*9.,y*1.1+uSeed))*2.,k=vn(vec2(x*1.6-uT*15.,y*2.3+uSeed*3.))*2.;
-    float w=mix(1.05,1.62,uHeat)*pow(1.-t,mix(1.25,.72,uHeat))*(1.+(.34*n+.22*k)*smoothstep(0.,.18,t)),d=x<0.?mix(1.05,1.62,uHeat)-length(q*vec2(1.12,1.)):w-abs(y);d-=.35*max(0.,k)*t*uHeat;
-    float a=cut(d);if(a<=0.)discard;vec3 c=mix(vec3(.427,.663,.639),vec3(.925,.447,.341),uHeat);
-    c=mix(c,mix(vec3(.62,.84,.82),vec3(.949,.584,.235),uHeat),cut(d-w*.30));c=mix(c,mix(vec3(.984,.945,.882),vec3(1.,.86,.52),uHeat),cut(d-w*.58));
-    float l=1.-smoothstep(line*.5,line*1.2,d);c=mix(c,INK,l*.75*uHeat);a*=mix(.8*(1.-t),1.,uHeat);o=vec4(c*a,a);return;}
   if(uKind==1){ // a puff of dust: round heads that run into each other. uA, uB: in the light and in the shade
     float d=puff(q),a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(puff(q-vec2(-.13,.24))+.02));c=mix(c,mix(uA,vec3(1.,.96,.88),.55),cut(puff(q-vec2(-.30,.52))-.1));
     c=mix(c,INK,(1.-smoothstep(line*.4,line*1.1,d))*.55);o=vec4(c*a,a);return;}
@@ -87,31 +81,66 @@ void main(){
   if(uKind==3){float a=uAge;o=vec4(uA*a,a);return;} // one colour over everything
   float r=length(q),w=.16*(1.-uAge)*(1.+.8*vn(q/max(r,.01)*2.6+uSeed)),d=w-abs(r-.86);float a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(d-w*.45));o=vec4(c*a,a); // a ring that runs outwards
 }`;
+  // the tail of the asteroid. Unlike the rest of this picture it has no lines and no flat colours, because it is seen over the forest, which is painted softly. Its unit is the size of the asteroid, which sits at 0 and flies towards -x. uHeat 0: a veil of dust and ice in space, 1: fire, with smoke and embers behind it. uLong: how far the flames reach
+  const TAIL_FS = `#version 300 es
+precision highp float; in vec2 q; uniform float uT,uLong,uHeat,uPx; uniform vec2 uX; out vec4 o;${NOISE}
+vec3 hot(float t){return vec3(smoothstep(-.05,.62,t),.10*smoothstep(.0,.3,t)+.80*pow(smoothstep(.10,1.10,t),1.2),.03*smoothstep(.1,.4,t)+.72*pow(smoothstep(.62,1.4,t),1.4));} // what glows: ember brown, orange, yellow, nearly white
+void main(){
+  if(abs(q.y)>4.1+.2*max(q.x,0.))discard; // nothing is out there
+  float x=q.x,y=q.y+.22*vn(vec2(x*.16-uT*1.4,3.))*smoothstep(1.,9.,x)*4.,u=clamp(x/uLong,0.,1.),r=length(vec2(x*1.12,y));
+  // everything streams backwards, and the further back, the more it is whirled about
+  vec2 g=vec2(x*.34-uT*3.6,y*.62),w=vec2(fb(g+3.1),fb(g+vec2(17.3,9.2)))*(.5+1.6*smoothstep(0.,.7,u));
+  float n=fb(vec2(x*.42-uT*5.2,y*1.15)+w*1.5)*2.,k=fb(vec2(x*1.05-uT*11.,y*2.9)+w*2.6+5.)*2.;
+  float wide=1.12*pow(1.-u,.42)*(1.+.40*smoothstep(0.,.3,u))+.42*u+.12,tail=1.16-.80*pow(abs(y)/wide,1.6)-.98*pow(u,.8)+n*(.34+.80*u)+k*(.30+.42*u)+.30*exp(-max(x,0.)*.7)-1.3*smoothstep(.55,1.05,u);
+  float front=1.34-(r-.92)*2.5+.35*k*smoothstep(.9,1.4,r),t=mix(front,tail,smoothstep(-.35,1.1,x));
+  vec3 fire=hot(t)*smoothstep(0.,.42,t);
+  // the light around it
+  float halo=max(exp(-pow(length(vec2(x<0.?x:x*.36,y))/2.1,2.))-.05,0.); fire+=vec3(1.,.40,.11)*halo*.34*(1.-.6*max(max(fire.r,fire.g),fire.b));
+  // embers that are torn off and burn out
+  for(int i=0;i<3;i++){float f=float(i);vec2 e=vec2(x-uT*(8.+3.*f),y/(1.+.10*max(x,0.))*1.5+f*3.7),c=vec2(2.6+f,.62),id=floor(e/c);vec3 h=vec3(h2(id+f*31.),h2(id+f*31.+7.7),h2(id+f*31.+19.1));if(h.x<.45)continue;vec2 d=e-(id+.2+.6*h.yz)*c;float size=max(.05+.05*h.x,.8*uPx/length(uX)),l=length(d*vec2(.30,1.));
+    fire+=hot(1.15-.9*u)*exp(-l*l/(size*size))*smoothstep(.4,2.,x)*(1.-smoothstep(.55,1.25,x/uLong))*(.55+.45*sin(uT*23.+h.y*40.))*(1.-smoothstep(1.2,2.6,abs(y)/(1.+.10*max(x,0.))))*(1.-smoothstep(4.4,5.6,abs(q.y)));}
+  // smoke. The fire lights it from the front
+  float far=x/(uLong*1.9),ws=.62+.105*max(x,0.),puff=fb(vec2(x*.24-uT*2.3,y*.52)+w*.9+21.)*2.,fine=fb(vec2(x*.7-uT*6.4,y*1.5)+w*1.4+2.)*2.;
+  float thick=smoothstep(.12,.95,exp(-pow(y/ws,2.))+.62*puff+.30*fine)*smoothstep(.8,5.,x)*(1.-smoothstep(.30,1.,far))*(1.-smoothstep(1.3,2.4,abs(y)/ws))*(1.-smoothstep(4.6,5.8,abs(q.y)))*.80;
+  vec3 smoke=mix(vec3(.115,.098,.092),vec3(.44,.40,.37),smoothstep(-.5,.6,.55*puff+.5*fine+.35*y/ws))+vec3(.95,.36,.10)*.75*exp(-max(x-uLong*.35,0.)*.42)*smoothstep(-.7,.6,fine);
+  thick*=uHeat; fire*=smoothstep(0.,1.,uHeat*1.6-.6*u);
+  // in space: only a veil
+  float veil=exp(-pow(y/(.62+.07*max(x,0.)),2.))*pow(1.-u,1.6)*smoothstep(-1.1,.6,x)*(.62+.8*n+.4*k)*(1.-uHeat)*.55; vec3 ice=vec3(.74,.86,.88)*max(veil,0.);
+  fire+=ice; fire=clamp(fire,0.,1.); float a=max(max(fire.r,fire.g),fire.b);a*=mix(1.,mix(.62,1.,smoothstep(.45,.95,a)),uHeat); // thin flames let the land shine through
+  o=vec4(fire,a)+vec4(smoke*thick,thick)*(1.-a); o+=(h2(gl_FragCoord.xy+uT)-.5)/255.*step(.002,o.a);
+}`;
   const ROCK_VS = `#version 300 es
-layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in float c; uniform mat4 uM; uniform vec2 uRes,uAt; uniform float uR,uLine; out vec3 vN; out float vG;
-void main(){vec3 p=(uM*vec4(a,0)).xyz,n=normalize((uM*vec4(b,0)).xyz);vec2 s=uAt+p.xy*uR+normalize(n.xy+1e-5)*min(1.,length(n.xy)*1.6)*uLine;gl_Position=vec4(s/uRes*2.-1.,-p.z*.2+(uLine>0.?.3:0.),1);vN=n;vG=c;}`;
+layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in float c; uniform mat4 uM; uniform vec2 uRes,uAt; uniform float uR,uLine; out vec3 vN,vP; out float vG;
+void main(){vec3 p=(uM*vec4(a,0)).xyz,n=normalize((uM*vec4(b,0)).xyz);vec2 s=uAt+p.xy*uR+normalize(n.xy+1e-5)*min(1.,length(n.xy)*1.6)*uLine;gl_Position=vec4(s/uRes*2.-1.,-p.z*.2+(uLine>0.?.3:0.),1);vN=n;vP=a;vG=c;}`;
   const ROCK_FS = `#version 300 es
-precision highp float; in vec3 vN; in float vG; uniform vec3 uL; uniform float uHeat,uLine; out vec4 o; float cut(float a,float x){float w=fwidth(x)*.75+1e-5;return smoothstep(a-w,a+w,x);}
+precision highp float; in vec3 vN,vP; in float vG; uniform vec3 uL,uTo; uniform float uHeat,uLine; out vec4 o;${NOISE}
+float cut(float a,float x){float w=fwidth(x)*.75+1e-5;return smoothstep(a-w,a+w,x);}
 void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(vN),uL);vec3 c=mix(vec3(.225,.165,.275),vec3(.420,.345,.470),cut(-.05,d));c=mix(c,vec3(.655,.565,.660),cut(.42,d));c=mix(c,vec3(.878,.790,.780),cut(.86,d));
-  c=mix(c,vec3(.98,.55,.30),uHeat*.55*cut(.1,-d+.3));if(vG>.5)c=vec3(1.,.72,.26);o=vec4(c,1);}`;
+  if(vG>.5)c=vec3(1.,.72,.26);
+  if(uHeat>0.){ // burnt black, rough, and glowing where it meets the air
+    vec2 a=vP.xy*2.2+vP.z*1.7,b=vP.yz*5.1+vP.x*3.3;float n=fb(a)*2.,k=fb(b)*2.;vec3 N=normalize(normalize(vN)+.55*vec3(n,k,n-k));float l=clamp(.5+.6*dot(N,uL),0.,1.),f=dot(N,uTo)+.35*k;
+    vec3 e=vec3(.175,.140,.135)*(.35+1.1*l)*(1.+.5*n);float g=smoothstep(-.25,1.05,f);e+=vec3(1.,.30,.05)*g*.85+vec3(1.,.72,.30)*pow(g,2.6)*.95+vec3(1.,.34,.06)*.8*smoothstep(.10,.0,abs(n+.12*k))*smoothstep(-.9,.3,f);
+    if(vG>.5)e=vec3(1.,.66,.24);c=mix(c,clamp(e,0.,1.),uHeat);}
+  o=vec4(c,1);}`;
   let G = null;
   function tools() { // the programs above, made when Play is pressed for the first time
     if (G) return G; const { gl, program } = Title, full = '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}', all = [...ROCK.parts, { ...ROCK.core, yaw: 0 }], v = [], ix = [];
     for (const s of all) { const o = v.length / 7, C = Math.cos(s.yaw), S = Math.sin(s.yaw), d = s.data, out = s.name === 'core' ? 0 : .035; for (let i = 0; i < d.length; i += 16) { const x = d[i] + out, y = d[i + 1]; v.push(C * x - S * y, S * x + C * y, d[i + 2], C * d[i + 4] - S * d[i + 5], S * d[i + 4] + C * d[i + 5], d[i + 6], d[i + 11] === 7 ? 1 : 0); } for (const i of s.index) ix.push(i + o); }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); [[3, 0], [3, 12], [1, 24]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, at); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindVertexArray(null);
-    return G = { cloud: program(full, CLOUD_FS), flat: program(FLAT_VS, FLAT_FS), rock: program(ROCK_VS, ROCK_FS), vao, n: ix.length };
+    return G = { cloud: program(full, CLOUD_FS), tail: program(FLAT_VS, TAIL_FS), flat: program(FLAT_VS, FLAT_FS), rock: program(ROCK_VS, ROCK_FS), vao, n: ix.length };
   }
   const over = on => { const { gl } = Title; gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND); };
   function clouds(s, part, T, air, fire) {
     const { gl } = Title, { p, u } = G.cloud, i = clamp((T - AT.cloud) / (AT.full - .1 - AT.cloud), 0, 1), o = clamp((T - AT.out) / (AT.clear - AT.out), 0, 1); if (!i || o === 1) return; gl.useProgram(p); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uC, s.w / 2, s.h * .5); gl.uniform1f(u.uT, air); gl.uniform1f(u.uIn, i); gl.uniform1f(u.uOut, o); gl.uniform1f(u.uPx, s.px); gl.uniform2i(u.uPart, ...part); gl.uniform4f(u.uFire, ...fire); gl.uniform3f(u.uDeep, .56, .65, .60); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3);
   }
   function flat(s, kind, at, axis, box, o = {}) {
-    const { gl } = Title, { p, u } = G.flat; gl.useProgram(p); gl.uniform1i(u.uKind, kind); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, ...axis); gl.uniform4f(u.uBox, ...box); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, o.t || 0); gl.uniform1f(u.uSeed, o.seed || 0); gl.uniform1f(u.uAge, o.age || 0); gl.uniform1f(u.uLong, o.long || 1); gl.uniform1f(u.uHeat, o.heat || 0); gl.uniform3f(u.uA, ...(o.a || [1, 1, 1])); gl.uniform3f(u.uB, ...(o.b || [1, 1, 1])); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const { gl } = Title, { p, u } = G.flat; gl.useProgram(p); gl.uniform1i(u.uKind, kind); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, ...axis); gl.uniform4f(u.uBox, ...box); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, o.t || 0); gl.uniform1f(u.uSeed, o.seed || 0); gl.uniform1f(u.uAge, o.age || 0); gl.uniform3f(u.uA, ...(o.a || [1, 1, 1])); gl.uniform3f(u.uB, ...(o.b || [1, 1, 1])); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function rock(s, T, { at, r, dir, heat, long }) { // the asteroid with its tail, which points along dir
-    const { gl, turn, sun } = Title; over(true); if (long > .1) flat(s, 0, at, [dir[0] * r, dir[1] * r], [-1.9, -2.6, long, 2.6], { t: T, seed: 3, long, heat }); over(false);
-    const { p, u } = G.rock; gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(p); gl.uniformMatrix4fv(u.uM, false, new Float32Array(turn(T * 2.1 + 1, T * 2.9, .4))); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform1f(u.uR, r); gl.uniform3f(u.uL, ...sun); gl.uniform1f(u.uHeat, heat); gl.bindVertexArray(G.vao);
-    gl.uniform1f(u.uLine, 1.7 * s.px); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1f(u.uLine, 0); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); over(true);
+    const { gl, turn, sun } = Title; over(true); if (long > .1) { const { p, u } = G.tail; gl.useProgram(p); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, dir[0] * r, dir[1] * r); gl.uniform4f(u.uBox, -5, -6, long * 1.9, 6); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, T); gl.uniform1f(u.uLong, long); gl.uniform1f(u.uHeat, heat); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } over(false);
+    const { p, u } = G.rock; gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(p); gl.uniformMatrix4fv(u.uM, false, new Float32Array(turn(T * 2.1 + 1, T * 2.9, .4))); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform1f(u.uR, r); gl.uniform3f(u.uL, ...sun); gl.uniform3f(u.uTo, ...unit([-dir[0], -dir[1], .25])); gl.uniform1f(u.uHeat, heat); gl.bindVertexArray(G.vao);
+    if (heat < 1) { gl.uniform1f(u.uLine, 1.7 * s.px * (1 - heat)); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); gl.clear(gl.DEPTH_BUFFER_BIT); } // its ink line goes as it heats up
+    gl.uniform1f(u.uLine, 0); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); over(true);
   }
 
   // ---- where it falls: green land near the middle of the planet, on its bright side. This repeats a part of planet() in planet.js
@@ -239,10 +268,9 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     // the asteroid on the screen
     const m = Math.min(s.w, s.h), dir = [.48, .877]; let k = null; if (T > AT.rock && T < AT.hit) {
       if (T < AT.sky) { const q = path(T - .03, s), d = [q.at[0] - a.p.at[0], q.at[1] - a.p.at[1]], l = Math.hypot(...d) || 1; k = { at: a.p.at, r: a.p.r, dir: d.map(v => v / l), heat: 0, long: 7 * soft(AT.rock, AT.rock + .5, T) }; } // out in space
-      else { const h = soft(AT.sky, AT.sky + .25, T), e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T); let to = [s.w / 2, s.h / 2], r = m * .036; if (under) { const p = F.fall(T); to = c.spot(...p); r = F.SIZE * c.u; } else if (F) r = lerp(r, F.SIZE * F.camera(AT.full, s).u, e); k = { at: under ? to : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
+      else { const h = soft(AT.sky - .1, AT.sky + .95, T) /* it does not catch fire at once, but glows more and more */, e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T); let to = [s.w / 2, s.h / 2], r = m * .036; if (under) { const p = F.fall(T); to = c.spot(...p); r = F.SIZE * c.u; } else if (F) r = lerp(r, F.SIZE * F.camera(AT.full, s).u, e); k = { at: under ? to : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
     }
-    const fire = k ? [k.at[0] + dir[0] * m * .06, k.at[1] + dir[1] * m * .06, m * .2, k.heat * soft(AT.sky, AT.full, T)] : [0, 0, 1, 0]; over(true); clouds(s, [0, 4], T, air, fire);
-    if (T > AT.sky && T < AT.sky + .45) { const t = (T - AT.sky) / .45; flat(s, 2, a.x, [m * .075, 0], [-1.3, -1.3, 1.3, 1.3], { age: t, seed: 1 }); flat(s, 4, a.x, [m * lerp(.02, .13, t), 0], [-1.1, -1.1, 1.1, 1.1], { age: t, seed: 4, a: [1, .95, .86], b: [.95, .6, .35] }); } // it meets the air
+    const fire = k ? [k.at[0] + dir[0] * m * .06, k.at[1] + dir[1] * m * .06, m * .27, k.heat * soft(AT.sky, AT.full, T)] : [0, 0, 1, 0]; over(true); clouds(s, [0, 4], T, air, fire);
     if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
   }
 
