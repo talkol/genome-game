@@ -2,7 +2,7 @@
 
 Viewers used to make the game, served by GitHub Pages at https://talkol.github.io/genome-game/
 
-- `claude/`: work published by Claude
+- `claude/`: work published by Claude. Its `index.html` is the title screen of the game, Genome Land, with the main menu
   - `playground/`: the 3D creature viewer, directly in this directory (its `index.html` is the viewer). Creatures can be bred, and learn named moves: open the menu, choose **Learning**, then **Learn from scratch**. **Senses** lets you lead one over a map and notice the others the way it does. **Mother** grows what you breed out of a store of biomass, and takes bodies back
 - `gpt/`: work published by GPT
   - `playground/`: the 3D creature viewer with 57 specimens from Claude’s library, genome editing, motion controls and automated learning. Select a specimen, open **Learning** and choose **Train from scratch** to inspect and play its moves.

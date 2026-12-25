@@ -1,0 +1,111 @@
+'use strict';
+{ // the menu, which works without the picture
+  const $ = i => document.getElementById(i), items = [...document.querySelectorAll('#menu li>*')];
+  const mark = '<svg viewBox="0 0 20 24" aria-hidden="true"><path d="M3 2C10 6 10 18 3 22 6 17 6 7 3 2ZM11 2C18 6 18 18 11 22 14 17 14 7 11 2Z"/></svg>';
+  let at = 0;
+  const choose = i => { at = (i + items.length) % items.length; items.forEach((e, k) => e.classList.toggle('on', k === at)); };
+  items.forEach((e, i) => {
+    e.innerHTML = mark + `<span>${e.textContent}</span>` + mark;
+    e.addEventListener('pointerenter', () => choose(i)); e.addEventListener('focus', () => choose(i));
+  });
+  choose(0);
+  const credits = on => { $('credits').hidden = !on; $('menu').hidden = on; $('say').textContent = ''; (on ? $('back') : $('to-credits')).focus({ preventScroll: true }); };
+  $('play').onclick = () => { $('say').textContent = 'The game isn’t ready to play yet.'; };
+  $('to-credits').onclick = () => credits(true); $('back').onclick = () => credits(false);
+  addEventListener('keydown', e => {
+    if (!$('credits').hidden) { if (e.key === 'Escape') credits(false); return; }
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (step) { e.preventDefault(); choose(at + step); items[at].focus({ preventScroll: true }); }
+    else if (e.key === 'Enter' && !items.includes(document.activeElement)) items[at].click();
+  });
+}
+{ // the picture
+  const view = document.getElementById('view'), sky = document.getElementById('sky');
+  const gl = view.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  const still = matchMedia('(prefers-reduced-motion:reduce)');
+  const program = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+    return { p, u };
+  };
+  const start = () => {
+    const P = program('#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,1.,1.);}', PLANET_FS), L = program(LETTER_VS, LETTER_FS), W = program(WOMB_VS, WOMB_FS);
+    const none = gl.createVertexArray(), shapes = {};
+    for (const c in GLYPHS) {
+      const m = growLetter(GLYPHS[c]), vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      [m.pos, m.nor].forEach((d, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0); });
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.idx, gl.STATIC_DRAW); shapes[c] = { vao, n: m.n };
+    }
+    // two lines, the upper one bent over the planet and the lower one under it
+    const GAP = .045, letters = [];
+    for (const [word, size, y, bend] of [['GENOME', 1, .66, -.024], ['LAND', 1.24, -.65, .014]]) {
+      const w = [...word].map(c => (GLYPHS[c].w + GAP) * size); let x = -w.reduce((a, b) => a + b) / 2;
+      [...word].forEach((c, i) => { const m = x + w[i] / 2; x += w[i]; letters.push({ c, size, x: m, y: y + bend * m * m, roll: 2 * bend * m, k: letters.length }); });
+    }
+    const WIDE = 5.55, FAR = 6.5, CURVE = 6.2; // width of the title, distance of the eye, how far it wraps round the planet
+
+    const tex = gl.createTexture(), fbo = gl.createFramebuffer(); let mw = 0, mh = 0;
+    let quiet = [0, 0, 0, 0], q = 1, w = 0, h = 0, px = 1, R = 0, cx = 0, cy = 0, S = 0;
+    const layout = () => {
+      px = Math.min(devicePixelRatio || 1, 2) * q; const W = innerWidth, H = innerHeight, b = sky.getBoundingClientRect();
+      w = Math.max(1, Math.round(W * px)); h = Math.max(1, Math.round(H * px)); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+      R = Math.min(b.height * .435, W * .435, 420) * px; cx = w / 2; cy = h - (b.top + b.height * .52) * px;
+      S = Math.min((W - 28) * px / WIDE, R * 2.6 / WIDE);
+      const n = document.querySelector('nav ul').getBoundingClientRect(); if (n.width) quiet = [(n.left + n.width / 2) * px, h - (n.top + n.height / 2) * px, (n.width / 2 + 8) * px, (n.height / 2 + 8) * px];
+      mw = Math.max(1, w >> 2); mh = Math.max(1, h >> 2);
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, mw, mh, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+    let aimX = 0, aimY = 0, lookX = 0, lookY = 0;
+    addEventListener('pointermove', e => { aimX = e.clientX / innerWidth * 2 - 1; aimY = e.clientY / innerHeight * 2 - 1; });
+
+    const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
+    const turn = (x, y, z) => { // about z, then x, then y
+      const [a, b, c, d, e, f] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)];
+      return [c * e + d * b * f, a * f, -d * e + c * b * f, 0, -c * f + d * b * e, a * e, d * f + c * b * e, 0, d * a, -b, c * a, 0, 0, 0, 0, 1];
+    };
+    const back = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2; // grows a little too far and settles
+    const place = (t, moving) => {
+      const all = turn(lookY * .10 + (moving ? .03 * Math.sin(t * .5) : 0), lookX * .16 + (moving ? .05 * Math.sin(t * .37) : 0), 0);
+      return letters.map(l => {
+        const a = l.x / CURVE, s = Math.max(.001, l.size * (moving ? back((t - .15 - l.k * .07) / .75) : 1)), bob = moving ? .022 * Math.sin(t * 1.1 + l.k * .8) : 0;
+        const m = turn(moving ? .03 * Math.sin(t * .9 + l.k) : 0, a, l.roll); for (let i = 0; i < 11; i++) m[i] *= s;
+        m[12] = CURVE * Math.sin(a); m[13] = l.y + bob; m[14] = CURVE * (Math.cos(a) - 1) + (l.size > 1 ? .4 : .2); return mul(all, m);
+      });
+    };
+    const sun = [-.56, .52, .645], front = [-.44, .62, .65];
+    const draw = (t, moving) => {
+      const ms = place(t, moving);
+      const each = (mode, line) => { gl.uniform1i(L.u.uMode, mode); gl.uniform1f(L.u.uLine, line); letters.forEach((l, i) => { gl.uniformMatrix4fv(L.u.uM, false, ms[i]); gl.uniform1f(L.u.uSeed, l.k); gl.bindVertexArray(shapes[l.c].vao); gl.drawElements(gl.TRIANGLES, shapes[l.c].n, gl.UNSIGNED_SHORT, 0); }); };
+      const lens = g => { gl.uniform2f(g.u.uRes, w, h); gl.uniform2f(g.u.uC, cx, cy); gl.uniform1f(g.u.uS, S); gl.uniform1f(g.u.uD, FAR); };
+      // the letters as a shadow
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, mw, mh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      gl.useProgram(L.p); lens(L); gl.uniform3fv(L.u.uL, front); gl.uniform1f(L.u.uPx, px); each(1, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // space and the planet
+      gl.useProgram(P.p); gl.uniform2f(P.u.uRes, w, h); gl.uniform2f(P.u.uC, cx, cy); gl.uniform1f(P.u.uR, R); gl.uniform1f(P.u.uT, t); gl.uniform1f(P.u.uPx, px); gl.uniform3fv(P.u.uL, sun);
+      const wide = w / 2 > R * 1.75, mr = R * (wide ? .135 : .105), mx = wide ? 1.40 : .80, my = wide ? .80 : 1.02;
+      gl.uniform1f(P.u.uMr, mr); gl.uniform2f(P.u.uM0, cx + mx * R, cy + my * R); gl.uniform2f(P.u.uM1, cx + mx * R + mr * 1.75, cy + my * R - mr * .75);
+      gl.uniform4f(P.u.uQuiet, ...quiet); gl.uniform1i(P.u.uMask, 0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3);
+      // the letters: first their ink outline, then the letters
+      gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(L.p); lens(L);
+      gl.cullFace(gl.FRONT); each(2, 2.6 * px); gl.cullFace(gl.BACK); each(0, 0);
+      gl.disable(gl.CULL_FACE); gl.useProgram(W.p); lens(W); gl.uniform1f(W.u.uT, moving ? t : 0); gl.uniformMatrix4fv(W.u.uM, false, ms[letters.findIndex(l => l.c === 'O')]); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+
+    let t0 = 0, last = 0, slow = 0, seen = 0, asked = 0;
+    const tick = now => {
+      asked = 0; const moving = !still.matches; t0 ||= now; const dt = now - last; last = now;
+      if (moving) { lookX += (aimX - lookX) * .06; lookY += (aimY - lookY) * .06; if (dt < 250 && now - t0 > 1500) { slow += dt; if (++seen === 40) { if (slow / seen > 34 && q > .55) { q *= .8; layout(); } slow = seen = 0; } } } // below 30 frames a second it draws fewer pixels
+      draw(moving ? (now - t0) / 1000 : 0, moving); if (moving) ask();
+    };
+    const ask = () => { asked ||= requestAnimationFrame(tick); };
+    new ResizeObserver(() => { layout(); ask(); }).observe(sky); addEventListener('resize', () => { layout(); ask(); }); still.addEventListener('change', ask);
+    layout(); ask(); document.body.classList.add('drawn');
+  };
+  if (gl) try { start(); } catch (e) { console.error(e); view.hidden = true; }
+  view.addEventListener('webglcontextlost', () => { document.body.classList.remove('drawn'); view.hidden = true; });
+}
