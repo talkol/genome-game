@@ -122,7 +122,7 @@ const Prowl = (() => {
   // draws the grid with its cubes and the bodies in cast, and says which cubes are in the picture, or near enough to throw a shadow into it. body: points of the led creature. A cube that hides one of them lets it shine through. high: how far anything reaches up
   function picture(ray, L0, L, dark, blocks, body, dt, cast, more, high = 7) {
     const { at, back, yaw, pitch, dist, base, far, cp } = ray, cubes = blocks.filter(c => !c.home && Math.hypot(c.x + c.n / 2 - at[0], c.y + c.n / 2 - at[1]) < far + 6), solid = [], clear = []; for (const c of cubes) { const box = [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]], hides = body.some(p => Roam.enters(p, p.map((v, i) => v + 12 * back[i]), box) !== null); c.fade = clamp(c.fade + (hides ? -dt : dt) / .25, 0, 1); (c.fade < 1 ? clear : solid).push(c.x, c.y, c.n, lerp(.26, 1, ease(c.fade))); }
-    const pale = L.bgA.reduce((a, b) => a + b, 0) / 3, stone = L.bgA.map((v, i) => dark ? lerp(lerp(v, pale, .4), 1, .26) : lerp(v, pale, .55) * [.84, .85, .88][i] * (1 - .2 * L0.tintAmt)), wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - high, far: dist + far * cp + high, blocks: { solid: new Float32Array(solid), n: solid.length / 4, clear: new Float32Array(clear), m: clear.length / 4, col: stone }, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol }, ...more } }, L, cast); return cubes;
+    const pale = L.bgA.reduce((a, b) => a + b, 0) / 3, stone = L.bgA.map((v, i) => dark ? lerp(lerp(v, pale, .4), 1, .22) : lerp(v, pale, .55) * [.935, .957, .985][i] * (1 - .1 * L0.tintAmt)), /* the cubes: close to the colour of the ground, so that they do not stand out */ wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - high, far: dist + far * cp + high, blocks: { solid: new Float32Array(solid), n: solid.length / 4, clear: new Float32Array(clear), m: clear.length / 4, col: stone }, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol }, ...more } }, L, cast); return cubes;
   }
   // the mark on the land where an order leads, for picture. big: how large its rings are, 1 at rest
   const goal = (order, dark, big = 1) => order.go ? { at: [order.go[0], order.go[1], big, +!!order.run], col: dark ? [.93, .96, .96] : [.2, .15, .18] } : null;
@@ -160,8 +160,8 @@ const Prowl = (() => {
   function minimap(dark) {
     if (folded) return; const v = $('pw-map').firstElementChild, S = v.clientWidth, d = Math.min(devicePixelRatio || 1, 2), n = Math.round(S * d); if (!n) return; if (v.width !== n) v.width = v.height = n;
     const g = v.getContext('2d'), C = Math.cos(TURN), Q = Math.sin(TURN), k = (S / 2 - 5) / Roam.HALF, at = c => [S / 2 + k * (c.x * C + c.y * Q), S / 2 - k * (c.y * C - c.x * Q)], ink = k => INK[k][+dark], me = B.w.me;
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.fillStyle = ink('others'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); }
-    g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.fillStyle = ink('you'); g.fill(); // last, so that it lies above the dots
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.save(); g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.fillStyle = ink('you'); g.fill(); g.restore();
+    g.fillStyle = ink('others'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); } // above the arrow, which is much larger and would hide them
   }
 
   // ---- the cues

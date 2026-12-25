@@ -60,7 +60,8 @@
   const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(${fresh('thumbs.jpg')});background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
   function fill(box, q, now, pick) {
     const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
-    for (const d of [...Breeding.list, ...DATA]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
+    const bred = d => !!d.gen, mine = Breeding.list; // the library first. What was bred comes last: it can become very long
+    for (const d of [...DATA, ...mine.filter(d => !bred(d)), ...mine.filter(bred)]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
     for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
@@ -238,7 +239,7 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['senses', 'Senses', 'Explore what a creature senses'], ['mother', 'Mother', 'Grow and reabsorb bodies with biomass'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle', 'senses', 'mother'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
+  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['senses', 'Senses', 'Explore what a creature senses'], ['mother', 'Mother', 'Try the mechanics of the Mother plant - your home base'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle', 'senses', 'mother'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
   function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; Sheet.reset($(k)); if (on) Sheet.fit($(k)); $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); if (on && k === 'battle') Battle.open(); if (on && k === 'senses') Prowl.open(); if (k === 'mother') on ? Mother.open() : Mother.close(); touch(); }
   function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
   function buildMenu() {

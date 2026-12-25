@@ -279,7 +279,7 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;if(c1.w>8000.)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */float ww=fb(P/uR*6.)-.5;
   float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);t+=(ww*.1+(fb(P/uR*17.)-.5)*.05)*step(.5,uBands);
   float tone;if(uBands<.5)tone=smoothstep(.12,.92,t);else{float x=clamp((t-.24)/.5,0.,.9999)*uBands,f=floor(x),g=smoothstep(1.-uSoft*1.6-.02,1.,fract(x));tone=clamp((f+g)/uBands,0.,1.);}
-  float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
+  if(c1.w>8000.)tone=mix(tone,1.,.42); /* and their dark sides are paler than those of a body */float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));vec3 c=mix(dk,lit,tone);
   if(c1.w<8000.)c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
   float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*(uNight>.5?1.15*smoothstep(.58,.88,fr)*(1.-.45*tone) /* at night a thinner edge, or smooth bodies turn white */:smoothstep(.55,.85,fr))*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
