@@ -204,24 +204,32 @@
     c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => zoom(.88), '=': () => zoom(.88), '-': () => zoom(1.13), 0: guest ? home : resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
   }
 
-  // ---- drawing loop with resolution that adapts to the device
-  const STILL = 16; let auto = phone.matches ? .8 : 1, roof = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0, quickened = false, rest = 0, spent = 0; const ratio = () => Math.min(devicePixelRatio || 1, 3), touch = () => { dirty = true; settle = STILL + 1; rest = performance.now() + 140; spent = 0; };
+  // ---- drawing loop. It aims at 30 pictures a second, evenly spaced: what lives by itself is drawn no oftener, which leaves more time for each picture and spares the battery. What a hand moves is drawn as often as the screen allows. The resolution adapts to the device
+  const STILL = 16, PACE = 28, LATE = 40; /* ms. PACE: a little less than the 33 between two pictures, so that it is every second one of a screen with 60 a second and every fourth one of 120. LATE: a picture was missed */ let auto = 1, roof = 1, last = 0, slow = 0, quick = 0, clock = 0, settle = 0, quickened = false, rest = 0, spent = 0; const ratio = () => Math.min(devicePixelRatio || 1, 3), touch = () => { dirty = true; settle = STILL + 1; rest = performance.now() + 140; spent = 0; };
   function size() { const c = $('view'), d = ratio(), w = Math.max(2, Math.round(c.clientWidth * d)), h = Math.max(2, Math.round(c.clientHeight * d)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; refit(); touch(); } }
   function frame(t) {
     requestAnimationFrame(frame); if (!R || !R.body || !fit || busy || document.hidden || !$('cmp').hidden || !$('fam-full').hidden || R.gl.isContextLost()) { last = 0; return; } size();
-    const L = vals(), dt = last ? Math.min(t - last, 400) : 16, live = L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !still || !!act || !!bud || !!guest || !!(dna && (dna.film || L.motion > 0)); last = t;
+    const L = vals(), live = L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !still || !!act || !!bud || !!guest || !!(dna && (dna.film || L.motion > 0)), dt = last ? Math.min(t - last, 400) : 16; if (DEBUG) gauge(t); if (live && !dirty && dt < PACE && last && Math.abs(vel[0]) + Math.abs(vel[1]) <= .0004) return; last = t; if (DEBUG && (live || dirty)) tally(dt);
     if (!pts.size && Math.abs(vel[0]) + Math.abs(vel[1]) > .0004) { cam.yaw += vel[0]; cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch + vel[1])); vel = vel.map(v => v * Math.pow(.93, dt / 16)); touch(); }
     if (!live && !dirty) { // at rest: refine the picture sample by sample, giving a slow device as much time off as each sample took, and stopping after about 2 s of work
       if (settle <= 0 || t < rest) return; if (settle <= STILL) { if (dt > 60) { rest = t + dt; spent += dt; last = t; if (spent > 2000 && settle <= STILL - 4) settle = 0; return; } }
       if (--settle < STILL) paint(L, STILL - 1 - settle); return;
     }
     if ((live || pts.size) && S.quality === 'auto') { // step down when frames run late, creep back up, and remember a level that proved too much
-      if (dt > 32) { slow++; quick = 0; } else { slow = Math.max(0, slow - .5); if (dt < 24) quick++; }
-      if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 60 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 300 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
+      if (dt > LATE) { slow++; quick = 0; } else { slow = Math.max(0, slow - .2); quick++; }
+      if (slow > 9 && auto > .4) { if (quickened) roof = Math.min(roof, auto * .95); auto *= dt > 75 ? .7 : .85; slow = 0; quickened = false; } else if (quick > 150 && auto * 1.1 <= roof) { auto *= 1.1; quick = 0; quickened = true; }
     }
     clock += Math.min(dt, 60) / 1000; const was = dirty; dirty = false; if (dna) { if (dna.film) { dna.t += Math.min(dt, 250) / 1000; if (see(Math.min(dt, 250) / 1000)) return; } else if (L.motion > 0 && !pts.size) dna.spin += Math.min(dt, 100) / 1000 * .45; paint(L, -1); } else if (guest) guest.frame(Math.min(dt, 100) / 1000, was); else if (bud) { mature(Math.min(dt, 250) / 1000); paint(vals(), -1); } else if (act) { advance(Math.min(dt, 100) / 1000); paint(vals(), -1); } else paint(L, -1);
   }
-  function fineness(sample) { const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)); return Math.min(2, Math.max(1, Math.min(2, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality])); } // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels
+  function fineness(sample) { const v = $('view'), room = Math.sqrt(6.5e6 / (v.width * v.height)), most = sample >= 0 ? 2 : Math.min(2, 3 / ratio()); return Math.min(2, Math.max(1, Math.min(most, room)) * (sample >= 0 ? 1 : { auto, fine: 1.3, mid: .7, fast: .45 }[S.quality])); } // draw larger than the screen and shrink: up to 2x each way, less where that would be too many pixels, and while something moves never more than 3 dots for each point of the page, which is what a fine phone screen can show
+  // the frame meter, only for an address with ?debug: pictures in the last second, how many came late, how long one takes to draw (from the start of the script until the graphics card has finished it, looked at four times a second), and its size in dots
+  const DEBUG = new URLSearchParams(location.search).has('debug'), M = { from: 0, n: 0, late: 0, took: 0, next: 0, busy: false }; $('meter').hidden = !DEBUG;
+  function tally(dt) {
+    M.n++; if (dt > LATE) M.late++; const now = performance.now(); if (M.busy || now < M.next) return; M.busy = true; M.next = now + 250;
+    queueMicrotask(() => { const gl = R.gl, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), ch = new MessageChannel(), end = () => { M.busy = false; ch.port1.close(); }; if (!s) return end(); gl.flush(); /* after this picture has been handed over */
+      ch.port1.onmessage = () => { const past = performance.now() - now; if (gl.isContextLost() || past > 2000) return end(); if (gl.getSyncParameter(s, gl.SYNC_STATUS) !== gl.SIGNALED) return ch.port2.postMessage(0); gl.deleteSync(s); M.took = M.took ? .7 * M.took + .3 * past : past; end(); }; ch.port2.postMessage(0); });
+  }
+  function gauge(t) { if (t - M.from < 1000) return; const v = $('view'), n = Math.round(M.n * 1000 / (t - M.from)); $('meter').textContent = M.n && M.from ? `${n} fps${M.late ? `, ${M.late} late` : ''}\n${Math.round(M.took)} of 33 ms\n${R.W} \u00d7 ${R.H}, ${Math.round(R.W / v.width * 100)}%` : 'At rest'; M.from = t; M.n = M.late = 0; }
   function paint(L, sample) {
     if (dna) return drawDna(L, sample);
     const ss = fineness(sample), c = camNow(), y = bud && bud.now; if (y) L = tender(L, y.T); R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);

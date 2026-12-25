@@ -1,6 +1,7 @@
 // The map of the Senses item: a flat square of cells on which one creature is led by the player and a group of others walks about by itself.
 // Here and there stands a cube. It is in the way of feet and of eyes, but not of sounds, smells or anything else.
 // Everything that happens leaves something behind for a time: a smell, a sound, a jolt of the ground. Each of them is judged by the senses of the player's creature (senses.js), and what gets through is a cue.
+// Everyone lives on the ground. Who can fly crosses from one place to another and lands there, nobody stays in the air.
 // No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
 const Roam = (() => {
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 50; // the map is twice as wide
@@ -8,11 +9,11 @@ const Roam = (() => {
   const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
   const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
 
-  // a: { id, name, mass, length, moves: [{ name, speed, loud, shake, clip }], odds, scent, zap }
+  // a: { id, name, mass, length, moves: [{ name, speed, loud, shake, clip }], fly: null or a move with range and rest, odds, scent, zap }. air: is it flying at this moment? fuel: how much of its energy for flying is left, 1 is all
   function being(a, rnd) {
-    const size = drawn(a.length); return { ...a, size, r: .3 * size, x: 0, y: 0, dir: rnd() * TAU, v: 0, gait: 0, clock: rnd() * 9, w: 0, goal: null, wait: 0, beat: 0, hush: 0, side: 1, seed: rnd() * 99, air: a.moves[0] && a.moves[0].clip.place === 'air', alt: 0, pulse: Senses.pulse(a.mass, a.zap), left: 0, from: null, sensed: {}, lost: 1e9 };
+    const size = drawn(a.length); return { ...a, size, r: .3 * size, x: 0, y: 0, dir: rnd() * TAU, v: 0, gait: 0, clock: rnd() * 9, w: 0, goal: null, wait: 0, beat: 0, hush: 0, side: 1, seed: rnd() * 99, fly: a.fly || null, air: false, flight: null, hop: null, aim: null, fuel: 1, alt: 0, pulse: Senses.pulse(a.mass, a.zap), left: 0, from: null, sensed: {}, lost: 1e9 };
   }
-  const move = c => c.moves[c.gait], head = c => { const m = move(c), h = m && m.clip.heading || [-1, 0]; return c.dir - Math.atan2(h[1], h[0]) + Math.PI; }; // which way its head points: a crab walks sideways
+  const move = c => c.flight ? c.fly : c.moves[c.gait], head = c => { const m = move(c), h = m && m.clip.heading || [-1, 0]; return c.dir - Math.atan2(h[1], h[0]) + Math.PI; }; // which way its head points: a crab walks sideways
   // how fast its clip has to run for the feet to stay on the ground, and how far it comes in one round of it
   const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
 
@@ -20,7 +21,7 @@ const Roam = (() => {
     const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF), still: 1 }; build(w);
     for (const a of wild) { const c = being(a, rnd); [c.x, c.y] = roomy(w, c, 0, 12); w.wild.push(c); }
     for (let i = 0; i < 400; i++) step(w, .125, null, true); w.sounds = []; w.jolts = []; // they have walked for a while already, so there are trails to find
-    let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1, 0)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
+    let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
   }
 
   // a map without cubes, with something large and fixed in its middle (mother.js), home cells from there to its sides. Whoever is put into wild lives around it. Nothing is sensed there, so tread is all it needs, and one of them can be led
@@ -33,7 +34,7 @@ const Roam = (() => {
     const { rnd } = w, e = HALF - 5; for (const [n, many] of CUBES) for (let i = 0, tries = 0; i < many && tries < 4000; tries++) { const x = Math.floor(rnd() * (2 * e - n + 1)) - e, y = Math.floor(rnd() * (2 * e - n + 1)) - e; if (w.blocks.some(b => Math.max(b.x - x - n, x - b.x - b.n, b.y - y - n, y - b.y - b.n) < ROOM)) continue; w.blocks.push({ x, y, n }); i++; for (let a = 0; a < n * n; a++) w.full[cell(x + a % n, y + Math.floor(a / n))] = 1; }
   }
   const beside = (b, x, y) => Math.max(b.x - x, x - b.x - b.n, b.y - y, y - b.y - b.n); // how far a place is from the sides of a cube, less than 0 inside
-  const free = (w, x, y, room, alt) => { for (const b of w.blocks) if (b.n > alt && beside(b, x, y) <= room) return false; return true; }; // whoever flies high enough passes over
+  const free = (w, x, y, room) => { for (const b of w.blocks) if (beside(b, x, y) <= room) return false; return true; };
   // where a line from p to q enters a box, from 0 to 1, or null. box: [[from, to], ...] for as many axes as p and q have
   function enters(p, q, box) { let a = 0, b = 1; for (let i = 0; i < box.length; i++) { const d = q[i] - p[i], [lo, hi] = box[i]; if (Math.abs(d) < 1e-9) { if (p[i] <= lo || p[i] >= hi) return null; continue; } const s = (lo - p[i]) / d, t = (hi - p[i]) / d; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); if (a >= b) return null; } return a; }
   const apartFrom = (b, g, p, q) => p[0] < b.x - g && q[0] < b.x - g || p[0] > b.x + b.n + g && q[0] > b.x + b.n + g || p[1] < b.y - g && q[1] < b.y - g || p[1] > b.y + b.n + g && q[1] > b.y + b.n + g; // both ends on the same side of a cube: most of them are ruled out by this
@@ -41,13 +42,13 @@ const Roam = (() => {
   function route(w, c, goal) { // the next place on the way to a goal: the goal itself, or the corner of the cube that is in between
     const me = [c.x, c.y], m = around(c), line = (b, p, q) => { if (apartFrom(b, m, p, q)) return null; const g = Math.min(m - .1, beside(b, ...p) - .02, beside(b, ...q) - .02); return g < -.1 ? null : enters(p, q, [[b.x - g, b.x + b.n + g], [b.y - g, b.y + b.n + g]]); }; let b = null, first = 2; for (const o of w.blocks) { if (o.n <= c.alt) continue; const t = line(o, me, goal); if (t !== null && t < first) { first = t; b = o; } } if (!b) return goal;
     const L = b.n + 2 * m, K = [[b.x - m, b.y - m], [b.x + b.n + m, b.y - m], [b.x + b.n + m, b.y + b.n + m], [b.x - m, b.y + b.n + m]], from = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), left = K.map(k => line(b, k, goal) === null ? from(k, goal) : 1e9), rest = K.map((_, i) => Math.min(left[i], L + left[(i + 1) % 4], L + left[(i + 3) % 4], 2 * L + left[(i + 2) % 4]));
-    let i = -1, best = 1e9; K.forEach((k, j) => { const d = from(me, k) + rest[j]; if (d < best && line(b, me, k) === null) { best = d; i = j; } }); if (i < 0) return goal; if (from(me, K[i]) > (c.air ? 1.5 : .3)) return K[i]; return left[i] < 1e8 ? goal : K[rest[(i + 1) % 4] < rest[(i + 3) % 4] ? (i + 1) % 4 : (i + 3) % 4]; // at the corner already: on to what comes after it
+    let i = -1, best = 1e9; K.forEach((k, j) => { const d = from(me, k) + rest[j]; if (d < best && line(b, me, k) === null) { best = d; i = j; } }); if (i < 0) return goal; if (from(me, K[i]) > .3) return K[i]; return left[i] < 1e8 ? goal : K[rest[(i + 1) % 4] < rest[(i + 3) % 4] ? (i + 1) % 4 : (i + 3) % 4]; // at the corner already: on to what comes after it
   }
   function solid(w, c) { // out of the cubes: a body is three discs, from the head to the tail
     const h = head(c), X = Math.cos(h), Y = Math.sin(h), r = .2 * c.size; for (const b of w.blocks) { if (b.n <= c.alt || beside(b, c.x, c.y) > .6 * c.size) continue; for (const s of [0, .3, -.3]) { const x = c.x + X * s * c.size, y = c.y + Y * s * c.size, dx = x - clamp(x, b.x, b.x + b.n), dy = y - clamp(y, b.y, b.y + b.n), d = Math.hypot(dx, dy); if (d >= r) continue; if (d > 1e-6) { c.x += dx / d * (r - d); c.y += dy / d * (r - d); continue; } const out = [x - b.x, b.x + b.n - x, y - b.y, b.y + b.n - y], k = out.indexOf(Math.min(...out)); c[k < 2 ? 'x' : 'y'] += (k % 2 ? 1 : -1) * (out[k] + r); } }
   }
-  // a place that the player points at, moved to where the creature can stand
-  function reach(w, c, [x, y]) { const m = around(c); for (const b of w.blocks) { const d = m - beside(b, x, y); if (b.n <= c.alt || d <= 0) continue; const out = [x - b.x, b.x + b.n - x, y - b.y, b.y + b.n - y], k = out.indexOf(Math.min(...out)); if (k < 2) x += (k ? 1 : -1) * d; else y += (k > 2 ? 1 : -1) * d; } return [x, y]; }
+  // a place that the player points at, moved to where the creature can stand. In the air as well: that is where it will land
+  function reach(w, c, [x, y]) { const m = around(c); for (const b of w.blocks) { const d = m - beside(b, x, y); if (!c.air && b.n <= c.alt || d <= 0) continue; const out = [x - b.x, b.x + b.n - x, y - b.y, b.y + b.n - y], k = out.indexOf(Math.min(...out)); if (k < 2) x += (k ? 1 : -1) * d; else y += (k > 2 ? 1 : -1) * d; } return [x, y]; }
   // how much of a creature shows past the cubes, for the eyes of the player's creature: 0 nothing, 1 all of it. A low cube hides a small one, and a tall one looks over it
   const tall = c => c.tall || .5 * c.size;
   function shows(w, c) {
@@ -55,35 +56,61 @@ const Roam = (() => {
     for (const s of [-.35, 0, .35]) for (const z of [.2, .85]) { const q = [c.x + Math.cos(t) * s * c.size, c.y + Math.sin(t) * s * c.size, c.alt + z * tall(c)]; if (near.every(b => enters(E, q, [[b.x, b.x + b.n], [b.y, b.y + b.n], [0, b.n]]) === null)) n++; } return n / 6;
   }
 
-  // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. First the easiest way, which is its walk, then the fastest, if that is another one: its run. result: what Motor.learn returned
+  // how a creature gets about: it walks if it can breathe on land, and otherwise swims. First the easiest way, which is its walk, then the fastest, if that is another one: its run. result: what Motor.learn returned
   function gaits({ body, moves }) {
     const fish = body.gills && !body.lungs, all = moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0), of = k => {
       const M = all.filter(m => m.params[k]); if (!M.length) return null; const fast = M.reduce((a, b) => b.params.speed > a.params.speed ? b : a), easy = M.filter(m => m.params.speed >= .08 * fast.params.speed).sort((a, b) => a.params.energy - b.params.energy || b.params.speed - a.params.speed)[0]; return fast.params.speed > 1.25 * easy.params.speed ? [easy, fast] : [easy];
-    }; return ((fish ? ['water', 'land', 'air'] : ['air', 'land', 'water']).map(of).find(Boolean) || []).map(m => ({ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip }));
+    }; return ((fish ? ['water', 'land'] : ['land', 'water']).map(of).find(Boolean) || []).map(plain);
+  }
+  const plain = m => ({ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip });
+  // and how it flies, if it can: the way that gets it furthest. range: metres until it has to land, rest: seconds until it can do that again
+  function wings({ moves }) { const m = moves.filter(m => m.kind === 'move' && m.params.range > 0).sort((a, b) => b.params.range - a.params.range)[0]; return m ? { ...plain(m), range: m.params.range, rest: m.params.rest } : null; }
+
+  // ---- flying: from the land, over whatever lies in between, and down to the land again
+  // Distances and times are pressed together like the sizes, so a range is 4 to 7 cells, which leaves the ring around the creature on the screen, and a rest 6 to 18 seconds. Nothing recovers in the air: how far it gets is what is left of its energy
+  const range = c => .62 * drawn(c.fly.range), far = c => c.fly ? c.fuel * range(c) : 0, least = c => 1 + .6 * c.size, pause = c => 4 * Math.pow(c.fly.rest, .4), CRUISE = 2.4, OVER = .45; // cells it can fly now, what is so near that it walks, seconds for a full rest, how high it flies, and how far above a cube
+  // the way through the air to a place: points of [cells from the start, height, length of the way so far]. null: too near, too far, or something is in between that nobody flies over
+  function crossing(w, c, to) {
+    if (!c.fly) return null; const from = [c.x, c.y], long = Math.hypot(to[0] - c.x, to[1] - c.y); if (long < least(c) || long > far(c) + .01) return null; let first = 1, last = 1, high = 0; // last: seen from the end
+    for (const b of w.blocks) { if (apartFrom(b, c.size, from, to)) continue; const g = Math.max(0, Math.min(.35 * c.size, beside(b, ...from) - .15, beside(b, ...to) - .15)), box = [[b.x - g, b.x + b.n + g], [b.y - g, b.y + b.n + g]], t = enters(from, to, box); if (t === null) continue; if (b.home) return null; first = Math.min(first, t); last = Math.min(last, enters(to, from, box) || 0); high = Math.max(high, b.n); }
+    const top = Math.max(Math.min(CRUISE, .5 + .3 * long), high && high + OVER), up = Math.min(.42 * long, .9 + .6 * top, Math.max(.1, first * long)), down = Math.min(.42 * long, .9 + .6 * top, Math.max(.1, last * long)), P = [], N = 16, put = (d, h) => { const q = P[P.length - 1]; P.push([d, h, q ? q[2] + Math.hypot(d - q[0], h - q[1]) : 0]); }, s = t => t * t * (3 - 2 * t); // it is as high as it gets before the first cube and until after the last
+    for (let i = 0; i <= N; i++) put(up * i / N, top * s(i / N)); for (let i = 0; i <= N; i++) put(long - down + down * i / N, top * s(1 - i / N)); return { from, to, long, path: P, all: P[P.length - 1][2], s: 0, fuel: c.fuel, base: c.alt };
+  }
+  function ahead(w, c) { for (const k of [.99, .85, .7, .55, .4]) { const e = HALF - .5, a = head(c), r = k * far(c), p = reach(w, c, [clamp(c.x + Math.cos(a) * r, -e, e), clamp(c.y + Math.sin(a) * r, -e, e)]); if (crossing(w, c, p)) return p; } return null; } // the furthest place straight ahead where it can land
+  function soar(c, dt, order) { // one moment of a crossing. It cannot be broken off: whatever the player asks for meanwhile comes after the landing
+    const f = c.flight, P = f.path, v = (c.lead ? 2.4 : 1.7) * pace(c.fly.speed) * Math.min(1, .35 + f.s / 1.2, .35 + (f.all - f.s) / 1.2); f.s = Math.min(f.all, f.s + v * dt); let i = 1; while (i < P.length - 1 && P[i][2] < f.s) i++; const [a, b] = [P[i - 1], P[i]], u = b[2] > a[2] ? (f.s - a[2]) / (b[2] - a[2]) : 1, d = a[0] + (b[0] - a[0]) * u, t = d / f.long;
+    c.x = f.from[0] + (f.to[0] - f.from[0]) * t; c.y = f.from[1] + (f.to[1] - f.from[1]) * t; c.alt = a[1] + (b[1] - a[1]) * u + f.base * (1 - t); c.v = v; c.air = true; c.w = clamp(c.w + dt / .2, 0, 1); c.fuel = Math.max(0, f.fuel - d / range(c));
+    c.rate = clamp(v / stride(c, c.fly), .7, 2.6) * c.fly.clip.seconds; c.clock += c.rate * dt; c.beat += c.rate / c.fly.clip.seconds * dt;
+    if (f.s < f.all) return; c.flight = null; c.air = false; c.v = 0; c.beat = 0; c.wait = c.lead ? 0 : .5 * pause(c); if (c.lead && order && order.go === c.aim) order.go = null; // it has landed
   }
 
   // ---- walking
   // a place with room around it: the best of a few, by how far it is from the others, from where they are going, and from the edge. So they stay spread over the whole map and seldom meet. most: how far it may be from here, 0: anywhere
   function roomy(w, c, most, tries) {
     const { rnd } = w, e = HALF - 2; let best = reach(w, c, [.7 * c.x, .7 * c.y]) /* if nothing else fits: towards the middle, but not into a cube */, top = -1; for (let i = 0; i < tries; i++) {
-      const a = rnd() * TAU, d = 7 + rnd() * (most - 7), x = most ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = most ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e || !free(w, x, y, around(c) + .3, 0)) continue;
+      const a = rnd() * TAU, d = 7 + rnd() * (most - 7), x = most ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = most ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e || !free(w, x, y, around(c) + .3)) continue;
       let room = 2 * (HALF - edge); for (const o of w.wild) if (o !== c) room = Math.min(room, Math.hypot(o.x - x, o.y - y), o.goal ? Math.hypot(o.goal[0] - x, o.goal[1] - y) : 1e9); if (room > top) { top = room; best = [x, y]; }
     } return best;
   }
   function choose(w, c) { // somewhere else on the map, and how to get there. Now and then it stands still first
-    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < (w.home ? .8 : .45) ? 2 + 5 * rnd() : 0; c.goal = w.home ? nearby(w, c) : roomy(w, c, 31, 5);
+    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = rnd() < (w.home ? .8 : .45) ? 2 + 5 * rnd() : 0; c.goal = w.home ? nearby(w, c) : roomy(w, c, 31, 5);
   }
   function nearby(w, c) { // a place around the home, as far from the others as one of a few can be
-    let best = [c.x, c.y], most = -1; for (let i = 0; i < 6; i++) { const a = w.rnd() * TAU, d = 1.5 * w.home + .6 * c.size + w.rnd() * 4.5, x = Math.cos(a) * d, y = Math.sin(a) * d, room = w.wild.reduce((m, o) => o === c ? m : Math.min(m, Math.hypot(o.x - x, o.y - y) - o.r), 99); if (room > most && free(w, x, y, around(c) + .3, 0)) { most = room; best = [x, y]; } } return best;
+    let best = [c.x, c.y], most = -1; for (let i = 0; i < 6; i++) { const a = w.rnd() * TAU, d = 1.5 * w.home + .6 * c.size + w.rnd() * 4.5, x = Math.cos(a) * d, y = Math.sin(a) * d, room = w.wild.reduce((m, o) => o === c ? m : Math.min(m, Math.hypot(o.x - x, o.y - y) - o.r), 99); if (room > most && free(w, x, y, around(c) + .3)) { most = room; best = [x, y]; } } return best;
   }
   function walk(w, c, dt, order) {
-    if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8, towards = p => { const q = route(w, c, p); return Math.atan2(q[1] - c.y, q[0] - c.x); };
-    if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { if (Math.hypot(order.go[0] - c.x, order.go[1] - c.y) > Math.max(.25, .2 * c.size)) to = towards(order.go); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
-    else if (m) { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = towards(c.goal); want = top; } }
-    if (to !== null) { const d = near(to - c.dir), most = (c.lead ? 4.5 : c.air ? 1.1 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= c.air ? 1 : Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
+    if (c.flight) return soar(c, dt, order); if (c.fly) { c.fuel = Math.min(1, c.fuel + dt / pause(c)); if (c.lead) { if (order && order.go && !order.way) { if (order.go !== c.aim) c.hop = crossing(w, c, c.aim = order.go) && order.go; } else c.hop = c.aim = null; } else if (c.fuel === 1 && c.goal && !c.hop && !(c.wait > 0) && !w.home) c.hop = towards(w, c, c.goal); } // hop: where it is about to fly
+    if (c.hop) { const d = near(Math.atan2(c.hop[1] - c.y, c.hop[0] - c.x) - c.dir); if (Math.abs(d) < .12) { c.flight = crossing(w, c, c.hop); c.hop = null; if (c.flight) { c.dir = near(c.dir + d); return soar(c, dt, order); } } } // it turns there first
+    if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8, along = p => { const q = route(w, c, p); return Math.atan2(q[1] - c.y, q[0] - c.x); };
+    if (c.hop) to = Math.atan2(c.hop[1] - c.y, c.hop[0] - c.x); else if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { if (Math.hypot(order.go[0] - c.x, order.go[1] - c.y) > Math.max(.25, .2 * c.size)) to = along(order.go); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
+    else if (m) { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = along(c.goal); want = top; } }
+    if (to !== null) { const d = near(to - c.dir), most = (c.hop ? 7 : c.lead ? 4.5 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
     c.v += (want - c.v) * (1 - Math.exp(-dt * 6)); if (c.v < .02) c.v = 0; c.x += Math.cos(c.dir) * c.v * dt; c.y += Math.sin(c.dir) * c.v * dt; const e = HALF - .5; c.x = clamp(c.x, -e, e); c.y = clamp(c.y, -e, e);
-    const on = c.v > .08 || c.air || m && m.clip.place === 'water'; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.alt += ((c.air ? 2.4 : m && m.clip.place === 'water' ? .3 * c.size : 0) - c.alt) * (1 - Math.exp(-dt * 3));
-    if (!m) return; const turns = clamp(c.v / stride(c, m), c.air || m.clip.place === 'water' ? .7 : 0, 2.6); c.rate = turns * m.clip.seconds; c.clock += c.rate * dt; c.beat += turns * dt; // rounds of the clip, and its own time
+    const on = c.v > .08 || m && m.clip.place === 'water'; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.alt += ((m && m.clip.place === 'water' ? .3 * c.size : 0) - c.alt) * (1 - Math.exp(-dt * 3));
+    if (!m) return; const turns = clamp(c.v / stride(c, m), m.clip.place === 'water' ? .7 : 0, 2.6); c.rate = turns * m.clip.seconds; c.clock += c.rate * dt; c.beat += turns * dt; // rounds of the clip, and its own time
+  }
+  function towards(w, c, goal) { // one of the others flies as far as it can on its way, and rests there
+    const d = Math.hypot(goal[0] - c.x, goal[1] - c.y), k = Math.min(1, .95 * far(c) / d), p = reach(w, c, [c.x + (goal[0] - c.x) * k, c.y + (goal[1] - c.y) * k]); return crossing(w, c, p) && p;
   }
   function apart(a, b) { // two on the ground do not walk through each other
     if (a.air !== b.air) return; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, gap = a.r + b.r - d; if (gap <= 0) return; const k = b.mass / (a.mass + b.mass), ux = dx / d * gap, uy = dy / d * gap; a.x -= ux * k; a.y -= uy * k; b.x += ux * (1 - k); b.y += uy * (1 - k);
@@ -109,12 +136,12 @@ const Roam = (() => {
   // the smell of a cloud, as it is at this moment. null: not noticed
   const smell = (w, p) => { const P = w.me, s = w.senses.chemo, dx = p.x - P.x, dy = p.y - P.y; return s ? Senses.smell(s, p.by.scent, (w.t - p.t) / p.life, Math.hypot(dx, dy), near(Math.atan2(dy, dx) - head(P)), w.t - p.t) : null; };
 
-  function tread(w, all, dt, order) { for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) solid(w, c); } // they walk, and keep out of each other and of the cubes
+  function tread(w, all, dt, order) { for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) if (!c.flight) solid(w, c); } // they walk, and keep out of each other and of the cubes
   // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in
   function step(w, dt, order, early) {
-    w.t += dt; w.still += clamp((w.me.v < .08 ? 1 : w.me.gait ? .12 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, running leaves nearly nothing, and after a stop it takes a moment to come back */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
+    w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, start, field, being, nearby, tread, free, beside, enters, reach, shows, gaits, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, start, field, being, nearby, tread, free, beside, enters, reach, shows, gaits, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;
