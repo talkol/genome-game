@@ -70,16 +70,23 @@ const Breeding = (() => {
 
   let busy = false; const tell = (t, bad) => { $('br-msg').textContent = t; $('br-msg').classList.toggle('bad', !!bad); };
   const mark = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }; // stands for a genome in the lists of what was tried
+  const next = gen => Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length) + 1; // a dropped creature's name is not used again
+  // an offspring of these two, d is optional. It is not in the family yet, and until it is, the next one can have its name
+  function embryo(b, d, level) {
+    const pair = mark(b.text) + (d ? '-' + mark(d.text) : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
+    const mum = B.kids.find(k => k.id === b.id), gen = mum ? mum.gen + 1 : 1, tag = letter(gen) + next(gen), line = mum ? mum.line : b.name, name = `${line} ${tag}`; let r;
+    for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
+    const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[level][0].toLowerCase()} variation.`, k = { id: '', name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level, text: r.text, how, blurb: how, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key }; keep(); weigh(k); return { k, spontaneous: r.spontaneous };
+  }
+  function join(k) { // into the family. By now its name may be taken and its parents may have been dropped
+    if (B.kids.some(x => x.gen === k.gen && x.tag === k.tag)) { k.tag = letter(k.gen) + next(k.gen); k.name = `${k.line} ${k.tag}`; k.text = k.text.replace(/^genome \S+/m, 'genome ' + slug(k.name)); } if (!any(k.base)) B.pasted.push({ id: k.base, name: k.line, text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); if (k.donor && !any(k.donor)) k.donor = null;
+    k.id = 'b' + ++B.count; B.seq[k.gen] = Math.max(B.seq[k.gen] || 0, +k.tag.replace(/\D/g, '')); B.kids.push(k); keep(); return k;
+  }
   async function go() {
     if (busy) return; busy = true; $('go').disabled = true; tell('Growing an embryo'); await app.wait();
     try {
-      const b = any(B.base), d = any(B.donor), pair = mark(b.text) + (d ? '-' + mark(d.text) : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
-      const mum = B.kids.find(k => k.id === B.base), gen = mum ? mum.gen + 1 : 1, no1 = B.seq[gen] = Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length) + 1, tag = letter(gen) + no1, // a dropped creature's name is not used again
-         line = mum ? mum.line : b.name, name = `${line} ${tag}`; let r;
-      for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: B.level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
-      const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[B.level][0].toLowerCase()} variation.`;
-      const k = { id: 'b' + ++B.count, name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level: B.level, text: r.text, how, blurb: how, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key };
-      weigh(k); k.img = await app.snap(k); B.kids.push(k); app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous: r.spontaneous, names: [b.name, k.donor ? d.name : '', name], sum: k.sum, view: k.view }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
+      const b = any(B.base), d = any(B.donor), { k, spontaneous } = embryo(b, d, B.level); k.img = await app.snap(k); join(k);
+      app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous, names: [b.name, k.donor ? d.name : '', k.name], sum: k.sum, view: k.view }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
     } catch (e) { tell(e.message, true); }
     busy = false; $('go').disabled = false;
   }
@@ -116,7 +123,7 @@ const Breeding = (() => {
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, any, get list() { return all(); }, sync, full: open, state: () => B,
+    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join,
     open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {

@@ -63,12 +63,12 @@ const Prowl = (() => {
   const bare = L => { const dark = $('stage').dataset.ui === 'dark'; return { ...L, bg: 0, bgA: L.groundCol.map((g, i) => dark ? L.bgA[i] : lerp(g, L.bg === 4 ? g : 1, L.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, vignette: Math.min(L.vignette, .12), bloom: Math.min(L.bloom, .5) }; };
 
   // ---- on the map
-  // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the picture to the bottom, WIDE: from side to side on an upright screen, both at zoom 1. FACE: the way the led creature looks at first, half towards the viewer and to the left
+  // seen without perspective and always from the same height angle, as in a strategy game. TALL and WIDE: see sight. FACE: the way the led creature looks at first, half towards the viewer and to the left
   const VIEW = { yaw: -1.02, pitch: 35 * Math.PI / 180, zoom: 1 }, FACE = Math.PI, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.25), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
   const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), now: new Float32Array(3840), old: new Float32Array(3840), pass: 0, M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
   function enter(r, known, G, mine) {
-    const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); w.me.dir = Senses.near(w.me.dir + FACE - Roam.head(w.me)); app.enter({ frame, restore, view: VIEW, tap, zoom });
-    B = { r, w, me, all: [me, ...w.wild.map((c, i) => actor(c, stock.sets[i], i + 1))], mode: 'senses', solo: null, order: {}, cubes: [], keys: new Set(), at: [w.me.x, w.me.y], ray: null, time: 0, moved: false, zoom: { aim: 0, at: 0, set: 1 } }; for (const a of B.all) { const { hull, ground } = a.body; a.c.tall = (Math.max(...hull.map(p => p[2])) - ground) * a.k; } for (const c of w.blocks) c.fade = 1; restore(); $('pw').hidden = false; $('stage').dataset.mode = 'prowl'; dock(); addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
+    const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); w.me.dir = Senses.near(w.me.dir + FACE - Roam.head(w.me)); app.enter({ frame, restore, view: VIEW, tap, zoom: k => B.zoom.by(k) });
+    B = { r, w, me, all: [me, ...w.wild.map((c, i) => actor(c, stock.sets[i], i + 1))], mode: 'senses', solo: null, order: {}, cubes: [], keys: new Set(), at: [w.me.x, w.me.y], ray: null, time: 0, moved: false, zoom: lens(NEAR, FAR) }; for (const a of B.all) { const { hull, ground } = a.body; a.c.tall = (Math.max(...hull.map(p => p[2])) - ground) * a.k; } for (const c of w.blocks) c.fade = 1; restore(); $('pw').hidden = false; $('stage').dataset.mode = 'prowl'; dock(); addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
   }
   function restore() { for (const a of B.all) a.slots = []; }
   function slot(a, dots) { const R = app.renderer, i = a.set.near(a.level = Detail.pick(dots, a.level)); if (!a.slots[i]) R.load(a.slots[i] = R.slot(), a.set.get(i)); a.used = i; return a.slots[i]; } // the body with as much detail as its size on the screen needs
@@ -90,25 +90,41 @@ const Prowl = (() => {
     if (!KEYS[k] || group && k.startsWith('arrow')) return; if (e.type === 'keyup') { B.keys.delete(k); return; } e.preventDefault(); e.stopPropagation(); B.keys.add(k); B.order.go = null; B.order.run = e.shiftKey && runs(); began();
   }
   const runs = () => B.w.me.moves.length > 1, drop = () => { if (B) B.keys.clear(); }, began = () => { if (!B.moved) { B.moved = true; setTimeout(() => { if (B) dock(); }, 1800); } };
-  function ground(x, y) { // the place on the land under a point of the screen. On a cube it is the place where the cube is met, and from there Roam.reach leads to its foot
-    const p = under(x, y), { back } = B.ray, h = 4 / back[2], top = [p[0] + back[0] * h, p[1] + back[1] * h, 4], end = [...p, 0]; let first = 2; for (const c of B.cubes) { if (c.fade < .9) continue; const t = Roam.enters(top, end, [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]]); if (t !== null && t < first) first = t; } return first > 1 ? p : [0, 1].map(i => lerp(top[i], end[i], first));
+  function ground(ray, cubes, x, y) { // the place on the land under a point of the screen. On a cube it is the place where the cube is met, and from there Roam.reach leads to its foot
+    const p = under(ray, x, y), { back } = ray, h = 4 / back[2], top = [p[0] + back[0] * h, p[1] + back[1] * h, 4], end = [...p, 0]; let first = 2; for (const c of cubes) { if (c.fade < .9) continue; const t = Roam.enters(top, end, [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]]); if (t !== null && t < first) first = t; } return first > 1 ? p : [0, 1].map(i => lerp(top[i], end[i], first));
   }
-  function under(x, y) { const { at, right, up, back, hx, hy, W, H } = B.ray, u = (x / W * 2 - 1) * hx, v = (1 - y / H * 2) * hy, t = v * up[2] / back[2]; return [at[0] + right[0] * u + up[0] * v - back[0] * t, at[1] + right[1] * u + up[1] * v - back[1] * t]; }
+  function under({ at, right, up, back, hx, hy, W, H }, x, y) { const u = (x / W * 2 - 1) * hx, v = (1 - y / H * 2) * hy, t = v * up[2] / back[2]; return [at[0] + right[0] * u + up[0] * v - back[0] * t, at[1] + right[1] * u + up[1] * v - back[1] * t]; }
   function tap(x, y, t) { // once: walk there. Twice: run there. It sets off at the first tap already, and the second only makes it faster
-    if (!B || !B.ray) return; const l = B.tapped; B.tapped = { x, y, t }; B.order.run = runs() && !!l && t - l.t < 400 && Math.hypot(x - l.x, y - l.y) < 40; const p = ground(x, y), e = Roam.HALF - .5; B.order.go = Roam.reach(B.w, B.w.me, [clamp(p[0], -e, e), clamp(p[1], -e, e)]); B.mark = { p: B.order.go, t: B.time }; began(); $('view').focus({ preventScroll: true }); }
+    if (!B || !B.ray) return; const l = B.tapped; B.tapped = { x, y, t }; B.order.run = runs() && !!l && t - l.t < 400 && Math.hypot(x - l.x, y - l.y) < 40; const p = ground(B.ray, B.cubes, x, y), e = Roam.HALF - .5; B.order.go = Roam.reach(B.w, B.w.me, [clamp(p[0], -e, e), clamp(p[1], -e, e)]); B.mark = { p: B.order.go, t: B.time }; began(); $('view').focus({ preventScroll: true }); }
 
   // the zoom is elastic. What the hand asks for (aim) may go past the limits, but the picture follows it less and less, and springs back once the hand lets go. All in logarithms, so that near and far feel the same
-  function zoom(k) { const z = B.zoom, m = app.calm() ? 0 : 1.2; z.aim = clamp(z.aim + Math.log(k), NEAR - m, FAR + m); }
-  function follow(dt) {
-    const z = B.zoom, cam = app.cam, held = app.pinched; if (cam.zoom !== z.set) z.aim = z.at = Math.log(cam.zoom); // the camera was put back to its start
-    const end = clamp(z.aim, NEAR, FAR); let over = z.aim - end; if (over && !held) { over *= Math.exp(-5 * dt); if (Math.abs(over) < .004) over = 0; z.aim = end + over; }
-    const to = end + Math.sign(over) * STRETCH * (1 - 1 / (1 + .55 * Math.abs(over) / STRETCH)); z.at += (to - z.at) * (1 - Math.exp(-(held ? 40 : 13) * dt)); if (Math.abs(to - z.at) < 1e-4) z.at = to; cam.zoom = z.set = Math.exp(z.at);
+  const lens = (least, most) => ({ aim: 0, at: 0, set: 1,
+    by(k) { const m = app.calm() ? 0 : 1.2; this.aim = clamp(this.aim + Math.log(k), least - m, most + m); },
+    follow(dt) {
+      const z = this, cam = app.cam, held = app.pinched; if (cam.zoom !== z.set) z.aim = z.at = Math.log(cam.zoom); // the camera was put back to its start
+      const end = clamp(z.aim, least, most); let over = z.aim - end; if (over && !held) { over *= Math.exp(-5 * dt); if (Math.abs(over) < .004) over = 0; z.aim = end + over; }
+      const to = end + Math.sign(over) * STRETCH * (1 - 1 / (1 + .55 * Math.abs(over) / STRETCH)); z.at += (to - z.at) * (1 - Math.exp(-(held ? 40 : 13) * dt)); if (Math.abs(to - z.at) < 1e-4) z.at = to; cam.zoom = z.set = Math.exp(z.at);
+    }
+  });
+
+  // ---- the map as a picture. Whatever is played on it uses these (mother.js does too)
+  // the camera above the place at. tall and wide: how many cells it shows from top to bottom, and from side to side on an upright screen, at zoom 1. hx and hy: half the width and height of the picture in cells, u: how long a cell is on the screen, far: from the middle to a corner, over the land
+  function sight(at, tall, wide) {
+    const v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = (asp < 1 ? wide : tall) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    return { at, right, up, back, hx, hy, W, H, yaw, pitch, base, dist, cp, sp, u: W / 2 / hx, far: Math.hypot(hx, hy / sp) };
   }
+  const land = L => ({ ...bare(L), ao: 0, inkWidth: L.inkWidth * .62 }); // the bare land as the map draws it
+  // draws the grid with its cubes and the bodies in cast, and says which cubes are in the picture, or near enough to throw a shadow into it. body: points of the led creature. A cube that hides one of them lets it shine through. high: how far anything reaches up
+  function picture(ray, L0, L, dark, blocks, body, dt, cast, more, high = 7) {
+    const { at, back, yaw, pitch, dist, base, far, cp } = ray, cubes = blocks.filter(c => !c.home && Math.hypot(c.x + c.n / 2 - at[0], c.y + c.n / 2 - at[1]) < far + 6), solid = [], clear = []; for (const c of cubes) { const box = [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]], hides = body.some(p => Roam.enters(p, p.map((v, i) => v + 12 * back[i]), box) !== null); c.fade = clamp(c.fade + (hides ? -dt : dt) / .25, 0, 1); (c.fade < 1 ? clear : solid).push(c.x, c.y, c.n, lerp(.26, 1, ease(c.fade))); }
+    const pale = L.bgA.reduce((a, b) => a + b, 0) / 3, stone = L.bgA.map((v, i) => dark ? lerp(lerp(v, pale, .4), 1, .26) : lerp(v, pale, .55) * [.84, .85, .88][i] * (1 - .2 * L0.tintAmt)), wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - high, far: dist + far * cp + high, blocks: { solid: new Float32Array(solid), n: solid.length / 4, clear: new Float32Array(clear), m: clear.length / 4, col: stone }, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol }, ...more } }, L, cast); return cubes;
+  }
+  const middle = c => { const h = Roam.head(c); return [-.3, 0, .3].flatMap(s => [.15, .8].map(z => [c.x + Math.cos(h) * s * c.size, c.y + Math.sin(h) * s * c.size, c.alt + z * c.tall])); }; // a few points of a creature
 
   // ---- a body on the map: the pose of its walk, made as large as it is drawn here, and turned the way it goes
-  function pose(a, dt, idle) {
+  function pose(a, dt, idle, time = B.time) {
     const { c, rig, bones } = a, m = Roam.move(c); let play = null; if (m) { const s = Player.at(m.clip, c.clock, a.n); if (a.using !== m) { if (a.using) { a.old.set(a.now); a.pass = 1; } a.loose.use(m.clip); a.using = m; } a.loose.step(s, dt); s.go = [0, 0, 0]; if (c.w > .001) play = { ...s, w: ease(c.w), size: m.clip.size, shell: m.clip.tuck, loose: a.loose }; }
-    const raw = a.now, fresh = rig.pose(B.time + c.seed, idle, play), f = ease(a.pass = Math.max(0, a.pass - dt / .25)); for (let i = 0; i < 12 * a.n; i++) raw[i] = f ? lerp(fresh[i], a.old[i], f) : fresh[i]; // a new way of moving comes in within a quarter of a second
+    const raw = a.now, fresh = rig.pose(time + c.seed, idle, play), f = ease(a.pass = Math.max(0, a.pass - dt / .25)); for (let i = 0; i < 12 * a.n; i++) raw[i] = f ? lerp(fresh[i], a.old[i], f) : fresh[i]; // a new way of moving comes in within a quarter of a second
     const t = Roam.head(c) - Math.PI, k = a.k, C = Math.cos(t) * k, S = Math.sin(t) * k, o = a.body.center, g = a.body.ground, x0 = c.x - C * o[0] + S * o[1], y0 = c.y - S * o[0] - C * o[1], z0 = c.alt - k * g; a.M = [C, S, k, x0, y0, z0];
     for (let i = 0; i < 12 * a.n; i += 12) for (let j = 0; j < 4; j++) { const x = raw[i + j], y = raw[i + 4 + j], z = raw[i + 8 + j], e = j === 3; bones[i + j] = C * x - S * y + (e ? x0 : 0); bones[i + 4 + j] = S * x + C * y + (e ? y0 : 0); bones[i + 8 + j] = k * z + (e ? z0 : 0); }
   }
@@ -116,21 +132,16 @@ const Prowl = (() => {
 
   function frame(dt) {
     const b = B, w = b.w; b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
-    Roam.step(w, dt, b.order); follow(dt); paint(dt);
+    Roam.step(w, dt, b.order); b.zoom.follow(dt); paint(dt);
   }
   function paint(dt) {
-    const b = B, w = b.w, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = (asp < 1 ? WIDE : TALL) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp; // hx and hy: half the width and height of the picture, in cells
-    const f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
-    b.ray = { at, right, up, back, hx, hy, W, H }; const far = Math.hypot(hx, hy / sp) /* from the middle to a corner, over the land */, dark = $('stage').dataset.ui === 'dark', L0 = app.base();
-    const L = { ...bare(L0), ao: 0, inkWidth: L0.inkWidth * .62 }, senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
-    const u = W / 2 / hx, spot = p => { const q = p.map((v, i) => v - at[i]); return [W / 2 + u * (q[0] * right[0] + q[1] * right[1]), H / 2 - u * (q[0] * up[0] + q[1] * up[1] + q[2] * up[2])]; }; // how long a cell is on the screen, and where a point is
+    const b = B, w = b.w, R = app.renderer, f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], ray = b.ray = sight(at, TALL, WIDE), { W, H, right, up, far, sp, u } = ray, dark = $('stage').dataset.ui === 'dark', L0 = app.base(), L = land(L0), senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
+    const spot = p => { const q = p.map((v, i) => v - at[i]); return [W / 2 + u * (q[0] * right[0] + q[1] * right[1]), H / 2 - u * (q[0] * up[0] + q[1] * up[1] + q[2] * up[2])]; }; // where a point is on the screen
     const cast = []; b.view = []; for (const a of b.all) {
       const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
       if (shown || seen) pose(a, dt, L.motion); b.view.push(a); if (shown) cast.push({ slot: slot(a, c.size * u * app.dots()), bones: a.bones });
     }
-    // the cubes in the picture, or near enough to throw a shadow into it. One that hides the led creature lets it shine through
-    const me = w.me, h = Roam.head(me), body = [-.3, 0, .3].flatMap(s => [.15, .8].map(z => [me.x + Math.cos(h) * s * me.size, me.y + Math.sin(h) * s * me.size, me.alt + z * me.tall])); b.cubes = w.blocks.filter(c => Math.hypot(c.x + c.n / 2 - at[0], c.y + c.n / 2 - at[1]) < far + 6); const solid = [], clear = []; for (const c of b.cubes) { const box = [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]], hides = body.some(p => Roam.enters(p, p.map((v, i) => v + 12 * back[i]), box) !== null); c.fade = clamp(c.fade + (hides ? -dt : dt) / .25, 0, 1); (c.fade < 1 ? clear : solid).push(c.x, c.y, c.n, lerp(.26, 1, ease(c.fade))); }
-    const pale = L.bgA.reduce((a, b) => a + b, 0) / 3, stone = L.bgA.map((v, i) => dark ? lerp(lerp(v, pale, .4), 1, .26) : lerp(v, pale, .55) * [.84, .85, .88][i] * (1 - .2 * L0.tintAmt)), wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - 7, far: dist + far * cp + 7, blocks: { solid: new Float32Array(solid), n: solid.length / 4, clear: new Float32Array(clear), m: clear.length / 4, col: stone }, clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol } } }, L, cast);
+    b.cubes = picture(ray, L0, L, dark, w.blocks, middle(w.me), dt, cast, { clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null });
     const [g] = app.layer(), P = p => R.project(p, W, H), unit = p => { const q = P(p), r = P([p[0] + right[0], p[1] + right[1], p[2] || 0]); return Math.hypot(r[0] - q[0], r[1] - q[1]); }; cues({ g, W, H, P, unit, dark, on, senses, dt, sp });
   }
 
@@ -198,7 +209,7 @@ const Prowl = (() => {
   }
 
   return {
-    sync, leave, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
+    sync, leave, map: { VIEW, lens, sight, land, picture, middle, ground, actor, pose, slot, bodies }, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
     init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
   };

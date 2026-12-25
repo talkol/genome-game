@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Genome viewer</title>
-<meta name="claude:search" content="Interactive 3D viewer for creatures written in the Genome genetic language, version 3. Holds the 50 showcase genomes and seven concept sheet creatures, and grows any genome pasted into it. Every genome can be seen as a double helix of DNA. Creatures can be bred, with an animation of their parents' DNA, can learn named moves with animations, can fight turn-based battles, and can be led over a map that shows what their senses notice of others. Offers ten drawing styles, a side-by-side style comparison and settings for every rendering effect.">
+<meta name="claude:search" content="Interactive 3D viewer for creatures written in the Genome genetic language, version 3. Holds the 50 showcase genomes and seven concept sheet creatures, and grows any genome pasted into it. Every genome can be seen as a double helix of DNA. Creatures can be bred, with an animation of their parents' DNA, can learn named moves with animations, can fight turn-based battles, and can be led over a map that shows what their senses notice of others. Mother, a rooted plant, grows and reabsorbs bodies with biomass, under rules that can be changed. Offers ten drawing styles, a side-by-side style comparison and settings for every rendering effect.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=206378cbd6">
+<link rel="stylesheet" href="style.css?v=2e62a111b3">
 </head>
 <body>
 <div id="app">
@@ -92,6 +92,34 @@
       <input id="sp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="sp-list" class="list"></div>
     </div>
   </aside>
+  <aside id="mother" aria-label="Mother" hidden>
+    <div class="head"><h2>Mother</h2><button class="x" data-close="mother" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="ma-main" class="scroll">
+      <section id="ma-empty">
+        <div class="pair"><button class="parent" id="ma-base"><i class="th"></i><small>Base</small><strong></strong></button><button class="parent" id="ma-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button></div>
+        <h3 id="ma-vt">Variation</h3>
+        <div class="seg" id="ma-vars" role="radiogroup" aria-labelledby="ma-vt"></div>
+        <button id="ma-go" class="main"></button>
+      </section>
+      <section id="ma-child" hidden>
+        <div id="ma-face"><i class="th"></i><div><strong id="ma-name"></strong><p id="ma-body"></p></div></div>
+        <div id="ma-sum" role="group"></div>
+        <dl id="ma-cost"></dl>
+        <div id="ma-fill" class="fillbar" role="progressbar" aria-label="Growing" aria-valuemin="0" aria-valuemax="100"></div>
+        <p id="ma-note"></p>
+        <div class="btns" id="ma-acts"></div>
+      </section>
+      <p id="ma-msg" role="status"></p>
+      <section><h3>Prey</h3><button class="parent wide" id="ma-prey"><i class="th"></i><strong></strong></button><p id="ma-worth"></p><button id="ma-feed"></button></section>
+      <section id="ma-kept" hidden><h3>Grown creatures</h3><ul id="ma-list"></ul></section>
+      <section><div class="sub"><h3>Rules</h3><button id="ma-plain" class="link">Reset rules</button></div><div id="ma-rules"></div><h3>What a body costs now</h3><ul id="ma-eg" class="sums"></ul></section>
+      <section><h3>Biomass so far</h3><ul id="ma-tally" class="sums"></ul><button id="ma-over">Start over</button></section>
+    </div>
+    <div id="mp" class="picker" hidden>
+      <div class="sub"><button id="mp-back" class="x" aria-label="Back to Mother"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="mp-t"></h3></div>
+      <button id="mp-none">No donor</button><input id="mp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="mp-list" class="list"></div>
+    </div>
+  </aside>
   <main id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="3D creature. Drag to turn, scroll or pinch to zoom."></canvas>
     <canvas id="was" aria-hidden="true" hidden></canvas>
@@ -118,6 +146,10 @@
       <div id="pw-top"><button id="pw-leave">Leave map</button><div class="seg" id="pw-mode"></div></div>
       <div id="pw-dock"><p id="pw-say" role="status"></p><div id="pw-kinds"></div></div>
     </div>
+    <div id="ma" hidden>
+      <div id="ma-store" role="group" aria-labelledby="ma-st"><strong id="ma-st">Biomass</strong><span id="ma-n"></span><div id="ma-bar"></div><b id="ma-pop" aria-hidden="true"></b></div>
+      <div id="ma-dock"><p id="ma-say"></p><button id="ma-home" hidden>Back to Mother</button></div>
+    </div>
     <section id="cmp" hidden aria-label="Compare styles"><div class="head"><h2 id="cmp-t"></h2><button class="x" id="cmp-x" aria-label="Close comparison"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="tiles"></div></section>
     <section id="fam-full" hidden aria-label="Family tree"><div class="head"><h2>Family tree</h2><button class="x" id="fam-x" aria-label="Close family tree"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div class="tree big" id="tree-big"></div></section>
   </main>
@@ -127,6 +159,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=206378cbd6"></script><script src="genetics.js?v=206378cbd6"></script><script src="body.js?v=206378cbd6"></script><script src="shaders.js?v=206378cbd6"></script><script src="looks.js?v=206378cbd6"></script><script src="renderer.js?v=206378cbd6"></script><script src="dna.js?v=206378cbd6"></script><script src="change.js?v=206378cbd6"></script><script src="breeding.js?v=206378cbd6"></script><script src="motor.js?v=206378cbd6"></script><script src="player.js?v=206378cbd6"></script><script src="powers.js?v=206378cbd6"></script><script src="sheet.js?v=206378cbd6"></script><script src="learning.js?v=206378cbd6"></script><script src="fight.js?v=206378cbd6"></script><script src="limp.js?v=206378cbd6"></script><script src="arena.js?v=206378cbd6"></script><script src="battle.js?v=206378cbd6"></script><script src="detail.js?v=206378cbd6"></script><script src="senses.js?v=206378cbd6"></script><script src="roam.js?v=206378cbd6"></script><script src="prowl.js?v=206378cbd6"></script><script src="app.js?v=206378cbd6"></script>
+<script src="genome.js?v=2e62a111b3"></script><script src="genetics.js?v=2e62a111b3"></script><script src="body.js?v=2e62a111b3"></script><script src="shaders.js?v=2e62a111b3"></script><script src="looks.js?v=2e62a111b3"></script><script src="renderer.js?v=2e62a111b3"></script><script src="dna.js?v=2e62a111b3"></script><script src="change.js?v=2e62a111b3"></script><script src="breeding.js?v=2e62a111b3"></script><script src="motor.js?v=2e62a111b3"></script><script src="player.js?v=2e62a111b3"></script><script src="powers.js?v=2e62a111b3"></script><script src="sheet.js?v=2e62a111b3"></script><script src="learning.js?v=2e62a111b3"></script><script src="fight.js?v=2e62a111b3"></script><script src="limp.js?v=2e62a111b3"></script><script src="arena.js?v=2e62a111b3"></script><script src="battle.js?v=2e62a111b3"></script><script src="detail.js?v=2e62a111b3"></script><script src="senses.js?v=2e62a111b3"></script><script src="roam.js?v=2e62a111b3"></script><script src="prowl.js?v=2e62a111b3"></script><script src="womb.js?v=2e62a111b3"></script><script src="bloom.js?v=2e62a111b3"></script><script src="mother.js?v=2e62a111b3"></script><script src="app.js?v=2e62a111b3"></script>
 </body>
 </html>
