@@ -2,7 +2,7 @@
 // Everything that happens leaves something behind for a time: a smell, a sound, a jolt of the ground. Each of them is judged by the senses of the player's creature (senses.js), and what gets through is a cue.
 // No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
 const Roam = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 24; // the map is twice as wide
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 72; // the map is twice as wide
   // Sizes and speeds are pressed together: a Tyrannosaurus is 200 times as long as a frog, and here only 8 times. The senses still work with the true weights and loudness
   const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
   const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
@@ -16,10 +16,10 @@ const Roam = (() => {
   const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
 
   function start(me, senses, wild, rnd = Math.random) {
-    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: wild.map(a => being(a, rnd)), puffs: [], sounds: [], jolts: [], half: HALF };
-    for (const c of w.wild) { do { c.x = (rnd() * 2 - 1) * (HALF - 2); c.y = (rnd() * 2 - 1) * (HALF - 2); } while (Math.hypot(c.x, c.y) < 5); } // nobody stands on the player
+    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF };
+    for (const a of wild) { const c = being(a, rnd); [c.x, c.y] = roomy(w, c, 0, 12); w.wild.push(c); }
     for (let i = 0; i < 400; i++) step(w, .125, null, true); w.sounds = []; w.jolts = []; // they have walked for a while already, so there are trails to find
-    let best = -1; for (let i = 0; i < 60 && best < 3; i++) { const x = (rnd() * 2 - 1) * i / 6, y = (rnd() * 2 - 1) * i / 6, free = Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)); if (free > best) { best = free; w.me.x = x; w.me.y = y; } } return w; // a free place near the middle
+    let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF, off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
   }
 
   // how the creature of the player gets about: it flies if it can, walks if it can breathe on land, and otherwise swims. Of several ways it takes the easiest that is not slow. result: what Motor.learn returned
@@ -29,8 +29,15 @@ const Roam = (() => {
   }
 
   // ---- walking
+  // a place with room around it: the best of a few, by how far it is from the others, from where they are going, and from the edge. So they stay spread over the whole map and seldom meet. reach: how far it may be from here, 0: anywhere
+  function roomy(w, c, reach, tries) {
+    const { rnd } = w, e = HALF - 2; let best = [.7 * c.x, .7 * c.y], most = -1; for (let i = 0; i < tries; i++) {
+      const a = rnd() * TAU, d = 7 + rnd() * (reach - 7), x = reach ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = reach ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e) continue;
+      let room = 2 * (HALF - edge); for (const o of w.wild) if (o !== c) room = Math.min(room, Math.hypot(o.x - x, o.y - y), o.goal ? Math.hypot(o.goal[0] - x, o.goal[1] - y) : 1e9); if (room > most) { most = room; best = [x, y]; }
+    } return best;
+  }
   function choose(w, c) { // somewhere else on the map, and how to get there. Now and then it stands still first
-    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < .45 ? 2 + 5 * rnd() : 0; do c.goal = [(rnd() * 2 - 1) * (HALF - 1.5), (rnd() * 2 - 1) * (HALF - 1.5)]; while (Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 7);
+    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < .45 ? 2 + 5 * rnd() : 0; c.goal = roomy(w, c, 45, 5);
   }
   function walk(w, c, dt, order) {
     const m = move(c); let to = null, want = 0; const top = m ? pace(m.speed) : .8;
