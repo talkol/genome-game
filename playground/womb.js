@@ -18,11 +18,11 @@ const Womb = (() => {
   const DEAR = { gland: .1, zap: .12, lamp: .05, float: .03, eye: .03, ear: .03, chemo: .02, touch: .02, vibro: .03, electro: .04, store: .02 }, ALIEN = .2, facts = new Map(); // ALIEN: the two glands that only aliens have
   function read(text) {
     if (facts.has(text)) return facts.get(text); const b = Mo.body(text), dev = Gn.develop(Gn.parse(text)), seen = new Map(); for (const o of dev.orgs) { const s = o.type === 'gland' ? o.o.spec.stuff : '', k = o.type + ' ' + s; if (DEAR[o.type] && !seen.has(k)) seen.set(k, /^(psi|kinesis)$/.test(s) ? ALIEN : DEAR[o.type]); }
-    const wit = dev.orgs.find(o => o.type === 'brain'), f = { mass: b.mass, length: b.length, tissue: .8 * (b.muscle + b.armour) / 100, organs: [...seen.values()].reduce((a, c) => a + c, 0) + (wit ? .1 * (wit.o.spec.cortex ?? .2) : 0) }; facts.set(text, f); return f;
+    const sum = L => L.reduce((a, b) => a + b, 0), room = e => e.L * sum(e.w) * sum(e.h), wit = dev.orgs.find(o => o.type === 'brain'), f = { mass: b.mass, length: b.length, tissue: .8 * (b.muscle + b.armour) / 100, belly: sum(dev.orgs.filter(o => o.type === 'store').map(o => o.o.vol * room(o.e))) / sum(dev.els.map(room)) /* the share of its body that can store food */, organs: sum([...seen.values()]) + (wit ? .1 * (wit.o.spec.cortex ?? .2) : 0) }; facts.set(text, f); return f;
   }
   // the price of growing it: size by its weight, then what its muscle and armour and its organs add. The power squeezes the weight: at .25 a body has to be 16 times as heavy to cost twice as much
   function price(f, r) { const s = r.growth * Math.pow(f.mass, r.power), size = Math.max(1, Math.round(s)), tissue = Math.round(s * f.tissue), organs = Math.round(s * f.organs); return { size, tissue, organs, total: size + tissue + organs }; }
-  const prey = (f, r) => Math.round(price(f, r).total * r.prey / 100), refund = (paid, r) => Math.round(paid * r.back / 100); // prey is worth a part of what it would have cost to grow it
+  const prey = (f, r) => Math.round(price(f, r).total * r.prey / 100), refund = (paid, r) => Math.round(paid * r.back / 100), holds = (f, r) => f.belly ? prey({ mass: f.mass * f.belly, tissue: 0, organs: 0 }, r) : 0; // prey is worth a part of what it would have cost to grow it. holds: how much food a body can carry, as much as prey of the weight that fits in is worth
 
   // ---- her store, and the one creature she can have at a time: either it still grows, or it is out on the map
   // child: { id, price, paid } while it grows, id: the genome it is grown from. grown: { id, paid, at } after that, paid: what went into it, at: where it is and which way it faces, which is of no interest here
@@ -46,6 +46,6 @@ const Womb = (() => {
   function feed(m, f) { m.tally.hunts++; return gain(m, prey(f, m.rules), 'prey'); }
   function change(m, k, v) { m.rules = rules({ ...m.rules, [k]: v }); m.store = Math.min(m.store, m.rules.room); }
 
-  return { RULES, KEYS, START, plain, rules, read, price, prey, refund, start, can, breed, grow, step, root, die, feed, change };
+  return { RULES, KEYS, START, plain, rules, read, price, prey, refund, holds, start, can, breed, grow, step, root, die, feed, change };
 })();
 if (typeof module !== 'undefined') module.exports = Womb;
