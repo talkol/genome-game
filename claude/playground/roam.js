@@ -17,7 +17,7 @@ const Roam = (() => {
   const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
 
   function start(me, senses, wild, rnd = Math.random) {
-    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF) }; build(w);
+    const w = { t: 0, rnd, senses, me: Object.assign(being(me, rnd), { dir: Math.PI / 2, lead: true }), wild: [], puffs: [], sounds: [], jolts: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF), still: 1 }; build(w);
     for (const a of wild) { const c = being(a, rnd); [c.x, c.y] = roomy(w, c, 0, 12); w.wild.push(c); }
     for (let i = 0; i < 400; i++) step(w, .125, null, true); w.sounds = []; w.jolts = []; // they have walked for a while already, so there are trails to find
     let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1, 0)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
@@ -91,7 +91,7 @@ const Roam = (() => {
   function steps(w, c, dt, quiet) { // two footfalls for each round of the clip, and never more than the eye can follow
     c.hush -= dt; if (c.beat < .5) return; c.beat = Math.min(c.beat - .5, .5); if (c.hush > 0 || quiet || c.w < .5) return; const m = move(c), P = w.me, s = w.senses; c.hush = c.air ? .8 : .42; c.side = -c.side; const x = c.x - Math.sin(c.dir) * .16 * c.size * c.side, y = c.y + Math.cos(c.dir) * .16 * c.size * c.side, dx = x - P.x, dy = y - P.y, d = Math.max(0, Math.hypot(dx, dy) - .5 * P.r), at = Math.atan2(dy, dx), off = near(at - head(P));
     const h = s.ear && m.loud !== undefined && Senses.hear(s.ear, m.loud, d, off); if (h) w.sounds.push({ at: near(at + .4 * h.wide * wave(w.t, c.seed)), wide: h.wide, level: h.level, arcs: h.arcs, t: w.t, life: .45 + .3 * h.level, by: c }); // a little off, but the source is always inside the arc
-    const f = s.vibro && !c.air && Senses.feel(s.vibro, m.shake, d, off); if (f) w.jolts.push({ x: x + f.miss * wave(w.t + 11, c.seed), y: y + f.miss * wave(w.t + 23, c.seed + 2), wide: f.wide, strength: f.strength, t: w.t, life: .75 + .1 * f.wide, by: c });
+    const f = s.vibro && !c.air && Senses.feel(s.vibro, m.shake, d, off, w.still); if (!f) return; c.felt = { t: w.t, strength: f.strength }; if (w.wild.filter(o => o !== c && o.felt && w.t - o.felt.t < 1.5 && o.felt.strength > f.strength).length < 2) w.jolts.push({ at: near(at + f.miss * (.75 * wave(w.t + 11, c.seed) + .25 * wave(9 * w.t, c.seed + 2))), wide: f.wide, strength: f.strength, t: w.t, life: .55 + .3 * f.wide, by: c }); // the side it comes in from, never quite right. Only the two that shake it most are felt
   }
 
   // ---- what is noticed at this moment: sight, the electric sense and touch
@@ -104,7 +104,7 @@ const Roam = (() => {
 
   // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in
   function step(w, dt, order, early) {
-    w.t += dt; const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) solid(w, c);
+    w.t += dt; w.still += clamp((w.me.v < .08 ? 1 : w.me.gait ? .12 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, running leaves nearly nothing, and after a stop it takes a moment to come back */ const all = early ? w.wild : [w.me, ...w.wild]; for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) solid(w, c);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
   return { HALF, LIFE, CUBES, start, free, beside, enters, reach, shows, gaits, step, head, move, smell, drawn, pace };

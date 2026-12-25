@@ -35,10 +35,10 @@ const Senses = (() => {
   function hear(s, loud, d, off) {
     const R = far(s, off) * carry(loud, 60); if (d > R) return null; const over = Math.log2(R / Math.max(d, .5)), level = clamp(over / 3.6, 0, 1); return { level, arcs: over < 1.2 ? 1 : over < 2.4 ? 2 : 3, wide: Math.min(2.6, (.55 + 1.15 * Math.pow(clamp(d / 20, 0, 1), .7)) * lerp(1.6, .75, s.acuity) + .35 * (1 - level)) };
   }
-  // ---- vibration. shake: 0 to 100. wide: how far around it the ground jumps, which tells the weight
-  function feel(s, shake, d, off = 0) {
-    if (!(shake > 0)) return null; const R = far(s, off) * carry(shake, 70); if (d > R) return null; const vague = 1 - s.acuity; return { strength: 1 - Math.pow(d / R, 1.4), miss: .1 + d * .3 * vague, wide: .9 + 5.2 * Math.pow(shake / 100, 2) };
-  }
+  // ---- vibration. shake: 0 to 100. The strongest shake reaches as far as the organ does, and every 18 points less halve that. still: how quiet the own feet are, 1 standing to nearly 0 running, because the own steps drown the others.
+  // It tells the weight (wide: the width of the wave in cells), roughly how near it is (strength), and only vaguely the side: miss is how far off that may be, 45 degrees with a poor organ and 15 with a perfect one. Never the place
+  const quake = shake => shake > 0 ? Math.pow(2, (shake - 100) / 18) : 0;
+  function feel(s, shake, d, off = 0, still = 1) { const R = far(s, off) * quake(shake) * still; return d >= R ? null : { strength: 1 - d / R, wide: .28 + 1.2 * Math.pow(shake / 100, 2), miss: lerp(45, 15, clamp(2 * s.acuity - 1, 0, 1)) / 360 * TAU }; }
 
   // ---- smell. Whoever eats flesh smells warm, from purple over red to orange. Whoever eats plants smells cool, from green to blue. shade, 0 to 1, tells the kinds within a group apart.
   // A good nose tells all of them apart, a poor one only the two groups
@@ -59,16 +59,16 @@ const Senses = (() => {
 
   // ---- in words, for the panel
   const deg = f => f >= .97 ? 'all round' : `${Math.round(f * 36) * 10}° around ahead`, exact = a => a >= .85 ? 'very sharp' : a >= .65 ? 'sharp' : a >= .4 ? 'fair' : 'poor';
-  const say = s => { const r = s.reach < 10 ? +s.reach.toFixed(1) : Math.round(s.reach); if (s.kind === 'touch') return `${exact(s.acuity)}, ${r} cells beyond its skin`; if (s.kind !== 'eye') return `${exact(s.acuity)}, ${r} cells${s.field >= .97 ? ' all round' : ' ahead'}`; const c = s.cones.reduce((a, b) => b.wide > a.wide ? b : a); return `${exact(s.acuity)}, ${r} cells, ${deg(c.field)}`; };
+  const say = s => { const r = s.reach < 10 ? +s.reach.toFixed(1) : Math.round(s.reach); if (s.kind === 'touch') return `${exact(s.acuity)}, ${r} cells beyond its skin`; if (s.kind === 'vibro') return `${exact(s.acuity)}, up to ${r} cells while it stands still`; if (s.kind !== 'eye') return `${exact(s.acuity)}, ${r} cells${s.field >= .97 ? ' all round' : ' ahead'}`; const c = s.cones.reduce((a, b) => b.wide > a.wide ? b : a); return `${exact(s.acuity)}, ${r} cells, ${deg(c.field)}`; };
   // what the player sees of each sense
   const CUE = {
     eye: 'A blur far away, a dark shape closer up, and the creature itself when it is near. Where one was last seen a shadow stays for a moment. A cube hides whoever is behind it.',
     ear: 'Every step is a pulse on the side it comes from. More and stronger arcs are louder. A wide arc is far away or hard to place.',
     chemo: 'A cloud along the way a creature has walked. Narrow and dense is fresh, wide and thin is old. Warm colours eat flesh, cool colours eat plants.',
-    vibro: 'A broken ring runs out over the ground from every step, and grit hops as it passes. The wider the ring, the heavier the creature. Fliers and those that stand still are not felt.',
+    vibro: 'A swell in the ground from every step, roughly from its side. Broad is heavy, fine is light, clear is near. It feels most while it stands still.',
     electro: 'A spark on the exact place of a living body, even if it stands still. It does not tell what it is.',
     touch: 'A glow on the side of the body where something touches it.'
   };
-  return { KINDS, NAME, CUE, CLEAR, SHAPE, BEHIND, read, cells, within, far, see, hear, feel, scent, smell, tint, pulse, current, touch, say, near };
+  return { KINDS, NAME, CUE, CLEAR, SHAPE, BEHIND, read, cells, within, far, see, hear, quake, feel, scent, smell, tint, pulse, current, touch, say, near };
 })();
 if (typeof module !== 'undefined') module.exports = Senses;
