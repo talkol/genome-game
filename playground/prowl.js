@@ -137,7 +137,7 @@ const Prowl = (() => {
 
   // ---- a body on the map: the pose of its walk, made as large as it is drawn here, and turned the way it goes
   function pose(a, dt, idle, time = B.time) {
-    const { c, rig, bones } = a, m = Roam.move(c); let play = null; if (m) { const s = Player.at(m.clip, c.clock, a.n); if (a.using !== m) { if (a.using) { a.old.set(a.now); a.pass = 1; } a.loose.use(m.clip); a.using = m; } a.loose.step(s, dt); s.go = [0, 0, 0]; if (c.w > .001) play = { ...s, w: ease(c.w), size: m.clip.size, shell: m.clip.tuck, loose: a.loose }; }
+    const { c, rig, bones } = a, m = Roam.move(c); let play = null; if (m) { const s = Player.at(m.clip, c.clock, a.n); if (a.using !== m) { if (a.using) { a.old.set(a.now); a.pass = 1; } a.loose.use(m.clip); a.using = m; } a.loose.step(s, dt); s.go = [0, 0, 0]; if (c.w > .001) play = { ...s, w: ease(c.w), size: m.clip.size, shell: m.clip.tuck, loose: a.loose }; } if (c.bulk) play = { ...(play || { w: 0 }), bulk: c.bulk };
     const raw = a.now, fresh = rig.pose(time + c.seed, idle, play), f = ease(a.pass = Math.max(0, a.pass - dt / .25)); for (let i = 0; i < 12 * a.n; i++) raw[i] = f ? lerp(fresh[i], a.old[i], f) : fresh[i]; // a new way of moving comes in within a quarter of a second
     const t = Roam.head(c) - Math.PI, k = a.k, C = Math.cos(t) * k, S = Math.sin(t) * k, o = a.body.center, g = a.body.ground, x0 = c.x - C * o[0] + S * o[1], y0 = c.y - S * o[0] - C * o[1], z0 = c.alt - k * g; a.M = [C, S, k, x0, y0, z0];
     for (let i = 0; i < 12 * a.n; i += 12) for (let j = 0; j < 4; j++) { const x = raw[i + j], y = raw[i + 4 + j], z = raw[i + 8 + j], e = j === 3; bones[i + j] = C * x - S * y + (e ? x0 : 0); bones[i + 4 + j] = S * x + C * y + (e ? y0 : 0); bones[i + 8 + j] = k * z + (e ? z0 : 0); }

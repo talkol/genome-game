@@ -25,6 +25,10 @@ const Player = (() => {
     else if (c.loop || c.glide) { const v = Math.hypot(c.flow || 0, c.sink || 0), k = Math.min(1, 2.6 * c.seconds / (v || 1)) * t / c.seconds; far = (c.flow || 0) * k; down = (c.sink || 0) * k; }
     if (c.glide) { out.off[2] = .025 * S * Math.sin(t * 1.7); out.roll = 3 * Math.sin(t * 1.1); out.pitch = 1.5 * Math.sin(t * 1.7 + 1); }
     if (c.mouth && !after) { const [o, s, wide] = c.mouth, d = 1 / (N - 1); out.mouth = wide * ease(u / o) * (1 - ease((u - s) / d)); out.lips = c.mouth[3]; } // open for the wind-up, shut at the hit
+    const along = M => { let i = 0; while (i < M.length - 2 && u > M[i + 1][0]) i++; const [a, x] = M[i], [b, y] = M[i + 1]; return x + (y - x) * ease((u - a) / Math.max(b - a, 1e-6)); }; // a list of [moment, value]
+    if (c.mouths && !after) { out.mouth = along(c.mouths); out.lips = c.lips; } // a mouth that chews
+    if (c.reel && !after) out.reel = { ids: c.reel.ids, k: along(c.reel.at) }; // how much of the tongue is out
+    if (c.gulp && !after) out.fat = swallow(c.gulp, u, n);
     if (c.tuck) out.tuck = ease(u / .28) * (1 - ease((u - .76) / .22)); // how far the body has gone into its shell
     if (c.dash) { // rush, strike, bounce back a little
       const h = c.hit || .93, D = clamp((c.flow || .4) * (c.repeat || 2), .8, 3.5), s = u < h ? Math.pow(u / h, 1.7) : 1; far = m * D * .8 + D * .8 * s; const x = u < h ? .3 * Math.pow(u / h, 2) - .12 * ease(u / .3) * (1 - u / h) : .3 - .1 * ease((u - h) / (1 - h)); out.off[0] = -S * x * (1 - ease(after)); out.pitch += u > h ? -5 * Math.sin(Math.PI * (u - h) / (1 - h)) : 0;
@@ -33,6 +37,11 @@ const Player = (() => {
     if (c.turn) { const y = 172 * ease(u / .22) + 188 * ease((u - .72) / .28); out.yaw = y; far = 0; const D = 1.1 * ease((u - .12) / .5) * (1 - ease((u - .7) / .3)); out.off[0] = S * D * .9; out.off[1] = S * .16 * Math.sin(TAU * u); out.go = [S * 1.6 * ease((u - .1) / .6), 0, 0]; }
     if (c.rise) { const z = ease(u / .8) * (1 - ease(after)); out.off[2] = S * .75 * z; out.off[0] = -S * .12 * z; out.pitch = -12 * Math.sin(Math.PI * clamp(u / .8, 0, 1)); far = (m + u) * 1.2; }
     if (!c.turn) out.go = [H[0] * far * S, H[1] * far * S, -down * S]; out.pitch *= -1; return out; // above, a positive pitch dips the nose
+  }
+
+  // what is swallowed goes down as a lump, from the mouth to the stomach. Returns how much thicker each segment is
+  function swallow({ ids, from, to, waves, size }, u, n) {
+    const fat = new Float32Array(n), m = ids.length, wide = Math.max(.75, .11 * m), gap = waves > 1 ? .5 * (to - from) : 0; for (let k = 0; k < waves; k++) { const t = (u - from - k * gap) / (to - from); if (t <= 0 || t >= 1) continue; const at = t * (m + 1.4 * wide) - .7 * wide - .5, v = size * Math.min(1, 5 * t, 3 * (1 - t)); ids.forEach((i, j) => { if (i < n) fat[i] += v * Math.exp(-(((j - at) / wide) ** 2)); }); } return fat;
   }
 
   // ---- loose parts. Every segment of a tail, an ear or an idle limb is a small pendulum: it wants to stay in line with the one before it,
@@ -129,6 +138,16 @@ const Player = (() => {
     for (let i = 0; i < 9; i++) { const a = (i + .5 * rnd(i + n * 9)) / 9 * TAU, r1 = unit * (2.7 - 1.1 * k + .3 * rnd(i + 5)); pen(g, [at(a, r1), at(a + .04, r1 - unit * (.4 + .3 * rnd(i + n)))], w, i + n * 9, COL.squeeze[0], { ends: [.15, .9], bend: .09 }); } g.globalAlpha = 1;
   }
 
+  // the food of a creature that eats: it lies there, is taken, gets smaller with every bite, and lies there again before the next round
+  const FOOD = { berry: ['#9d3f63', '#5f1f3c'], leaf: ['#8fb457', '#46602a'], meat: ['#c4604f', '#712c28'], shoal: ['#f0a184', '#93492f'] };
+  function morsel(g, s, lw) {
+    const o = s.state, f = s.clip.fx, S = s.clip.size, bites = f.eaten, left = o.after ? 0 : bites ? 1 - bites.filter(b => o.u >= b).length / bites.length : 1 - clamp((o.u - f.grab) / (f.gone - f.grab), 0, 1), k = Math.cbrt(left) * ease(o.u / .07 + .02); if (k < .05) return;
+    const [a, b] = FOOD[f.kind] || FOOD.berry, to = f.stay ? 0 : ease((o.u - f.grab) / .02), tip = s.tip(f.from, f.end), at = f.at.map((v, i) => v + (tip[i] - v) * to), p = s.project(at), r = Math.max(2.5, f.r * s.unit * k), w = lw * 1.1, on = (x, y) => [p[0] + x * r, p[1] + y * r];
+    if (f.kind === 'leaf') { for (const [i, t] of [[0, -.5], [1, .45], [2, -.05]]) { if (i > 3 * left) continue; const C = Math.cos(t - Math.PI / 2), D = Math.sin(t - Math.PI / 2), q = (x, y) => on(1.7 * (x * C - y * D), .8 + 1.7 * (x * D + y * C)); g.beginPath(); g.moveTo(...q(0, 0)); g.quadraticCurveTo(...q(.5, .52), ...q(1.25, 0)); g.quadraticCurveTo(...q(.5, -.52), ...q(0, 0)); g.closePath(); g.fillStyle = a; g.fill(); g.lineWidth = w; g.strokeStyle = b; g.stroke(); pen(g, [q(.08, 0), q(.55, .03), q(1.05, 0)], .8 * w, i, b, { bend: .01 }); } return; }
+    if (f.kind === 'shoal') { for (let i = 0; i < 9; i++) { const d = left * (1 - ease((o.u - f.grab + .12) / .14)), t = rnd(i + 4) * TAU + .4 * Math.sin(s.t * 1.3 + i), l = 1.9 * d * Math.sqrt(rnd(i + 14)), [x, y] = on(l * Math.cos(t), l * Math.sin(t)), z = .34 * r * (.7 + .6 * rnd(i + 24)), c = Math.cos(.5 * Math.sin(s.t * 2 + i)), q = Math.sin(.5 * Math.sin(s.t * 2 + i)); pen(g, [[x - z * c, y - z * q], [x, y + .25 * z], [x + z * c, y + z * q]], .8 * z, i, a, { ends: [.8, .1] }); pen(g, [[x - z * c, y - z * q - .3 * z], [x, y - .1 * z], [x + z * c, y + z * q - .2 * z]], .7 * w, i, b, { ends: [.5, .1] }); } return; }
+    blob(g, p[0], p[1], r, 5, a, b, w, f.kind === 'meat' ? { tall: .72, rough: .16 } : { tall: .96, rough: .03 }); if (f.kind === 'berry') { trace(g, oval(p[0] - .32 * r, p[1] - .38 * r, .24 * r, 2, .05, .65, -.6)); g.fillStyle = 'rgba(255,240,236,.75)'; g.fill(); pen(g, [on(0, -.85), on(.08, -1.2), on(.3, -1.45)], 1.1 * w, 3, '#5b4a2e', { ends: [.9, .5] }); } else pen(g, [on(-.55, .05), on(-.1, -.2), on(.5, -.05)], 1.3 * w, 7, '#f3d9c4', { bend: .06 });
+  }
+
   // g: 2D context in CSS pixels, w and h its size. s: { clip, state, t, project(point) -> [x, y, depth], tip(segment, end) -> point, centre, unit: pixels per metre, w: how far the move has faded in, mark: { tip, centre } at the moment of the hit, dark, weight }
   function draw(g, W, H, s) {
     const c = s.clip, o = s.state, S = c.size, ink = s.dark ? '#eef4f6' : '#34262f', px = s.unit * S, lw = Math.max(1, Math.min(2.2, px * .006)) * (s.weight || 1), P = s.project, beat = Math.floor(s.t * 8), far = (x, y, a, r) => [x + Math.cos(a) * r, y + Math.sin(a) * r]; // beat: held marks are redrawn a few times a second, like a cartoon
@@ -148,6 +167,7 @@ const Player = (() => {
         const hold = s.mark, src = P(hold ? hold.tip : s.tip(f.from, f.end ?? 1)), r = Math.min(mix(14, 72, Math.pow(hard, 1.25)) * view, .25 * px + 8), w = mix(1.3, 5.2, Math.pow(hard, 1.3)) * view * (s.weight || 1), mid = P(hold ? hold.centre : s.centre), a = Math.atan2(src[1] - mid[1], src[0] - mid[0]), out = r * (f.bite ? .95 : .4); impact(g, src[0] + Math.cos(a) * out, src[1] + Math.sin(a) * out, r, w, q, 11 * o.round + 3 + f.from, f.type === 'poison', ink);
       }
     }
+    else if (f.type === 'food') morsel(g, s, lw);
     else if (f.type === 'spray') {
       const [a, b] = COL[f.stuff] || COL.venom, L = .5; if (d > -.05 && d < L + .45) {
         const m = s.tip(f.from, f.end ?? 1), way = f.end === 0 ? -1 : 1, thread = f.stuff === 'silk'; for (let i = 0; i < (thread ? 9 : 54); i++) {
@@ -174,7 +194,7 @@ const Player = (() => {
   }
   // places outside the body that should be in the picture as well, given the pose in which the effect happens
   function around(c, tip, centre) {
-    const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; return [];
+    const f = c.fx, S = c.size; if (!f) return []; const p = tip(f.from, f.end ?? 1), box = (q, r) => [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map(d => d.map((v, i) => q[i] + v * r * S)); if (f.type === 'spray') return box([p[0] + (f.end === 0 ? -1 : 1) * .8 * Math.min(f.reach, SPRAY) * S, p[1], p[2]], .08); if (f.type === 'hit' || f.type === 'poison') { const r = .06 + .1 * (f.power ?? .5), d = p.map((v, i) => v - centre[i]), l = Math.hypot(...d) || 1; return box(p.map((v, i) => v + d[i] / l * r * S * (f.bite ? 1 : .4)), 1.35 * r); } if (f.type === 'guard') return [[p[0] - .16 * S, p[1], p[2]]]; if (f.type === 'food') return box(f.at, 1.6 * f.r / S); return [];
   }
   return { rnd, pen, puff, blob, oval, impact, thread, at, loose, draw, blood, drops, length, around, REST };
 })();

@@ -9,11 +9,12 @@ const Roam = (() => {
   const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
   const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
 
-  // a: { id, name, mass, length, moves: [{ name, speed, loud, shake, clip }], fly: null or a move with range and rest, odds, scent, zap }. air: is it flying at this moment? fuel: how much of its energy for flying is left, 1 is all
+  // a: { id, name, mass, length, moves: [{ name, speed, loud, shake, clip }], quiet: null or a move, fly: null or a move with range and rest, odds, scent, zap }. air: is it flying at this moment? fuel: how much of its energy for flying is left, 1 is all
+  // soft: does it go quietly? Then it takes its quiet move in place of its walk, and it stays on the ground. It still runs when it is told to
   function being(a, rnd) {
-    const size = a.size || drawn(a.length); return { ...a, size, r: .3 * size, x: 0, y: 0, dir: rnd() * TAU, v: 0, gait: 0, clock: rnd() * 9, w: 0, goal: null, wait: 0, beat: 0, hush: 0, side: 1, seed: rnd() * 99, fly: a.fly || null, air: false, flight: null, hop: null, aim: null, fuel: 1, alt: 0, pulse: Senses.pulse(a.mass, a.zap), left: 0, from: null, sensed: {}, lost: 1e9 };
+    const size = a.size || drawn(a.length); return { ...a, size, r: .3 * size, x: 0, y: 0, dir: rnd() * TAU, v: 0, gait: 0, clock: rnd() * 9, w: 0, goal: null, wait: 0, beat: 0, hush: 0, side: 1, seed: rnd() * 99, quiet: a.quiet || null, soft: false, fly: a.fly || null, air: false, flight: null, hop: null, aim: null, fuel: 1, alt: 0, pulse: Senses.pulse(a.mass, a.zap), left: 0, from: null, sensed: {}, lost: 1e9 };
   }
-  const move = c => c.flight ? c.fly : c.act || c.moves[c.gait], head = c => { const m = move(c), h = m && m.clip.heading || [-1, 0]; return c.dir - Math.atan2(h[1], h[0]) + Math.PI; }; // which way its head points: a crab walks sideways
+  const move = c => c.flight ? c.fly : c.act || (sneaks(c) ? c.quiet : c.moves[c.gait]), sneaks = c => !!(c.soft && c.quiet && !c.gait), head = c => { const m = move(c), h = m && m.clip.heading || [-1, 0]; return c.dir - Math.atan2(h[1], h[0]) + Math.PI; }; // which way its head points: a crab walks sideways
   // how fast its clip has to run for the feet to stay on the ground, and how far it comes in one round of it
   const stride = (c, m) => Math.max(.05, (m.clip.flow || .5) * c.size);
 
@@ -64,6 +65,8 @@ const Roam = (() => {
     }; return ((fish ? ['water', 'land'] : ['land', 'water']).map(of).find(Boolean) || []).map(plain);
   }
   const plain = m => ({ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip });
+  // and how it goes when nobody should notice, if it knows a way that is quieter than its walk. It is slower as well
+  function quiet(learned) { const [walk] = gaits(learned); if (!walk) return null; const m = learned.moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0 && m.clip.place === walk.clip.place && m.params.speed < walk.speed && m.params.loud < walk.loud).sort((a, b) => a.params.loud - b.params.loud)[0]; return m ? plain(m) : null; }
   // and how it flies, if it can: the way that gets it furthest. range: metres until it has to land, rest: seconds until it can do that again
   function wings({ moves }) { const m = moves.filter(m => m.kind === 'move' && m.params.range > 0).sort((a, b) => b.params.range - a.params.range)[0]; return m ? { ...plain(m), range: m.params.range, rest: m.params.rest } : null; }
 
@@ -98,10 +101,10 @@ const Roam = (() => {
   }
   // c.mind: a creature with habits of its own (biome.js). It says where it goes, or moves itself. w.scale: this map draws everyone larger, c.quick times, and just as much quicker
   function walk(w, c, dt, order) {
-    if (c.mind && c.mind(w, c, dt)) return; if (c.flight) return soar(c, dt, order); if (c.fly) { c.fuel = Math.min(1, c.fuel + dt / pause(c)); if (c.lead) { if (order && order.go && !order.way) { if (order.go !== c.aim) c.hop = crossing(w, c, c.aim = order.go) && order.go; } else c.hop = c.aim = null; } else if (c.fuel === 1 && c.goal && !c.hop && !(c.wait > 0) && !w.home) c.hop = towards(w, c, c.goal); } // hop: where it is about to fly
+    if (c.mind && c.mind(w, c, dt, order)) return; if (c.flight) return soar(c, dt, order); if (c.fly) { c.fuel = Math.min(1, c.fuel + dt / pause(c)); if (c.lead) { if (order && order.go && !order.way && !c.soft) { if (order.go !== c.aim) c.hop = crossing(w, c, c.aim = order.go) && order.go; } else c.hop = c.aim = null; } else if (c.fuel === 1 && c.goal && !c.hop && !(c.wait > 0) && !w.home) c.hop = towards(w, c, c.goal); } // hop: where it is about to fly
     if (c.hop) { const d = near(Math.atan2(c.hop[1] - c.y, c.hop[0] - c.x) - c.dir); if (Math.abs(d) < .12) { c.flight = crossing(w, c, c.hop); c.hop = null; if (c.flight) { c.dir = near(c.dir + d); return soar(c, dt, order); } } } // it turns there first
     if (c.lead && order && (order.go || order.way)) c.gait = order.run && c.moves[1] ? 1 : 0; const m = move(c), K = w.scale ? c.quick : 1; let to = null, want = 0; const top = m ? K * pace(m.speed) : .8, along = p => { const q = route(w, c, p); return Math.atan2(q[1] - c.y, q[0] - c.x); };
-    if (c.hop) to = Math.atan2(c.hop[1] - c.y, c.hop[0] - c.x); else if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { if (Math.hypot(order.go[0] - c.x, order.go[1] - c.y) > Math.max(.25, .2 * c.size)) to = along(order.go); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = w.scale ? 1.25 * top : c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, and its run is always clearly faster than its walk
+    if (c.hop) to = Math.atan2(c.hop[1] - c.y, c.hop[0] - c.x); else if (c.lead) { if (order && order.way) to = Math.atan2(order.way[1], order.way[0]); else if (order && order.go) { if (Math.hypot(order.go[0] - c.x, order.go[1] - c.y) > Math.max(.25, .2 * c.size)) to = along(order.go); else order.go = null; } if (to !== null) { const slow = Math.max(1.3, 1.35 * (c.moves[0] ? pace(c.moves[0].speed) : .8)); want = sneaks(c) ? clamp(w.scale ? 1.25 * top : 1.35 * top, .45 * slow, .65 * slow) : w.scale ? 1.25 * top : c.gait ? Math.max(1.35 * top, 1.7 * slow) : slow; } } // the player's own creature is a little quicker, never as slow as a snail, its run is always clearly faster than its walk, and its quiet way clearly slower, but not so slow that it gets nowhere
     else if (m && c.mind) { if (c.goal && Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < .35) c.goal = null; if (c.goal) { to = along(c.goal); want = top; } }
     else if (m) { if (!c.goal || Math.hypot(c.goal[0] - c.x, c.goal[1] - c.y) < 1 + .4 * c.size) choose(w, c); if (c.wait > 0) c.wait -= dt; else { to = along(c.goal); want = top; } }
     if (to !== null) { const d = near(to - c.dir), most = (c.hop ? 7 : c.lead ? 4.5 : 1.7) * dt; c.dir = near(c.dir + clamp(d, -most, most)); want *= Math.max(c.lead ? .25 : .1, Math.cos(Math.min(Math.abs(d), Math.PI / 2))); }
@@ -139,9 +142,9 @@ const Roam = (() => {
   function tread(w, all, dt, order) { for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) if (!c.flight) solid(w, c); } // they walk, and keep out of each other and of the cubes
   // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in
   function step(w, dt, order, early) {
-    w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
+    w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : sneaks(w.me) ? .8 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, going quietly takes a fifth of it, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;

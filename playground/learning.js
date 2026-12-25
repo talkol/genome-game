@@ -2,13 +2,14 @@
 // Results live as long as the page is open, one set for each genome.
 const Learning = (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
-  const KIND = [['move', 'Getting about'], ['attack', 'Attacks'], ['defence', 'Defences']], known = new Map(); // genome text -> { result, tries }
+  const KIND = [['move', 'Getting about'], ['attack', 'Attacks'], ['defence', 'Defences'], ['eat', 'Eating']], known = new Map(); // genome text -> { result, tries }
   let app, job = null, chosen = null, shown = null;
 
   // ---- plain words for numbers
   const num = v => v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(2)), speed = v => v < .1 ? num(v * 100) + ' cm/s' : num(v) + ' m/s', metre = v => v < .01 ? num(v * 1000) + ' mm' : v < 1 ? num(v * 100) + ' cm' : num(v) + ' m', joule = v => v < .001 ? num(v * 1e6) + ' µJ' : v < 1 ? num(v * 1000) + ' mJ' : v < 1000 ? num(v) + ' J' : v < 1e6 ? num(v / 1000) + ' kJ' : num(v / 1e6) + ' MJ', secs = v => v < 90 ? num(v) + ' s' : v < 5400 ? num(v / 60) + ' min' : num(v / 3600) + ' h', kilo = v => v < .001 ? num(v * 1e6) + ' mg' : v < 1 ? num(v * 1000) + ' g' : v < 1000 ? num(v) + ' kg' : num(v / 1000) + ' t';
+  const best = p => { const [a, b] = [['sugar', p.sugar], ['plants', p.plant], ['meat', p.flesh]].sort((x, y) => y[1] - x[1]); return a[1] < 5 ? 'Digests little' : `Digests ${a[0]} best` + (b[1] >= 20 ? `, then ${b[0]}` : ''); };
   const where = p => [p.land && 'on land', p.water && 'in water', p.air && 'in the air', p.climb && 'on walls'].filter(Boolean), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
-  const line = m => { const p = m.params; if (m.kind === 'attack') return `Damage ${p.damage}, ${p.type}${p.effect ? ', ' + p.effect : ''}`; if (m.kind === 'defence') return [p.block >= 10 && `Blocks ${p.block}%`, p.evade >= 10 && `Evades ${p.evade}%`, p.retaliate && `Hurts back ${p.retaliate}`, p.intimidate && `Scares ${p.intimidate}%`].filter(Boolean).slice(0, 2).join(', ') || 'Steadies the body'; if (p.distance) return `${metre(p.distance)} far, ${metre(p.height)} high`; if (p.climb) return `${speed(p.speed)} up a wall`; if (p.air) return p.sink ? `${speed(p.speed)}, sinks ${speed(p.sink)}` : `${speed(p.speed)} in the air`; return `${speed(p.speed)} ${p.water ? 'in water' : 'on land'}`; };
+  const line = m => { const p = m.params; if (m.kind === 'eat') return best(p); if (m.kind === 'attack') return `Damage ${p.damage}, ${p.type}${p.effect ? ', ' + p.effect : ''}`; if (m.kind === 'defence') return [p.block >= 10 && `Blocks ${p.block}%`, p.evade >= 10 && `Evades ${p.evade}%`, p.retaliate && `Hurts back ${p.retaliate}`, p.intimidate && `Scares ${p.intimidate}%`].filter(Boolean).slice(0, 2).join(', ') || 'Steadies the body'; if (p.distance) return `${metre(p.distance)} far, ${metre(p.height)} high`; if (p.climb) return `${speed(p.speed)} up a wall`; if (p.air) return p.sink ? `${speed(p.speed)}, sinks ${speed(p.sink)}` : `${speed(p.speed)} in the air`; return `${speed(p.speed)} ${p.water ? 'in water' : 'on land'}`; };
   // rows of [label, words] or [label, words, 0 to 100 for a bar]
   function rows(m, body) {
     const p = m.params, R = [], add = (...r) => R.push(r), pc = (n, v) => add(n, v + '%', v);
@@ -17,6 +18,7 @@ const Learning = (() => {
       add('Energy', p.perUse ? joule(p.perUse) + ' a time' : p.energy ? joule(p.energy) + ' a metre' : 'Almost none'); if (p.range) { add('Flies', `${metre(p.range)}, then it has to land`); add('Rests', secs(p.rest)); } if (p.repeats) add('In a row', p.repeats + (p.repeats > 1 ? ' times' : ' time')); else add('Lasts', p.endurance === null || p.endurance === undefined ? 'As long as it likes' : secs(p.endurance)); if (!p.breathes && p.breath) add('Air', `Holds its breath, ${secs(p.breath)}`); pc('Noise', p.noise); pc('Steadiness', p.stability);
     } else if (m.kind === 'attack') {
       add('Damage', `${p.damage}, ${p.type}`, p.damage); pc('Accuracy', p.accuracy); pc('Precision', p.precision); if (p.effect) add('Leaves it', p.effect + (/poison|burning|stuck|reeling|confused|winded/.test(p.effect) ? `, potency ${p.effectStrength}%` : ` (${p.effectStrength}%)`), p.effectStrength); add('Reach', metre(p.reach)); add('Takes', secs(p.seconds)); add('Impact', joule(p.impact)); add('Stamina', p.stamina + '%', p.stamina);
+    } else if (m.kind === 'eat') { pc('Sugar', p.sugar); pc('Plants', p.plant); pc('Meat', p.flesh); add('A bite', kilo(p.bite)); if (p.belly) add('Carries', kilo(p.belly) + ' in its belly'); add('Takes', secs(p.seconds));
     } else { pc('Blocks', p.block); pc('Evades', p.evade); if (p.retaliate) add('Hurts back', String(p.retaliate), p.retaliate); if (p.intimidate) pc('Scares', p.intimidate); if (p.effect) add('Leaves it', p.effect); add('Takes', secs(p.seconds)); add('Stamina', p.stamina + '%', p.stamina); }
     return R;
   }
@@ -49,7 +51,7 @@ const Learning = (() => {
   }
 
   // ---- running the engine: in a worker where the browser allows one, otherwise in short slices between frames
-  const STAGE = { analyse: 'Feeling its muscles and joints', land: 'Moving on land', water: 'Moving in water', air: 'Taking to the air', wall: 'Climbing', leap: 'Jumping', attack: 'Fighting', defence: 'Protecting itself', select: 'Choosing what to keep' };
+  const STAGE = { analyse: 'Feeling its muscles and joints', land: 'Moving on land', water: 'Moving in water', air: 'Taking to the air', wall: 'Climbing', leap: 'Jumping', attack: 'Fighting', defence: 'Protecting itself', eat: 'Learning to eat', select: 'Choosing what to keep' };
   function run(text, seed, on, done, fail) {
     let over = false, w = null; const slices = async () => { try { const it = Motor.learn(text, { seed, live: true }); for (;;) { const t = performance.now(); let v; do { v = it.next(); if (v.done) return over || done(v.value); if (v.value.clip) break; } while (performance.now() - t < 12); if (over) return; on(v.value); await new Promise(r => setTimeout(r, 0)); if (over) return; } } catch (e) { if (!over) fail(e.message); } };
     try { let heard = false; w = new Worker(app.fresh('motor.js')); w.onmessage = ({ data: d }) => { heard = true; if (over) return; if (d.error) fail(d.error); else if (d.result) { w.terminate(); done(d.result); } else on(d.step); }; w.onerror = e => { e.preventDefault(); w.terminate(); if (over) return; if (heard) fail(e.message || 'The engine stopped.'); else { w = null; slices(); } }; w.postMessage({ text, seed, live: true }); } catch { w = null; slices(); }

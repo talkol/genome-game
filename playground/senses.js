@@ -52,7 +52,7 @@ const Senses = (() => {
     if (age >= 1) return null; const edge = s.field * Math.PI, side = s.field >= .97 ? 1 : 1 - soft(edge - .3, edge + .3, Math.abs(near(off))), R = s.reach * lerp(BEHIND, 1, side) * sc.strength * Math.pow(1 - age, .6), here = soft(0, 1.5, t - LAG - d / SPREAD); if (d >= R || !here) return null;
     return { strength: Math.min(1, sc.strength * (1 - age) * 1.15) * here, clear: Math.pow(1 - Math.pow(d / R, 1.5), lerp(6, 3.6, s.acuity)) };
   }
-  function tint(s, sc) { const k = soft(.45, .85, s.acuity), mid = sc.meat ? 2 : 172; return [(mid + near((sc.hue - mid) / 360 * TAU) / TAU * 360 * lerp(.15, 1, k) + 360) % 360, lerp(26, 62, k)]; } // hue and how much colour, as this nose tells it
+  function tint(s, sc) { const k = soft(.45, .85, s.acuity), mid = sc.food ? 48 /* fruit and mushrooms, golden */ : sc.meat ? 2 : 172; return [(mid + near((sc.hue - mid) / 360 * TAU) / TAU * 360 * lerp(.15, 1, k) + 360) % 360, sc.food ? lerp(80, 90, k) : lerp(26, 62, k)]; } // hue and how much colour, as this nose tells it
 
   // ---- the electric sense feels nerves and muscles, also of something that stands still. It gives the exact place and nothing else. A body with electric organs is felt from much further
   const pulse = (mass, zap) => clamp(.8 + .11 * Math.log10(mass), .4, 1.3) + (zap ? .8 : 0);

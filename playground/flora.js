@@ -1,4 +1,4 @@
-// What grows and lies on the ground of a biome: ferns, dry leaves, mushrooms, stones, a fallen log. Each shape is worked out here from a few curves, once, and then drawn many times, every time turned, sized and coloured a little differently.
+// What grows and lies on the ground of a biome: ferns, moss, mushrooms, stones, a fallen log. Each shape is worked out here from a few curves, once, and then drawn many times, every time turned, sized and coloured a little differently.
 // It only makes the shapes. Where they stand is in biome.js, how they are drawn in renderer.js (flora) and in floraVS and floraFS of shaders.js. No interface, also runs in Node.
 // A shape stands on the origin with z up. Lengths are in cells for a thing of the size 1.
 const Flora = (() => {
@@ -102,6 +102,8 @@ const Flora = (() => {
   function mushrooms(seed, colour, { many = 4, size = .5, tall = 1, flat = .5 } = {}) {
     const m = mesh(), R = dice(seed); for (let i = 0; i < many; i++) { const a = R() * TAU, k = i ? .4 + .45 * R() : 1, d = i ? size * (.75 + .85 * R()) : 0; cap(m, [Math.cos(a) * d, Math.sin(a) * d, 0], size * k * .62, size * k * (1.1 + .5 * R()), mix(colour, [.86, .66, .4], .25 * R()), { tall, flat: flat * (.85 + .4 * R()), lean: [Math.cos(a) * d * .22, Math.sin(a) * d * .22], seed: seed + i }); } return m.done('mushrooms');
   }
+  // the ones that are food: a fat golden one with a small one beside it
+  function plump(seed) { const m = mesh(), gold = [1, .64, .17]; cap(m, [0, 0, 0], .5, .62, gold, { flat: .68, lean: [-.05, .03], seed }); cap(m, [.5, -.2, 0], .24, .34, mix(gold, [1, .8, .45], .4), { flat: .7, lean: [.06, -.03], seed: seed + 1 }); return m.done('mushrooms'); }
   // bonnets: many small pale ones on thin stems
   function bonnets(seed) {
     const m = mesh(), R = dice(seed); for (let i = 0; i < 9; i++) { const a = R() * TAU, d = .42 * Math.sqrt(R()), r = .07 + .06 * R(), h = .3 + .42 * R(), o = [Math.cos(a) * d, Math.sin(a) * d, 0], t = [o[0] * 1.35, o[1] * 1.35, h]; bar(m, [o, add(mix(o, t, .5), [0, 0, 1], .03), t], .013, [.72, .62, .5], STEM, { around: 5, bend: u => .25 * u, ends: false }); turned(m, t, [[r, -r * .9], [r * .94, -r * .3], [r * .7, r * .35], [r * .3, r * .75], [0, r * .82]], u => mix([.93, .87, .76], [.72, .56, .44], u), CAP, { around: 12, wide: r, bend: .25, gloss: .25 }); } return m.done('bonnets');
@@ -112,13 +114,6 @@ const Flora = (() => {
   }
 
   // ---- what has fallen
-  // a dry leaf, curled. form: 0 oval, 1 long, 2 with lobes like an oak's
-  function dry(seed, form) {
-    const m = mesh(), R = dice(seed), L = 1, w0 = [.27, .15, .27][form], cup = .16 + .3 * R(), arch = .05 + .16 * R(), twist = (R() - .5) * .8, c = [1, 1, 1];
-    const wide = t => { const e = Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), .8)), form === 1 ? .8 : .7); return form === 2 ? w0 * e * (.74 + .3 * Math.cos(t * TAU * 3.6 + .5)) * (.75 + .5 * t) + .004 : w0 * e + .004; };
-    blade(m, t => [(t - .5) * L, .06 * Math.sin(t * 3 + twist), .03 + arch * Math.sin(Math.PI * t) + .1 * cup * t * t], t => [0, Math.cos(twist * (t - .5)), Math.sin(twist * (t - .5))], wide, t => mul(c, .9 + .2 * t), { rows: form === 2 ? 22 : 11, cols: 3, fold: cup, wave: .12, gloss: .12, kind: LEAF });
-    bar(m, [[-.5, 0, .03], [-.6, -.01, .035], [-.7, .02 * twist, .02]], .012, [.8, .7, .6], STEM, { around: 4, ends: false }); return m.done('dry');
-  }
   function twig(seed) {
     const m = mesh(), R = dice(seed), P = []; let a = 0, p = [-.9, 0, .05]; for (let i = 0; i <= 9; i++) { P.push(p); a += (R() - .5) * .5; p = [p[0] + .2 * Math.cos(a), p[1] + .2 * Math.sin(a), .05 + .05 * R()]; } bar(m, P, t => .05 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 6 }); for (let k = 0; k < 2; k++) { const o = P[3 + 3 * k], g = (k ? -1 : 1) * (.6 + .4 * R()); bar(m, [0, .5, 1].map(t => [o[0] + .45 * t * Math.cos(g), o[1] + .45 * t * Math.sin(g), o[2] + .16 * t]), t => .028 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 5 }); } return m.done('twig');
   }
@@ -141,19 +136,19 @@ const Flora = (() => {
   }
   // ---- Mother's own: thin roots that run from her feet to the edge of what she senses, and the amber buds that come up there
   function threads(reach, foot, seed) {
-    const m = mesh(), R = dice(seed), tips = [], n = 13; for (let i = 0; i < n; i++) { let a = (i + .5 * (R() - .5)) / n * TAU; const P = [], N = 30, w = 2.2 + R(), s = R() * 9; for (let k = 0; k <= N; k++) { const t = k / N, r = lerp(foot, reach, t), g = a + .16 * Math.sin(t * 5 * w * .5 + s) * (1 - .3 * t) + .05 * Math.sin(t * 17 + s); P.push([Math.cos(g) * r, Math.sin(g) * r, .05 * Math.sin(t * 9 + s) - .015 + .06 * (1 - t) - .5 * Math.pow(1 - soft(0, .13, t), 1.5) /* they come up out of the ground */]); } bar(m, P, t => lerp(.15, .045, Math.pow(t, .6)) * (.15 + .85 * soft(.02, .16, t)), t => mix([.5, .4, .42], [.68, .5, .36], t), WOOD, { around: 8 }); tips.push(P[N]);
-      if (i % 2) { const o = 13, Q = P.slice(o).map((p, k) => { const t = k / (N - o), g = Math.atan2(p[1], p[0]) + .3 * t * (1.2 - .2 * t), r = Math.hypot(p[0], p[1]) - .3 * t; return [Math.cos(g) * r, Math.sin(g) * r, p[2] - .01]; }); bar(m, Q, t => .07 * (1 - .5 * t), [.6, .46, .38], WOOD, { around: 7 }); tips.push(Q[Q.length - 1]); } }
+    const m = mesh(), R = dice(seed), tips = [], n = 13; for (let i = 0; i < n; i++) { let a = (i + .5 * (R() - .5)) / n * TAU; const P = [], N = 30, w = 2.2 + R(), s = R() * 9; for (let k = 0; k <= N; k++) { const t = k / N, r = lerp(foot, reach, t), g = a + .16 * Math.sin(t * 5 * w * .5 + s) * (1 - .3 * t) + .05 * Math.sin(t * 17 + s); P.push([Math.cos(g) * r, Math.sin(g) * r, .05 * Math.sin(t * 9 + s) - .015 + .06 * (1 - t) - .5 * Math.pow(1 - soft(0, .13, t), 1.5) /* they come up out of the ground */]); } bar(m, P, t => lerp(.15, .045, Math.pow(t, .6)) * (.15 + .85 * soft(.02, .16, t)), t => mix([.56, .54, .6], [.62, .5, .52], t), WOOD, { around: 8 }) /* as grey as her own roots: they are not from this forest */; tips.push(P[N]);
+      if (i % 2) { const o = 13, Q = P.slice(o).map((p, k) => { const t = k / (N - o), g = Math.atan2(p[1], p[0]) + .3 * t * (1.2 - .2 * t), r = Math.hypot(p[0], p[1]) - .3 * t; return [Math.cos(g) * r, Math.sin(g) * r, p[2] - .01]; }); bar(m, Q, t => .07 * (1 - .5 * t), [.6, .5, .54], WOOD, { around: 7 }); tips.push(Q[Q.length - 1]); } }
     return { ...m.done('threads'), tips };
   }
-  function bud(seed) { // a small drop of amber on a short stalk, between two scales
-    const m = mesh(), R = dice(seed), h = .2 + .12 * R(), r = .1; bar(m, [[0, 0, -.05], [.01, 0, h * .5], [0, .01, h]], .03, [.5, .42, .4], STEM, { around: 6 }); turned(m, [0, 0, h + r * .8], [[0, -r], [r * .75, -r * .62], [r, 0], [r * .72, r * .75], [r * .28, r * 1.25], [0, r * 1.5]], [.98, .62, .16], BUD, { around: 12, gloss: .9 }); for (const s of [0, 2.1, 4.2]) { const D = [Math.cos(s), Math.sin(s), 0]; blade(m, u => [D[0] * (.03 + .13 * Math.sin(u * 2.2)), D[1] * (.03 + .13 * Math.sin(u * 2.2)), h - .02 + .2 * u], () => [-D[1], D[0], 0], u => .075 * Math.sin(Math.PI * clamp(.15 + .85 * u, 0, 1)), [.42, .5, .44], { rows: 4, cols: 1 }); } return m.done('bud');
+  function bud(seed) { // where one of Mother's roots ends: it swells and glows like her chamber
+    const m = mesh(), r = .1 + .03 * dice(seed)(); turned(m, [0, 0, r * .45], [[0, -r * .8], [r * .8, -r * .5], [r, 0], [r * .8, r * .45], [r * .4, r * .72], [0, r * .8]], [.98, .62, .16], BUD, { around: 14, gloss: .9 }); return m.done('bud');
   }
 
   // the shapes that are the same everywhere, several of each kind. Whatever is made for one place (log, root, threads) comes from biome.js
   const SHAPES = {
     fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), tuft: [1, 2].map(s => () => tuft(s * 13)), cushion: [1, 2].map(s => () => cushion(s * 3)),
     boletes: [1, 2].map(s => () => mushrooms(s * 19, [.66, .4, .22], { many: 3 + s, size: .85, flat: .62 })), russet: [1, 2].map(s => () => mushrooms(s * 23, [.8, .42, .2], { many: 5, size: .5, flat: .38 })), bonnets: [1, 2].map(s => () => bonnets(s * 29)), brackets: [1, 2].map(s => () => brackets(s * 37)),
-    dry: [0, 1, 2, 0, 1, 2].map((f, i) => () => dry(41 + i * 5, f)), twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], bud: [1, 2].map(s => () => bud(s * 53))
+    twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], bud: [1, 2].map(s => () => bud(s * 53))
   }, made = new Map();
   function get(kind, i = 0) { const L = SHAPES[kind], k = kind + i % L.length; if (!made.has(k)) made.set(k, L[i % L.length]()); return made.get(k); } // worked out when it is first asked for
   return { STRIDE, SHAPES, get, log, root, threads, noise, dice };

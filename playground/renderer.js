@@ -160,7 +160,7 @@ class Renderer {
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO); this.quad(T.acc, this.p.copy, { uK: 1 / (opt.sample + 1) }, { uS: src.t[0] }, true); gl.disable(gl.BLEND);
       if (opt.hold) return; src = T.acc;
     } else if (L.aa > 0 && L.pixel < .01) { this.quad(dst, this.p.aa, { uRes: [W, H] }, { uS: src.t[0] }); swap(); }
-    if (A) { this.quad(dst, this.p.veil, { ...base, uInvV: IV, uEye: eye, uL: l, uHalf: A.half, uMist: A.mist, uSunCol: A.sun, uOpen: A.open || 0, uCalm: A.calm ? 1 : 0 }, { uS: src.t[0], uLand: A.a, uKnown: A.b, uA1: a1, uB1: b1, uB2: T.b.t[2] }); swap(); }
+    if (A) { this.quad(dst, this.p.veil, { ...base, uInvV: IV, uEye: eye, uL: l, uHalf: A.half, uKnow: A.know, uMist: A.mist, uSunCol: A.sun, uOpen: A.open || 0, uCalm: A.calm ? 1 : 0 }, { uS: src.t[0], uLand: A.a, uKnown: A.b, uA1: a1, uB1: b1, uB2: T.b.t[2] }); swap(); }
     if (opt.clouds && opt.clouds.n) this.mist(src, opt.clouds, { ...base, uVP: VP, uV: V, uInvV: IV, uEye: eye, uNight: L.night }, a1);
     if (L.bloom > .01) { const s = 1.5; this.quad(T.q2, this.p.blur, { uDir: [s / T.q1.w, 0], uCut: L.night > .5 ? .72 : 1.02 }, { uS: src.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); this.quad(T.q2, this.p.blur, { uDir: [s * 2.6 / T.q1.w, 0], uCut: 0 }, { uS: T.q1.t[0] }); this.quad(T.q1, this.p.blur, { uDir: [0, s * 2.6 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
     if (L.dof > .01) { this.quad(T.q2, this.p.blur, { uDir: [.9 / T.q1.w, 0], uCut: 0 }, { uS: src.t[0] }); this.quad(T.q3, this.p.blur, { uDir: [0, .9 / T.q1.h], uCut: 0 }, { uS: T.q2.t[0] }); }
