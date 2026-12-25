@@ -36,7 +36,7 @@ const Prowl = (() => {
 
   // ---- on the map
   // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the picture to the bottom, WIDE: from side to side on an upright screen, both at zoom 1
-  const VIEW = { yaw: 0, pitch: 1, zoom: 1 }, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.8), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
+  const VIEW = { yaw: 0, pitch: .7, zoom: 1 }, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.25), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
   const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
   function enter(r, known, G, mine) {
     const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); app.enter({ frame, restore, view: VIEW, tap, zoom });
