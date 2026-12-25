@@ -36,7 +36,7 @@ const Prowl = (() => {
 
   // ---- on the map
   // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the picture to the bottom, WIDE: from side to side on an upright screen, both at zoom 1
-  const VIEW = { yaw: 0, pitch: .7, zoom: 1 }, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.25), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
+  const VIEW = { yaw: 0, pitch: 35 * Math.PI / 180, zoom: 1 }, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.25), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
   const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
   function enter(r, known, G, mine) {
     const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); app.enter({ frame, restore, view: VIEW, tap, zoom });
@@ -133,7 +133,7 @@ const Prowl = (() => {
     // where it is walking to
     if (b.order.go) { const p = b.order.go, q = P([p[0], p[1], 0]), u = unit([p[0], p[1], 0]), k = 1 + .5 * (1 - out((b.time - b.mark.t) / .35)); g.strokeStyle = ink('text'); g.globalAlpha = .55; g.lineWidth = 1.6; g.beginPath(); g.ellipse(q[0], q[1], .34 * u * k, .34 * u * k * flat, 0, 0, TAU); g.moveTo(q[0] + 2, q[1]); g.arc(q[0], q[1], 2, 0, TAU); g.stroke(); }
     const only = senses && (b.solo || Object.keys(w.senses).length === 1 && Object.keys(w.senses)[0]), s = only && w.senses[only]; if (s && only !== 'touch') { // one sense alone: how far it reaches, for something of middling strength
-      const part = s.cones || [{ at: 0, wide: s.field * TAU, reach: s.reach }]; g.setLineDash([5, 6]); g.lineWidth = 1.3; g.strokeStyle = ink('text'); for (const c of part) { const all = c.wide > .97 * TAU, n = 60, arc = Array.from({ length: n + 1 }, (_, i) => [hd + c.at + (i / n - .5) * c.wide, c.reach]), rest = all ? [] : only === 'eye' ? [[0, 0]] : Array.from({ length: 25 }, (_, i) => [hd + c.at + c.wide / 2 + i / 24 * (TAU - c.wide), c.reach * Senses.BEHIND]); zone(g, P, me.x, me.y, [...arc, ...rest]); g.globalAlpha = .4; g.stroke(); } g.setLineDash([]);
+      const part = s.cones || [{ at: 0, wide: s.field * TAU, reach: s.reach }]; g.setLineDash([0, 9]); g.lineWidth = 1.7; g.strokeStyle = ink('text'); /* a row of faint round dots */ for (const c of part) { const all = c.wide > .97 * TAU, n = 60, arc = Array.from({ length: n + 1 }, (_, i) => [hd + c.at + (i / n - .5) * c.wide, c.reach]), rest = all ? [] : only === 'eye' ? [[0, 0]] : Array.from({ length: 25 }, (_, i) => [hd + c.at + c.wide / 2 + i / 24 * (TAU - c.wide), c.reach * Senses.BEHIND]); zone(g, P, me.x, me.y, [...arc, ...rest]); g.globalAlpha = .33; g.stroke(); } g.setLineDash([]);
     }
     if (on('vibro')) for (const j of w.jolts) shock(g, P, unit, j, (w.t - j.t) / j.life, dark);
     if (on('chemo')) for (const p of w.puffs) { // smell
