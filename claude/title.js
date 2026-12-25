@@ -53,7 +53,9 @@
       w = Math.max(1, Math.round(W * px)); h = Math.max(1, Math.round(H * px)); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
       R = Math.min(b.height * .435, W * .435, 420) * px; cx = w / 2; cy = h - (b.top + b.height * .52) * px;
       S = Math.min((W - 28) * px / WIDE, R * 2.6 / WIDE);
-      const n = document.querySelector('nav ul').getBoundingClientRect(); if (n.width) quiet = [(n.left + n.width / 2) * px, h - (n.top + n.height / 2) * px, (n.width / 2 + 8) * px, (n.height / 2 + 8) * px];
+      // no star behind the words of the menu or the credits
+      const n = ['nav ul', 'dl', '#back'].map(s => document.querySelector(s).getBoundingClientRect()), a = Math.min(...n.map(r => r.left)), b2 = Math.max(...n.map(r => r.right)), c = Math.min(...n.map(r => r.top)), d = Math.max(...n.map(r => r.bottom));
+      quiet = [(a + b2) / 2 * px, h - (c + d) / 2 * px, ((b2 - a) / 2 + 8) * px, ((d - c) / 2 + 8) * px];
       mw = Math.max(1, w >> 2); mh = Math.max(1, h >> 2);
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, mw, mh, 0, gl.RED, gl.UNSIGNED_BYTE, null);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
