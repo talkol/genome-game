@@ -92,7 +92,8 @@ const Roam = (() => {
   // ---- what they leave behind
   const LIFE = 48; // seconds that a smell lasts
   function trail(w, c, dt) { // a cloud for every step of the way, and one now and then while it stands. In the air nearly nothing is left
-    c.left += dt; const moved = c.from ? Math.hypot(c.x - c.from[0], c.y - c.from[1]) : 9; if (!(moved > .55 + .3 * c.size || c.left > 5)) return; c.left = 0; c.from = [c.x, c.y]; w.puffs.push({ x: c.x + (w.rnd() - .5) * .5 * c.size, y: c.y + (w.rnd() - .5) * .5 * c.size, t: w.t, by: c, r: .38 + .16 * c.size, life: LIFE * c.scent.strength * (c.air ? .35 : 1), dx: (w.rnd() - .5) * .05, dy: (w.rnd() - .5) * .05, n: Math.floor(w.rnd() * 1e6) });
+    c.left += dt; const moved = c.from ? Math.hypot(c.x - c.from[0], c.y - c.from[1]) : 9; if (!(moved > .55 + .3 * c.size || c.left > 5)) return; c.left = 0; c.from = [c.x, c.y]; const at = c.seed + 4 * wave(.4 * w.t, c.seed + 5), away = 1 + .35 * c.size; let x = c.x + Math.cos(at) * away, y = c.y + Math.sin(at) * away; if (w.full[cell(x, y)]) { x = c.x; y = c.y; } // the air carries it a little to one side, which changes slowly: the trail stays whole, but who stands still is not in the middle of it
+    w.puffs.push({ x: x + (w.rnd() - .5) * .5 * c.size, y: y + (w.rnd() - .5) * .5 * c.size, t: w.t, by: c, r: .38 + .16 * c.size, life: LIFE * c.scent.strength * (c.air ? .35 : 1), dx: (w.rnd() - .5) * .05, dy: (w.rnd() - .5) * .05, n: Math.floor(w.rnd() * 1e6) });
   }
   function steps(w, c, dt, quiet) { // two footfalls for each round of the clip, and never more than the eye can follow
     c.hush -= dt; if (c.beat < .5) return; c.beat = Math.min(c.beat - .5, .5); if (c.hush > 0 || quiet || c.w < .5) return; const m = move(c), P = w.me, s = w.senses; c.hush = c.air ? .8 : .42; c.side = -c.side; const x = c.x - Math.sin(c.dir) * .16 * c.size * c.side, y = c.y + Math.cos(c.dir) * .16 * c.size * c.side, dx = x - P.x, dy = y - P.y, d = Math.max(0, Math.hypot(dx, dy) - .5 * P.r), at = Math.atan2(dy, dx), off = near(at - head(P));
@@ -106,7 +107,7 @@ const Roam = (() => {
     if (now.eye) { c.lost = 0; c.last = { x: c.x, y: c.y, px: now.eye.px, strength: now.eye.strength }; } else c.lost = was ? dt : c.lost + dt; // lost: seconds since it was last seen
   }
   // the smell of a cloud, as it is at this moment. null: not noticed
-  const smell = (w, p) => { const P = w.me, s = w.senses.chemo, dx = p.x - P.x, dy = p.y - P.y; return s ? Senses.smell(s, p.by.scent, (w.t - p.t) / p.life, Math.hypot(dx, dy), near(Math.atan2(dy, dx) - head(P))) : null; };
+  const smell = (w, p) => { const P = w.me, s = w.senses.chemo, dx = p.x - P.x, dy = p.y - P.y; return s ? Senses.smell(s, p.by.scent, (w.t - p.t) / p.life, Math.hypot(dx, dy), near(Math.atan2(dy, dx) - head(P)), w.t - p.t) : null; };
 
   function tread(w, all, dt, order) { for (const c of all) walk(w, c, dt, order); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) apart(all[i], all[j]); for (const c of all) solid(w, c); } // they walk, and keep out of each other and of the cubes
   // order: { go: [x, y] } a place to walk to, { way: [x, y] } a direction, or null. With run: true it runs there, if it can. early: before the player comes in

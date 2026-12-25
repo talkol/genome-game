@@ -181,17 +181,18 @@ void main(){float hc=dot(vQ,vec3(1.1,1.1,3.)),fw=max(length(vec2(dFdx(hc),dFdy(h
 
   // Clouds of smell (prowl.js). First every puff is added up as a soft spot in a small picture: its colour, how dense, and how far away. Then mistFS makes one blurred cloud of all of them, that rolls slowly over the land
   const puffVS = HEAD + `
-layout(location=0) in vec3 p; layout(location=1) in float r; layout(location=2) in vec4 c; uniform mat4 uVP,uV; uniform float uCam; out vec2 q; flat out vec4 vC; flat out float vZ; // p, r: middle and radius. c: colour, how strong
-void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 P=p+(vec3(uV[0][0],uV[1][0],uV[2][0])*q.x+vec3(uV[0][1],uV[1][1],uV[2][1])*q.y*.82)*r;vC=c;vZ=-(uV*vec4(p,1)).z-uCam;gl_Position=uVP*vec4(P,1);}`;
-  const puffFS = HEAD + `in vec2 q; flat in vec4 vC; flat in float vZ; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
-void main(){float d=max(0.,1.-dot(q,q));d*=d*vC.a;o0=vec4(vC.rgb*d,d);o1=vec4(vZ*d,0,0,0);}`;
+layout(location=0) in vec3 p; layout(location=1) in float r; layout(location=2) in vec4 c; layout(location=3) in float k; uniform mat4 uVP,uV; uniform float uCam; out vec2 q; flat out vec4 vC; flat out float vZ,vK; // p, r: middle and radius. c: colour, how strong. k: how much of it comes through the fog
+void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 P=p+(vec3(uV[0][0],uV[1][0],uV[2][0])*q.x+vec3(uV[0][1],uV[1][1],uV[2][1])*q.y*.82)*r;vC=c;vK=k;vZ=-(uV*vec4(p,1)).z-uCam;gl_Position=uVP*vec4(P,1);}`;
+  const puffFS = HEAD + `in vec2 q; flat in vec4 vC; flat in float vZ,vK; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+void main(){float d=max(0.,1.-dot(q,q));d*=d*vC.a;o0=vec4(vC.rgb*d,d);o1=vec4(vZ*d,vK*d,0,0);}`;
   const mistFS = HEAD + NOISE + `
 in vec2 uv;out vec4 o;uniform sampler2D uP,uZ,uA1;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye;uniform float uCam,uR,uTime,uNight;
 float soft(vec2 p){return vn2(p)*.62+vn2(p*2.1+5.)*.28+vn2(p*4.3+9.)*.1;}
 void main(){vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z);vec2 g=G.xy,t=vec2(uTime*.07,-uTime*.05); // the place on the land behind this point: the billows belong to the land, not to the screen
   vec2 w=vec2(soft(g*.6+t),soft(g*.6+31.-t))-.5,cell=vec2(.5)/(uTan*uCam),v=uv+w*1.3*cell;vec4 c=texture(uP,v);if(c.a<.004){o=vec4(0);return;}
   float n=soft(g*.95+w-t*1.6+7.),d=c.a*(.45+1.15*smoothstep(.2,.8,n)),up=texture(uP,v+vec2(-.3,.5)*cell).a; // denser here, thinner there
-  float a=.7*(1.-exp(-1.7*d)),z=texture(uZ,v).r/c.a,s=texture(uA1,uv).z;if(s<5.)a*=smoothstep(-.35,.45,s*uR-z); // what stands in front of the cloud hides it
+  float a=.7*(1.-exp(-1.7*d)),z=texture(uZ,v).r/c.a,k0=texture(uZ,v).g/c.a,s=texture(uA1,uv).z;if(s<5.)a*=smoothstep(-.35,.45,s*uR-z); // what stands in front of the cloud hides it
+  a*=k0; // the fog lies over the finished cloud: many faint puffs would add up to a dense one
   vec3 k=c.rgb/c.a;k=mix(k,vec3(1),(uNight>.5?.1:.22)*smoothstep(.25,-.25,up-c.a)+.12*(n-.5));o=vec4(k,a);}`;
 
   const fullVS = HEAD + `out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;

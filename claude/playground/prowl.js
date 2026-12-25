@@ -156,18 +156,18 @@ const Prowl = (() => {
   function minimap(dark) {
     if (folded) return; const v = $('pw-map').firstElementChild, S = v.clientWidth, d = Math.min(devicePixelRatio || 1, 2), n = Math.round(S * d); if (!n) return; if (v.width !== n) v.width = v.height = n;
     const g = v.getContext('2d'), C = Math.cos(TURN), Q = Math.sin(TURN), k = (S / 2 - 5) / Roam.HALF, at = c => [S / 2 + k * (c.x * C + c.y * Q), S / 2 - k * (c.y * C - c.x * Q)], ink = k => INK[k][+dark], me = B.w.me;
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.globalAlpha = .65; g.fillStyle = ink('text'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); }
-    g.globalAlpha = 1; g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = ink('halo'); g.stroke(); g.fillStyle = ink('you'); g.fill();
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.fillStyle = ink('others'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); }
+    g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = ink('halo'); g.stroke(); g.fillStyle = ink('you'); g.fill();
   }
 
   // ---- the cues
-  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], you: ['#d2352a', '#ff8064'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
-  // smell: every puff that the nose notices, for the blurred clouds that the renderer makes of them (mistFS in shaders.js). Fresh is small and dense, old is large and thin
-  let puffs = new Float32Array(8 * 256); const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
+  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], you: ['#1b66cf', '#6fb6ff'], others: ['#d2352a', '#ff7a5e'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
+  // smell: every puff that the nose notices, for the blurred clouds that the renderer makes of them (mistFS in shaders.js). Fresh is small and dense, old is large and thin, and what is far away lies in a fog
+  let puffs = new Float32Array(9 * 256); const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
   function smells(spot, u, W, H, dark) {
     const w = B.w, tints = new Map(); let n = 0; for (const p of w.puffs) {
-      const m = Roam.smell(w, p); if (!m) continue; const age = (w.t - p.t) / p.life, z = .25 + .5 * age, r = p.r * (1.35 + 1.9 * Math.pow(age, .8)) * out((w.t - p.t) / .8), q = spot([p.x, p.y, z]), e = r * u; if (q[0] < -e || q[0] > W + e || q[1] < -e || q[1] > H + e) continue;
-      let c = tints.get(p.by); if (!c) { const [hue, sat] = Senses.tint(w.senses.chemo, p.by.scent); tints.set(p.by, c = rgb(hue, .85 * sat / 100, dark ? .7 : .6)); } if (8 * n + 8 > puffs.length) { const more = new Float32Array(2 * puffs.length); more.set(puffs); puffs = more; } puffs.set([p.x, p.y, z, r, ...c, m.strength], 8 * n++);
+      const m = Roam.smell(w, p); if (!m) continue; const age = (w.t - p.t) / p.life, z = .25 + .5 * age, r = p.r * (1.35 + 1.9 * Math.pow(age, .8)), q = spot([p.x, p.y, z]), e = r * u; if (q[0] < -e || q[0] > W + e || q[1] < -e || q[1] > H + e) continue;
+      let c = tints.get(p.by); if (!c) { const [hue, sat] = Senses.tint(w.senses.chemo, p.by.scent); tints.set(p.by, c = rgb(hue, .85 * sat / 100, dark ? .7 : .6)); } if (9 * n + 9 > puffs.length) { const more = new Float32Array(2 * puffs.length); more.set(puffs); puffs = more; } puffs.set([p.x, p.y, z, r, ...c, m.strength, m.clear], 9 * n++);
     } return { f: puffs, n };
   }
   // vibration: the piece of each wave that comes in and passes under the feet, for the renderer. It is drawn faintly, so that it does not crowd the map, and clearer if this sense is looked at alone

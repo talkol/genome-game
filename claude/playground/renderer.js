@@ -68,8 +68,8 @@ class Renderer {
     if (!n) return; const gl = this.gl; if (!this.box) { const v = []; for (let a = 0; a < 3; a++) for (const s of [0, 1]) for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = [0, 0, 0], q = [0, 0, 0]; p[a] = s; p[(a + 1) % 3] = x; p[(a + 2) % 3] = y; q[a] = 2 * s - 1; v.push(...p, ...q); } this.many('box', v, [3, 3], [4]); }
     this.fill(this.box, f, n); this.use(p, vals, {}); gl.bindVertexArray(this.box.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
   }
-  mist(to, { f, n }, vals, a1) { // clouds over the finished picture: f holds n puffs, 8 numbers each (see puffVS)
-    const gl = this.gl, m = this.T.mist, o = this.puff || this.many('puff', null, [], [3, 1, 4]); this.fill(o, f, n); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+  mist(to, { f, n }, vals, a1) { // clouds over the finished picture: f holds n puffs, 9 numbers each (see puffVS)
+    const gl = this.gl, m = this.T.mist, o = this.puff || this.many('puff', null, [], [3, 1, 4, 1]); this.fill(o, f, n); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb); gl.viewport(0, 0, m.w, m.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendFunc(gl.ONE, gl.ONE); this.use(this.p.puff, vals, {}); gl.bindVertexArray(o.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.quad(to, this.p.mist, vals, { uP: m.t[0], uZ: m.t[1], uA1: a1 }); gl.disable(gl.BLEND);
   }

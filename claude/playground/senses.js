@@ -46,8 +46,11 @@ const Senses = (() => {
     let flesh = 0, plant = 0, gland = 0; for (const { o, type } of dev.orgs) { if (type === 'gut') { flesh = Math.max(flesh, o.spec.flesh || 0); plant = Math.max(plant, o.spec.plant || 0, o.spec.sugar || 0); } if (type === 'gland' && o.spec.stuff === 'scent') gland = Math.max(gland, o.spec.potency ?? .5); }
     const meat = flesh >= plant; return { meat, hue: meat ? (318 + 88 * shade) % 360 : 92 + 160 * shade, strength: .75 + .6 * gland };
   }
-  function smell(s, sc, age, d, off) { // age: 0 fresh, 1 gone
-    if (age >= 1) return null; const R = far(s, off) * sc.strength * Math.pow(1 - age, .6); if (d > R) return null; return { strength: Math.min(1, sc.strength * (1 - age) * 1.15) * (1 - Math.pow(d / R, 2)) };
+  // It never tells where somebody is now: it needs LAG seconds to rise and spreads by SPREAD cells a second, so whoever left it has walked on. And it lies in a fog: clear nearby and ever fainter further away, later for a nose that reaches far and is sharp
+  const LAG = 2, SPREAD = 5;
+  function smell(s, sc, age, d, off, t = 99) { // age: 0 fresh, 1 gone. t: how many seconds ago it was left. strength: how dense the cloud is, clear: how much of it comes through the fog
+    if (age >= 1) return null; const edge = s.field * Math.PI, side = s.field >= .97 ? 1 : 1 - soft(edge - .3, edge + .3, Math.abs(near(off))), R = s.reach * lerp(BEHIND, 1, side) * sc.strength * Math.pow(1 - age, .6), here = soft(0, 1.5, t - LAG - d / SPREAD); if (d >= R || !here) return null;
+    return { strength: Math.min(1, sc.strength * (1 - age) * 1.15) * here, clear: Math.pow(1 - Math.pow(d / R, 1.5), lerp(6, 3.6, s.acuity)) };
   }
   function tint(s, sc) { const k = soft(.45, .85, s.acuity), mid = sc.meat ? 2 : 172; return [(mid + near((sc.hue - mid) / 360 * TAU) / TAU * 360 * lerp(.15, 1, k) + 360) % 360, lerp(26, 62, k)]; } // hue and how much colour, as this nose tells it
 
@@ -66,7 +69,7 @@ const Senses = (() => {
   const CUE = {
     eye: 'A blur far away, a dark shape closer up, and the creature itself when it is near. Where one was last seen a shadow stays for a moment. A cube hides whoever is behind it.',
     ear: 'Every step is a pulse on the side it comes from. More and stronger arcs are louder. A wide arc is far away or hard to place.',
-    chemo: 'A cloud along the way a creature has walked. Narrow and dense is fresh, wide and thin is old. Warm colours eat flesh, cool colours eat plants.',
+    chemo: 'Where a creature walked some moments ago, clearer the nearer it is to you. Narrow and dense is fresh, wide and thin is old. Warm colours eat flesh, cool colours eat plants.',
     vibro: 'A swell in the ground from every step, roughly from its side. Broad is heavy, fine is light, clear is near. It feels most while it stands still.',
     electro: 'A spark on the exact place of a living body, even if it stands still. It does not tell what it is.',
     touch: 'A glow on the side of the body where something touches it.'
