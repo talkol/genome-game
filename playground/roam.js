@@ -24,7 +24,7 @@ const Roam = (() => {
     let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
   }
 
-  // a map without cubes, with something large and fixed in its middle (mother.js), home cells from there to its sides. Whoever is put into wild lives around it. Nothing is sensed there, so tread is all it needs, and one of them can be led
+  // a map without cubes, with something large and fixed in its middle (mother.js), home cells from there to its sides. Nothing is sensed there, so tread is all it needs, with the led creature in wild
   function field(home, rnd = Math.random) { return { t: 0, rnd, me: null, wild: [], half: HALF, blocks: [{ x: -home, y: -home, n: 2 * home, home: true }], full: new Uint8Array(4 * HALF * HALF), home }; }
 
   // ---- the cubes. They stand on whole cells, 1, 2 or 3 of them long, wide and high, with room between them for the largest creature. Nobody walks through one, and nobody sees through one
@@ -94,10 +94,7 @@ const Roam = (() => {
     } return best;
   }
   function choose(w, c) { // somewhere else on the map, and how to get there. Now and then it stands still first
-    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = rnd() < (w.home ? .8 : .45) ? 2 + 5 * rnd() : 0; c.goal = w.home ? nearby(w, c) : roomy(w, c, 31, 5);
-  }
-  function nearby(w, c) { // a place around the home, as far from the others as one of a few can be
-    let best = [c.x, c.y], most = -1; for (let i = 0; i < 6; i++) { const a = w.rnd() * TAU, d = 1.5 * w.home + .6 * c.size + w.rnd() * 4.5, x = Math.cos(a) * d, y = Math.sin(a) * d, room = w.wild.reduce((m, o) => o === c ? m : Math.min(m, Math.hypot(o.x - x, o.y - y) - o.r), 99); if (room > most && free(w, x, y, around(c) + .3)) { most = room; best = [x, y]; } } return best;
+    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = rnd() < .45 ? 2 + 5 * rnd() : 0; c.goal = roomy(w, c, 31, 5);
   }
   // c.mind: a creature with habits of its own (biome.js). It says where it goes, or moves itself. w.scale: this map draws everyone larger, c.quick times, and just as much quicker
   function walk(w, c, dt, order) {
@@ -145,6 +142,6 @@ const Roam = (() => {
     w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, start, field, being, nearby, tread, free, beside, enters, reach, shows, gaits, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;
