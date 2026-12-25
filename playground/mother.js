@@ -75,7 +75,7 @@ const Mother = (() => {
   function over() { if (!sure) { $('ma-over').textContent = 'Clear her store and her creatures?'; $('ma-over').classList.add('bad'); sure = setTimeout(calm, 5000); return; } calm(); const r = W.rules; W = Womb.start({ rules: r }); if (X) { if (X.task) X.task.stop(); X.task = null; for (const a of [X.kid, X.prey, ...X.folk]) free(a); X.kid = X.prey = null; X.folk = []; X.w.wild = []; lead(null); } tell('She starts again. Bred creatures stay in your family.'); settle(); }
 
   // ---- the stage: the map of the Senses item (prowl.js, roam.js) with Mother in its middle. What she has grown walks about around her, and one of them can be led
-  const TALL = 16.5, SIDE = 15 /* cells in the picture, see sight in prowl.js */, NEAR = Math.log(.32), FAR = Math.log(1.7), WIDE = 9.5 /* how wide she is */, HOME = 3.3 /* the part of it that nobody walks through, to each side */, YOUNG = .36 /* how far an embryo has grown */, CROWD = 8 /* so many of her creatures walk about, the latest */, N = 24, map = () => Prowl.map, TURN = -1.02 + Math.PI / 2, FRONT = TURN + Math.PI; // she is turned towards the camera. FRONT: the way her chamber opens
+  const NEAR = Math.log(.5), FAR = Math.log(2.4), BIG = 2.5 /* how large her body is on the map */, HOME = 1.8 /* the part of it that nobody walks through, to each side */, BED = 3 /* the loose earth around her */, YOUNG = .36 /* how far an embryo has grown */, CROWD = 8 /* so many of her creatures walk about, the latest */, N = 24, map = () => Prowl.map, TURN = -1.02 + Math.PI / 2, FRONT = TURN + Math.PI; // she is turned towards the camera. FRONT: the way her chamber opens
   const style = L => [L.blend, L.flow, L.pose, L.xray > .01].join(), about = (way, d) => [Math.cos(way) * d, Math.sin(way) * d];
   const spot = (way, c) => about(way, HOME / Math.max(Math.abs(Math.cos(way)), Math.abs(Math.sin(way))) + .5 * c.size + .8), DOOR = FRONT - .75, AWAY = FRONT - 1.35, FEAST = FRONT + .95; // places right beside her: where a creature steps out, which way it looks then, and where prey comes down
   function actor(r, id) {
@@ -87,7 +87,7 @@ const Mother = (() => {
     for (let k = 0; k < 2; k++) L = L.map((w, i) => i && i < N ? w.map((v, j) => (L[i - 1][j] + 2 * v + L[i + 1][j]) / 4) : w); return a.way = L;
   }
   const stage = (a, T) => { const L = ways(a), q = clamp(T, 0, 1) * N, i = Math.min(N - 1, Math.floor(q)), f = q - i; return L[i].map((v, j) => lerp(v, L[i + 1][j], f)); }, free = a => { if (!a) return; for (const s of a.slots) if (s) app.renderer.drop(s); a.slots = []; };
-  function mum() { const { body: b, rig, chamber, stem, tips } = Bloom.build(app.base()), xs = b.hull.map(p => p[1]), k = WIDE / (Math.max(...xs) - Math.min(...xs)); return { body: b, rig, n: 12 * rig.count, bones: new Float32Array(3840), slots: [], k, orb: chamber.id, r: Math.max(...chamber.w) * k, tips: tips.map(e => e.id), at: stem.p }; }
+  function mum() { const { body, rig, chamber, stem, soil, tips } = Bloom.build(app.base()); return { body, rig, n: 12 * rig.count, bones: new Float32Array(3840), slots: [], k: BIG, orb: chamber.id, r: Math.max(...chamber.w) * BIG, tips, at: [stem.p[0], stem.p[1], soil] }; }
   // moves a body from its own space onto the map: turned by t about the vertical, k times as large (and flattened by z), with the point c of it at p
   function put(a, raw, n, t, k, c, p, z = 1) {
     const C = Math.cos(t) * k, S = Math.sin(t) * k, K = k * z, x0 = p[0] - C * c[0] + S * c[1], y0 = p[1] - S * c[0] - C * c[1], z0 = p[2] - K * c[2], B = a.bones; a.M = [C, S, K, x0, y0, z0];
@@ -111,7 +111,7 @@ const Mother = (() => {
 
   // the grains of biomass: { a: from, b: to, t, life, up: how high they rise, r }
   const glow = (() => { let c; return () => { if (c) return c; c = el('canvas', { width: 64, height: 64 }); const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(255,246,214,1)'); f.addColorStop(.22, 'rgba(255,205,110,.95)'); f.addColorStop(.5, 'rgba(246,150,40,.38)'); f.addColorStop(1, 'rgba(240,130,20,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; }; })();
-  const rnd = (a, b) => a + Math.random() * (b - a), near = (p, r) => p.map(v => v + rnd(-r, r)), foot = () => { const L = X.mum.tips; return world(X.mum, X.mum.rig.tip(L[Math.floor(Math.random() * L.length)], .8)); };
+  const rnd = (a, b) => a + Math.random() * (b - a), near = (p, r) => p.map(v => v + rnd(-r, r)), foot = () => { const L = X.mum.tips; return world(X.mum, X.mum.rig.tip(...L[Math.floor(Math.random() * L.length)])); };
   const grain = (a, b, life, up) => { if (!app.calm() && X.motes.length < 220) X.motes.push({ a, b, t: 0, life, up, r: rnd(.08, .17), w: rnd(0, TAU) }); };
 
   // her moods: where each of her movements is heading (bloom.js). They follow like springs, so her leaves swing a little past the mark when she throws them open
@@ -130,7 +130,7 @@ const Mother = (() => {
   }
   function paint(dt, now) {
     const x = X, { mum: m, time: t } = x, R = app.renderer, still = app.calm(), dark = $('stage').dataset.ui === 'dark', L0 = app.base(), L = map().land(L0), cast = [], whole = a => { if (!a.slots[0]) R.load(a.slots[0] = R.slot(), a.body); return a.slots[0]; };
-    const feel = mood(dt, now); put(m, m.rig.pose(feel), m.n, TURN, m.k, [m.at[0], m.at[1], m.body.ground], [0, 0, 0]); cast.push({ slot: whole(m), bones: m.bones, airy: true }); const orb = world(m, m.rig.tip(m.orb, .5)), r = m.r * (1 + feel.beat);
+    const feel = mood(dt, now); put(m, m.rig.pose(feel), m.n, TURN, m.k, m.at, [0, 0, 0]); cast.push({ slot: whole(m), bones: m.bones, airy: true }); const orb = world(m, m.rig.tip(m.orb, .5)), r = m.r * (1 + feel.beat);
     // a body that is still growing, or on its way. k: how large, turn: about the vertical, c: the point of it that is at p
     const show = (a, inside, k, turn, c, p) => { const T = a.T, young = T < .999, f = soft(.45, .92, T); put(a, a.rig.pose(t + a.c.seed, L.motion, null, young ? { T } : undefined), young ? 3840 : 12 * a.n, turn, k, c, p); cast.push({ slot: whole(a), bones: a.bones, within: inside, young: young ? { fresh: .85 * (1 - soft(.2, .8, T)), look: { ...L, marks: L.marks * f, emblem: L.emblem * f, mottle: L.mottle * f, relief: L.relief * f, veins: L.veins * soft(.3, .8, T), detail: L.detail * soft(.25, .85, T) } } : null, bean: young ? bean(a, k) : null }); };
     const held = (a, T) => r * lerp(.42, .86, soft(0, 1, T)) / stage(a, T)[3], stands = a => [a.body.center[0], a.body.center[1], a.body.ground], heading = a => Roam.head(a.c) - Math.PI, side = a => app.cam.yaw - ((a.r.view || [-.5])[0] + .06) + (still ? 0 : .16 * Math.sin(t * .5)), bob = still ? 0 : .04 * r * Math.sin(t * 1.4);
@@ -150,7 +150,7 @@ const Mother = (() => {
       const a = x.prey; a.t += dt; const rest = Math.min(a.limp.seconds, 1.5) + .25, u = a.u = clamp((a.t - rest) / 1.5, 0, 1), s = stands(a); if (u > 0 && a.eat) { a.eat(); a.eat = null; } if (u < 1) { put(a, a.limp.put(Math.min(a.t, a.limp.seconds), a.raw), 3840, app.cam.yaw - (a.r.view || [-.5])[0], a.k * (1 - .3 * soft(.3, 1, u)), [s[0], s[1], 0], [a.c.x, a.c.y, -.02 * u], 1 - .97 * soft(0, 1, u)); cast.push({ slot: whole(a), bones: a.bones }); if (u > 0 && u < .9 && Math.random() < dt * 70) grain(near([a.c.x, a.c.y, .1 + .2 * a.c.size * (1 - u)], .32 * a.c.size), foot(), rnd(.7, 1.2), .9); } else { x.prey = null; free(a); }
     }
     if (now === 'growing' && Math.random() < dt * (8 + .25 * W.rules.pace)) grain(foot(), near(orb, .3 * r), rnd(1.1, 1.7), .2);
-    x.cubes = map().picture(ray, L0, L, dark, x.w.blocks, x.led ? map().middle(x.led.c) : [], dt, cast, { goal: x.led ? map().goal(x.order, dark) : null, ring: x.led ? map().ring(x.led.c, dark, dt) : null }, 13);
+    x.cubes = map().picture(ray, L0, L, dark, x.w.blocks, x.led ? map().middle(x.led.c) : [], dt, cast, { goal: x.led ? map().goal(x.order, dark) : null, ring: x.led ? map().ring(x.led.c, dark, dt) : null, soil: [ray.at[0], ray.at[1], -.05, 3 * ray.far], bed: [0, 0, BED] }, 13);
 
     // over the picture: who is led, the light in her chamber, and the grains
     const [G] = app.layer(), { W: w, H: h, u: cell, sp } = ray, pr = p => R.project(p, w, h), o = pr(orb), px = r * cell, heat = c ? c.stage === 'growing' && now !== 'dry' ? .5 + .26 * x.mood.hit : .36 : .22; x.orb = [o[0], o[1], px];
@@ -160,7 +160,7 @@ const Mother = (() => {
   }
   // the camera looks at her, or at the creature that is led, and keeps clear of the bar at the top and the words below
   function look(dt) {
-    const x = X, a = x.led && x.led.c, to = a ? [a.x, a.y, a.alt + .4 * a.size] : [0, 0, 2.9], g = app.calm() && dt ? 1 : 1 - Math.exp(-dt * 4), e = x.eye = x.eye ? x.eye.map((v, i) => lerp(v, to[i], g)) : to, yaw = app.cam.yaw, probe = map().sight([0, 0, 0], TALL, SIDE), up = ($('foot').offsetHeight - 16) / 2 / probe.u, s = (e[2] * probe.cp - up) / probe.sp; return map().sight([e[0] - Math.sin(yaw) * s, e[1] + Math.cos(yaw) * s, 0], TALL, SIDE);
+    const x = X, a = x.led && x.led.c, to = a ? [a.x, a.y, a.alt + .4 * a.size] : [0, 0, .36 * BIG], g = app.calm() && dt ? 1 : 1 - Math.exp(-dt * 4), e = x.eye = x.eye ? x.eye.map((v, i) => lerp(v, to[i], g)) : to, yaw = app.cam.yaw, probe = map().sight([0, 0, 0]), up = ($('foot').offsetHeight - 24) / 2 / probe.u, s = (e[2] * probe.cp - up) / probe.sp; return map().sight([e[0] - Math.sin(yaw) * s, e[1] + Math.cos(yaw) * s, 0]);
   }
   function say() { // the words under the picture: who it is about, and how it stands
     const x = X, c = W.child, fine = matchMedia('(pointer:fine)').matches, a = x.led, tap = fine ? 'Click' : 'Tap', [who, line] = a ? [a.r.name, a.c.fly ? `${tap} inside the ring to fly there, outside it to walk.` : a.c.moves.length ? `${tap} to walk${a.c.moves.length > 1 ? fine ? ', double-click to run' : ', twice to run' : ''}.` : a.knows ? 'It cannot walk.' : 'Learning to walk'] : c && !(x.kid && has(x.kid)) ? [c.rec.name, c.stage === 'embryo' ? 'Embryo' : c.stage === 'grown' ? 'Fully grown' : dry ? 'Waiting for biomass' : `Growing, ${Math.floor(100 * c.paid / c.price)}%`] : ['', x.folk.length ? `${tap} a creature to lead it.` : '']; if (x.said === who + line) return; x.said = who + line; $('ma-say').replaceChildren(...[who && el('strong', { textContent: who }), who && line && ' ', line && el('span', { textContent: line })].filter(Boolean));

@@ -65,7 +65,7 @@ const Prowl = (() => {
   const bare = L => { const dark = $('stage').dataset.ui === 'dark'; return { ...L, bg: 0, bgA: L.groundCol.map((g, i) => dark ? L.bgA[i] : lerp(g, L.bg === 4 ? g : 1, L.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, vignette: Math.min(L.vignette, .12), bloom: Math.min(L.bloom, .5) }; };
 
   // ---- on the map
-  // seen without perspective and always from the same height angle, as in a strategy game. TALL and WIDE: see sight. FACE: the way the led creature looks at first, half towards the viewer and to the left
+  // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the screen to the bottom, WIDE: from side to side on an upright one, both at zoom 1. FACE: the way the led creature looks at first, half towards the viewer and to the left
   const VIEW = { yaw: -1.02, pitch: 35 * Math.PI / 180, zoom: 1 }, FACE = Math.PI, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.25), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
   const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), now: new Float32Array(3840), old: new Float32Array(3840), pass: 0, M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
   function enter(r, known, G, mine) {
@@ -113,9 +113,9 @@ const Prowl = (() => {
   });
 
   // ---- the map as a picture. Whatever is played on it uses these (mother.js does too)
-  // the camera above the place at. tall and wide: how many cells it shows from top to bottom, and from side to side on an upright screen, at zoom 1. hx and hy: half the width and height of the picture in cells, u: how long a cell is on the screen, far: from the middle to a corner, over the land
-  function sight(at, tall, wide) {
-    const v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = (asp < 1 ? wide : tall) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  // the camera above the place at. A cell is always as large as it is on a map that fills the screen, also where a panel leaves only a part of it. hx and hy: half the width and height of the picture in cells, u: how long a cell is on the screen, far: from the middle to a corner, over the land
+  function sight(at) {
+    const v = $('view'), a = $('app'), W = v.clientWidth, H = v.clientHeight, asp = W / H, cell = a.clientWidth < a.clientHeight ? a.clientWidth / WIDE : a.clientHeight / TALL, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = Math.min(W, H) / cell / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
     return { at, right, up, back, hx, hy, W, H, yaw, pitch, base, dist, cp, sp, u: W / 2 / hx, far: Math.hypot(hx, hy / sp) };
   }
   const land = L => ({ ...bare(L), ao: 0, inkWidth: L.inkWidth * .62 }); // the bare land as the map draws it
@@ -144,7 +144,7 @@ const Prowl = (() => {
     Roam.step(w, dt, b.order); b.zoom.follow(dt); paint(dt);
   }
   function paint(dt) {
-    const b = B, w = b.w, R = app.renderer, f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], ray = b.ray = sight(at, TALL, WIDE), { W, H, right, up, far, sp, u } = ray, dark = $('stage').dataset.ui === 'dark', L0 = app.base(), L = land(L0), senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
+    const b = B, w = b.w, R = app.renderer, f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], ray = b.ray = sight(at), { W, H, right, up, far, sp, u } = ray, dark = $('stage').dataset.ui === 'dark', L0 = app.base(), L = land(L0), senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
     const spot = p => { const q = p.map((v, i) => v - at[i]); return [W / 2 + u * (q[0] * right[0] + q[1] * right[1]), H / 2 - u * (q[0] * up[0] + q[1] * up[1] + q[2] * up[2])]; }; // where a point is on the screen
     const cast = []; b.view = []; for (const a of b.all) {
       const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed

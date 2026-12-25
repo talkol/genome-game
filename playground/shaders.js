@@ -195,6 +195,9 @@ void main(){vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,
   a*=k0; // the fog lies over the finished cloud: many faint puffs would add up to a dense one
   vec3 k=c.rgb/c.a;k=mix(k,vec3(1),(uNight>.5?.1:.22)*smoothstep(.25,-.25,up-c.a)+.12*(n-.5));o=vec4(k,a);}`;
 
+  // the soil: a wide triangle at one height that puts back what an empty picture holds, so that whatever lies below it is hidden and the land is drawn there
+  const soilVS = HEAD + `uniform mat4 uVP; uniform vec4 uAt; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=uVP*vec4(uAt.xy+p*uAt.w,uAt.z,1);}`;
+  const soilFS = HEAD + `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; void main(){o0=vec4(0);o1=vec4(0,0,9,0);o2=vec4(0);}`;
   const fullVS = HEAD + `out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
 
   const aoFS = HEAD + NOISE + `
@@ -211,7 +214,7 @@ in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
 uniform float uFlat,uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
-uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing;uniform vec3 uGoalCol,uRingCol;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
+uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing;uniform vec3 uGoalCol,uRingCol,uBed;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
@@ -347,10 +350,13 @@ void main(){
       vec3 stone=mix(c,uShTint*uBgA,.28+.27*E);c=mix(c,stone,keep*smoothstep(aa,-aa,d)*uMarksGround);c=mix(c,vec3(.34,.27,.29),keep*(1.-smoothstep(aa*.4,aa*1.6,abs(d)))*(.55+.3*E)*uMarksGround*uLines);
       vec2 k2=g*vec2(5.,16.);vec2 i2=floor(k2),f2=fract(k2);float hh=h2(i2+31.),da=step(hh,.07+.07*E)*smoothstep(.09,.0,abs(f2.y-.5+.1*sin(f2.x*9.+hh*30.)))*smoothstep(.1,.25,f2.x)*smoothstep(.9,.6,f2.x)*out1;c=mix(c,vec3(.45,.36,.34),da*(.4+.3*E)*uMarksGround*uLines);}
     if(uHatch>.5){float dk=1.-dot(c,vec3(.33))/max(dot(beyond,vec3(.33)),.05);c=engrave(beyond,c,g,clamp(dk*2.6,0.,.75),m);tone=1.;}
-    if(uGrid>0.){ // a flat map of square cells, uGrid cells from its middle to its edge
+    vec3 bare=c;if(uGrid>0.){ // a flat map of square cells, uGrid cells from its middle to its edge
       vec2 f=fwidth(G.xy)+1e-5,a=abs(fract(G.xy-.5)-.5)/f,b=abs(fract(G.xy/8.-.5)-.5)*8./f,m=abs(abs(G.xy)-uGrid)/f;float w=uDpx*.55,on=step(max(abs(G.x),abs(G.y)),uGrid+.02);
       float thin=smoothstep(w+.7,w-.3,min(a.x,a.y))*smoothstep(.45,.15,max(f.x,f.y)),bold=smoothstep(w+1.1,w+.1,min(b.x,b.y)),rim=smoothstep(uDpx*1.6+.7,uDpx*1.6-.3,abs(G.x)>abs(G.y)?m.x:m.y)*step(max(abs(G.x),abs(G.y)),uGrid+.3);
       c=mix(c,uGridCol,max(max(.24*thin,.32*bold)*on,.75*rim));c=mix(c,mix(c,uGridCol,.16),1.-on);}
+    if(uBed.z>0.){ // loose earth around something rooted: darker, in clods, with a ragged edge, and no lines on it. uBed: where, and how far it reaches
+      vec2 e=G.xy-uBed.xy;float q=length(e),k=vn(vec3(e*1.5,2.)),z=vn(vec3(e*5.5,7.)),r=uBed.z*(.74+.38*k)+.22*(z-.5),in1=smoothstep(r+.1,r-.1,q),crumb=smoothstep(.66,.74,vn(vec3(e*4.2,11.)))*smoothstep(r+.95,r,q)*(1.-in1);
+      c=mix(c,bare*mix(vec3(.80,.74,.70),vec3(.66,.59,.56),smoothstep(.42,.62,z)*.75+.25*smoothstep(r,.3*r,q)),max(in1,crumb*.8));}
     if(uRing.w>0.){ // how far the led creature can fly now, a line on the land around it, and the land inside a little lighter or darker. uRing: where, how far, how clear
       float q=length(G.xy-uRing.xy)-uRing.z,f=length(vec2(dFdx(q),dFdy(q)))+1e-5;c=mix(c,uRingCol,uRing.w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
     if(uGoal.z>0.){ // the place that is walked to, a mark on the land that whoever comes steps over: a dot in a ring, or in two for a run. uGoal: where, how large the rings are, whether it runs
@@ -449,5 +455,5 @@ void main(){vec2 u=bend(uv);vec3 c;
   if(uPaperAmt>.01){float f=fb2(p*vec2(.3,.34))*.6+vn2(p*.9)*.3+fb2(p*vec2(.012,.018)+20.)*.07;float sp=smoothstep(.985,1.,h2(floor(p*.8)));c*=1.+uPaperAmt*(f-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),sp*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, mistFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, mistFS, soilVS, soilFS, fullVS, aoFS, shadeFS, paintFS, inkFS, aaFS, copyFS, blurFS, finalFS };
 })();
