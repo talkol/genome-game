@@ -13,7 +13,7 @@ const Prowl = (() => {
   function sync() {
     if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; b.disabled = !!job; $('sn-body').textContent = f.body ? `${kilo(f.body.mass)}, ${metre(f.body.length)} long.` : '';
     const K = Senses.KINDS.filter(k => f.senses[k]); $('sn-list').replaceChildren(...K.map(k => { const i = el('i'); i.innerHTML = icon(k); return el('li', {}, i, el('span', {}, el('strong', { textContent: Senses.NAME[k] }), el('small', { textContent: Senses.say(f.senses[k]).replace(/^./, c => c.toUpperCase()) }))); })); if (!K.length) $('sn-list').append(el('li', {}, el('span', { textContent: 'It has no sense organs at all.' })));
-    $('sn-go').textContent = job ? 'Stop' : 'Enter the map'; $('sn-go').classList.toggle('main', !job); $('sn-run').hidden = !job; $('sn-note').hidden = !!job; $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
+    $('sn-go').textContent = job ? 'Stop' : 'Enter map'; $('sn-go').classList.toggle('main', !job); $('sn-run').hidden = !job; $('sn-note').hidden = !!job; $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
     if (group && !$('sn-wild').children.length) $('sn-wild').replaceChildren(...group.map(g => { const c = app.find(g.id), m = g.moves.reduce((a, b) => b.loud > a.loud ? b : a); return el('li', {}, el('span', { textContent: c.name }), el('small', { textContent: `${kilo(g.mass)}, ${volume(m.loud)}` })); }));
   }
   function pick() { $('sn-main').hidden = true; $('sp').hidden = false; $('sp-find').value = ''; list(); $('sp-back').focus(); }
@@ -35,11 +35,12 @@ const Prowl = (() => {
   }
 
   // ---- on the map
-  const VIEW = { yaw: 0, pitch: 1, zoom: 1 }, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
+  // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the picture to the bottom, WIDE: from side to side on an upright screen, both at zoom 1
+  const VIEW = { yaw: 0, pitch: 1, zoom: 1 }, TALL = 11, WIDE = 9.5, NEAR = Math.log(.5), FAR = Math.log(1.8), STRETCH = .3, MODES = [['world', 'World'], ['senses', 'Senses']], LINE = Math.tan(13 * Math.PI / 180);
   const actor = (c, set, n) => { const body = set.got.find(Boolean); return { c, set, slots: [], level: undefined, body, rig: body.rig, n: body.rig.count, loose: Player.loose(body.rig), bones: new Float32Array(3840), M: null, k: c.size / c.length, using: null, sprite: null, near: false, glow: 0, i: n }; };
   function enter(r, known, G, mine) {
-    const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); app.enter({ frame, restore, view: VIEW, tap });
-    B = { r, w, me, all: [me, ...w.wild.map((c, i) => actor(c, stock.sets[i], i + 1))], mode: 'senses', solo: null, order: {}, keys: new Set(), at: [w.me.x, w.me.y], ray: null, time: 0, moved: false }; restore(); $('pw').hidden = false; $('stage').dataset.mode = 'prowl'; dock(); addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
+    const f = fact(r), senses = f.senses, w = Roam.start({ id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), odds: 0, scent: Senses.scent(f.dev), zap: false }, senses, G), me = actor(w.me, mine, 0); app.enter({ frame, restore, view: VIEW, tap, zoom });
+    B = { r, w, me, all: [me, ...w.wild.map((c, i) => actor(c, stock.sets[i], i + 1))], mode: 'senses', solo: null, order: {}, keys: new Set(), at: [w.me.x, w.me.y], ray: null, time: 0, moved: false, zoom: { aim: 0, at: 0, set: 1 } }; restore(); $('pw').hidden = false; $('stage').dataset.mode = 'prowl'; dock(); addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
   }
   function restore() { for (const a of B.all) a.slots = []; }
   function slot(a, dots) { const R = app.renderer, i = a.set.near(a.level = Detail.pick(dots, a.level)); if (!a.slots[i]) R.load(a.slots[i] = R.slot(), a.set.get(i)); a.used = i; return a.slots[i]; } // the body with as much detail as its size on the screen needs
@@ -60,8 +61,16 @@ const Prowl = (() => {
     if (!KEYS[k] || group && k.startsWith('arrow')) return; if (e.type === 'keyup') { B.keys.delete(k); return; } e.preventDefault(); e.stopPropagation(); B.keys.add(k); B.order.go = null; began();
   }
   const drop = () => { if (B) B.keys.clear(); }, began = () => { if (!B.moved) { B.moved = true; setTimeout(() => { if (B) dock(); }, 1800); } };
-  function ground(x, y) { const { eye, right, up, back, tx, ty, W, H } = B.ray, u = (x / W * 2 - 1) * tx, v = (1 - y / H * 2) * ty, d = [0, 1, 2].map(i => right[i] * u + up[i] * v - back[i]); if (d[2] > -.02) return null; const t = -eye[2] / d[2]; return [eye[0] + d[0] * t, eye[1] + d[1] * t]; }
-  function tap(x, y) { if (!B || !B.ray) return; const p = ground(x, y), e = Roam.HALF - .5; if (!p) return; B.order.go = [clamp(p[0], -e, e), clamp(p[1], -e, e)]; B.mark = { p: B.order.go, t: B.time }; began(); $('view').focus({ preventScroll: true }); }
+  function ground(x, y) { const { at, right, up, back, hx, hy, W, H } = B.ray, u = (x / W * 2 - 1) * hx, v = (1 - y / H * 2) * hy, t = v * up[2] / back[2]; return [at[0] + right[0] * u + up[0] * v - back[0] * t, at[1] + right[1] * u + up[1] * v - back[1] * t]; } // the place on the land under a point of the screen
+  function tap(x, y) { if (!B || !B.ray) return; const p = ground(x, y), e = Roam.HALF - .5; B.order.go = [clamp(p[0], -e, e), clamp(p[1], -e, e)]; B.mark = { p: B.order.go, t: B.time }; began(); $('view').focus({ preventScroll: true }); }
+
+  // the zoom is elastic. What the hand asks for (aim) may go past the limits, but the picture follows it less and less, and springs back once the hand lets go. All in logarithms, so that near and far feel the same
+  function zoom(k) { const z = B.zoom, m = app.calm() ? 0 : 1.2; z.aim = clamp(z.aim + Math.log(k), NEAR - m, FAR + m); }
+  function follow(dt) {
+    const z = B.zoom, cam = app.cam, held = app.pinched; if (cam.zoom !== z.set) z.aim = z.at = Math.log(cam.zoom); // the camera was put back to its start
+    const end = clamp(z.aim, NEAR, FAR); let over = z.aim - end; if (over && !held) { over *= Math.exp(-5 * dt); if (Math.abs(over) < .004) over = 0; z.aim = end + over; }
+    const to = end + Math.sign(over) * STRETCH * (1 - 1 / (1 + .55 * Math.abs(over) / STRETCH)); z.at += (to - z.at) * (1 - Math.exp(-(held ? 40 : 13) * dt)); if (Math.abs(to - z.at) < 1e-4) z.at = to; cam.zoom = z.set = Math.exp(z.at);
+  }
 
   // ---- a body on the map: the pose of its walk, made as large as it is drawn here, and turned the way it goes
   function pose(a, dt, idle) {
@@ -73,20 +82,20 @@ const Prowl = (() => {
 
   function frame(dt) {
     const b = B, w = b.w; b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
-    Roam.step(w, dt, b.order); paint(dt);
+    Roam.step(w, dt, b.order); follow(dt); paint(dt);
   }
   function paint(dt) {
-    const b = B, w = b.w, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, cam = app.cam; cam.pitch = clamp(cam.pitch, .62, 1.45); cam.zoom = clamp(cam.zoom, .22, 2.2); const { yaw, pitch } = cam, tx = LINE * Math.max(asp, 1), ty = tx / asp, base = (asp < 1 ? 15 : 17) / 2 / LINE, dist = base * cam.zoom;
+    const b = B, w = b.w, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = (asp < 1 ? WIDE : TALL) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp; // hx and hy: half the width and height of the picture, in cells
     const f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
-    b.ray = { eye: at.map((q, i) => q + back[i] * dist), right, up, back, tx, ty, W, H }; const far = [[0, 0], [W, 0], [0, H], [W, H]].map(p => ground(...p)).reduce((m, p) => Math.max(m, p ? Math.hypot(p[0] - at[0], p[1] - at[1]) : 70), 0), dark = $('stage').dataset.ui === 'dark', L0 = app.base();
+    b.ray = { at, right, up, back, hx, hy, W, H }; const far = Math.hypot(hx, hy / sp) /* from the middle to a corner, over the land */, dark = $('stage').dataset.ui === 'dark', L0 = app.base();
     // the style of the viewer, on a plain without anything on it
     const L = { ...L0, bg: 0, bgA: L0.groundCol.map((g, i) => dark ? L0.bgA[i] : lerp(g, L0.bg === 4 ? g : 1, L0.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, ao: 0, vignette: Math.min(L0.vignette, .12), bloom: Math.min(L0.bloom, .5), inkWidth: L0.inkWidth * .62, motion: L0.motion }, senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
-    const spot = p => { const q = p.map((v, i) => v - b.ray.eye[i]), z = -(q[0] * back[0] + q[1] * back[1] + q[2] * back[2]); if (z < .1) return [-1e9, 0]; return [(q[0] * right[0] + q[1] * right[1]) / z / tx * W / 2 + W / 2, H / 2 - (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) / z / ty * H / 2, z]; }, size = c => W / 2 / tx / Math.max(.1, spot([c.x, c.y, c.alt])[2] || .1); // where a point is on the screen, and how long a cell is there
+    const u = W / 2 / hx, spot = p => { const q = p.map((v, i) => v - at[i]); return [W / 2 + u * (q[0] * right[0] + q[1] * right[1]), H / 2 - u * (q[0] * up[0] + q[1] * up[1] + q[2] * up[2])]; }; // how long a cell is on the screen, and where a point is
     const cast = []; b.view = []; for (const a of b.all) {
-      const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const u = size(c), [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
+      const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
       if (shown || seen) pose(a, dt, L.motion); b.view.push(a); if (shown) cast.push({ slot: slot(a, c.size * u * app.dots()), bones: a.bones });
     }
-    const wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0] }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: Math.max(.08 * dist, dist - far * cp - 7), far: dist + far * cp + 7, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol } } }, L, cast);
+    const wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - 7, far: dist + far * cp + 7, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol } } }, L, cast);
     const [g] = app.layer(), P = p => R.project(p, W, H), unit = p => { const q = P(p), r = P([p[0] + right[0], p[1] + right[1], p[2] || 0]); return Math.hypot(r[0] - q[0], r[1] - q[1]); }; cues({ g, W, H, P, unit, dark, on, senses, dt, sp });
   }
 
@@ -120,7 +129,7 @@ const Prowl = (() => {
   const zone = (g, P, x, y, pts) => { g.beginPath(); pts.forEach(([a, r], i) => { const q = P([x + Math.cos(a) * r, y + Math.sin(a) * r, 0]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
 
   function cues({ g, W, H, P, unit, dark, on, senses, dt, sp }) {
-    const b = B, w = b.w, me = w.me, d = +dark, ink = k => INK[k][d], flat = lerp(1, sp, .7), hd = Roam.head(me); g.lineJoin = g.lineCap = 'round';
+    const b = B, w = b.w, me = w.me, d = +dark, ink = k => INK[k][d], flat = sp, hd = Roam.head(me); g.lineJoin = g.lineCap = 'round';
     // where it is walking to
     if (b.order.go) { const p = b.order.go, q = P([p[0], p[1], 0]), u = unit([p[0], p[1], 0]), k = 1 + .5 * (1 - out((b.time - b.mark.t) / .35)); g.strokeStyle = ink('text'); g.globalAlpha = .55; g.lineWidth = 1.6; g.beginPath(); g.ellipse(q[0], q[1], .34 * u * k, .34 * u * k * flat, 0, 0, TAU); g.moveTo(q[0] + 2, q[1]); g.arc(q[0], q[1], 2, 0, TAU); g.stroke(); }
     const only = senses && (b.solo || Object.keys(w.senses).length === 1 && Object.keys(w.senses)[0]), s = only && w.senses[only]; if (s && only !== 'touch') { // one sense alone: how far it reaches, for something of middling strength
@@ -151,7 +160,7 @@ const Prowl = (() => {
   }
 
   return {
-    sync, leave, get on() { return !!B; }, get now() { return B; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, choose(id) { chosen = id; sync(); },
+    sync, leave, get on() { return !!B; }, get now() { return B; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, B.ray.W, B.ray.H) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
     init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
   };

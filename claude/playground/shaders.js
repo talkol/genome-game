@@ -40,7 +40,7 @@ void main(){vec3 P,N;skin(P,N);vLips=lips;vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat
 
   const surfFS = HEAD + NOISE + `
 in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap; in vec3 vLips;
-uniform sampler2D uMarkTex; uniform float uR,uScale,uSelf,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
+uniform sampler2D uMarkTex; uniform float uFlat,uR,uScale,uSelf,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 // lines below one pixel stop shrinking and fade instead, so they never break into dots
 float lu(){return max(uLine,.8);}
@@ -141,10 +141,10 @@ void main(){
   if(kind==4.){ // eye: axis, up, side in k,s,part
     float c=k,r=acos(clamp(c,-1.,1.));bool hunter=vK.z>.5;float iris=inside(.92-r),pu=hunter?inside(1.-length(vec2(vB.x*5.2,vA.z*1.75))) : inside(.6-r);float ray=.85+.3*h1(vec3(floor(atan(vA.z,vB.x)*14.),1.,2.));
     vec3 base=hunter?vec3(.2,.12,.12):vec3(.11,.08,.1);alb=mix(base,vC*ray*(1.15-.5*smoothstep(.4,.92,r)),iris);alb=mix(alb,vec3(.05,.035,.06),pu*step(0.,c));gloss=vK.x;ink=0.;}
-  vec3 N=normalize(vN);if(dot(N,-vP)<0.)N=-N;
+  vec3 N=normalize(vN),toEye=uFlat>.5?vec3(0,0,1):-vP;if(dot(N,toEye)<0.)N=-N;
   if(uRelief>.01&&skinny&&!web){float bh=hgt+(vK.w*.5+.12)*fb(q*(flesh?22.:14.))*uR*.012;vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2);N=normalize(abs(det)*N-uRelief*clamp(gr/max(abs(det),1e-20),-1.2,1.2)*abs(det));}
   if(kind==6.){float bh=organ(vK.z,normalize(vec3(k,s,part)),max(vE.w,.5),vI.y,alb,gloss)*rad/max(vE.w,.5);vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2);N=normalize(N-min(uRelief*2.,1.6)*clamp(gr/max(abs(det),1e-20),-1.1,1.1));}
-  float fres=1.-max(dot(N,normalize(-vP)),0.);
+  float fres=1.-max(dot(N,normalize(toEye)),0.);
   if(uXray<.01&&skinny&&!web&&!blade&&vK.y>=.3)alpha=mix(alpha,1.-.25*vK.y,smoothstep(.35,1.,fres));
   if(uXray>.01&&skinny){alpha=mix(alpha,(kind==4.?.5:.10+.6*fres*fres),uXray);}
   if(uSil>.5)alpha=1.;
@@ -183,7 +183,7 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
-uniform float uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
+uniform float uFlat,uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
 uniform vec2 uGo,uSun;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
@@ -247,7 +247,7 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   if(uBg==3){float y=u.y-uPitch*.12;vec3 c=mix(uBgB,uBgA,smoothstep(.05,.75,y));return c*(1.08-.35*dot(p,p));}
   return uBgA;}
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
-  vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*z,-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=normalize(-vp);
+  vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*(uFlat>.5?uCam:z),-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=uFlat>.5?vec3(0,0,1):normalize(-vp);
   float nl=dot(n,uL);bool web=kind==3.;if(web)nl=abs(nl)*.75+.25;
   float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;float ww=fb(P/uR*6.)-.5;
   float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);t+=(ww*.1+(fb(P/uR*17.)-.5)*.05)*step(.5,uBands);
@@ -302,11 +302,11 @@ vec4 blades(vec3 rd,float far,float body,out float shown){shown=0.;bool wide=uWi
 void main(){
   vec4 a1=texture(uA1,uv),b1=uClear>.5?texture(uB1,uv):vec4(0,0,9,0);float ao=0.;vec2 px=1./uRes;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)ao+=texture(uAO,uv+vec2(i,j)*px*2.2).r;ao/=9.;
   // ground: cast shadow, pebbles and scratches. On land (uEarth) there is more of it and it reaches further, on patches of darker earth with fine grit
-  vec3 rd=normalize(mat3(uInvV)*vec3((uv*2.-1.)*uTan,-1.));float tone=1.,rim=1e3;bool place=uBg==1||uBg==4,under=a1.z<5.;
-  if(place&&!under&&min(uGround,1.)*1.5>=1.&&rd.z<-.01&&uEye.z>uGz){vec2 g=(uEye.xy+rd.xy*(uGz-uEye.z)/rd.z-uCtr.xy)/uR;float r=length(g);under=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4))<2.05;} // well inside the ground of a place
-  float open=1.;if(uBg==2&&rd.z<-.001&&uEye.z>uGz)open-=min(uGround,1.)*smoothstep(3.3,2.5,length(uEye.xy+rd.xy*(uGz-uEye.z)/rd.z-uCtr.xy)/uR/mix(1.,2.4,step(1.5,uWide))); // the ground of the night is solid: the lights that drift in the air and the shafts of light do not show through it
+  vec3 rd=normalize(mat3(uInvV)*vec3(uFlat>.5?vec2(0):(uv*2.-1.)*uTan,-1.)),eye=uFlat>.5?uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0):uEye;float tone=1.,rim=1e3;bool place=uBg==1||uBg==4,under=a1.z<5.;
+  if(place&&!under&&min(uGround,1.)*1.5>=1.&&rd.z<-.01&&eye.z>uGz){vec2 g=(eye.xy+rd.xy*(uGz-eye.z)/rd.z-uCtr.xy)/uR;float r=length(g);under=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4))<2.05;} // well inside the ground of a place
+  float open=1.;if(uBg==2&&rd.z<-.001&&eye.z>uGz)open-=min(uGround,1.)*smoothstep(3.3,2.5,length(eye.xy+rd.xy*(uGz-eye.z)/rd.z-uCtr.xy)/uR/mix(1.,2.4,step(1.5,uWide))); // the ground of the night is solid: the lights that drift in the air and the shafts of light do not show through it
   vec3 c=under?uGroundCol:bg(uv,open);
-  if(uGround>.01&&rd.z<-.01&&uEye.z>uGz){float t=(uGz-uEye.z)/rd.z;vec3 G=uEye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
+  if(uGround>.01&&rd.z<-.01&&eye.z>uGz){float t=(uGz-eye.z)/rd.z;vec3 G=eye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g),edge=(fb2(g*vec2(9.,9.))-.5);float up=smoothstep(.015,.1,-rd.z);
     vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
     if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uBg==1?desert():uGroundCol;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:smoothstep(.42,.6,s+edge*.35);m*=up*uGround;float con=uBands<.5?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));

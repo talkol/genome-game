@@ -144,7 +144,7 @@
   const step = d => { const L = Breeding.find(S.id) ? Breeding.list : DATA, i = L.findIndex(x => x.id === S.id); show(L[(i + d + L.length) % L.length].id); }; // arrows walk the library, or the creatures bred so far
 
   // ---- a battle borrows the stage: it brings its own bodies, and draws them with the style, the camera and the pace of the viewer
-  let guest = null; const home = () => { cam = { yaw: 0, pitch: .13, zoom: 1, px: 0, py: 0, ...(guest && guest.view) }; vel = [0, 0]; }; // it can also bring view: where the camera starts, and tap: what a tap on the picture does
+  let guest = null; const home = () => { cam = { yaw: 0, pitch: .13, zoom: 1, px: 0, py: 0, ...(guest && guest.view) }; vel = [0, 0]; }; // it can also bring view: where the camera starts, tap: what a tap on the picture does, and zoom: then it is a map, which sees to its own zoom, and where a drag turns the view and does nothing else
   function enter(g) { showDna(false, true); for (const [k] of MENU) if (S[k]) panel(k, false); menu(false); rested(); guest = g; home(); size(); touch(); }
   function leave(to = 'battle') { guest = null; panel(to, true); rested(); resetCam(); size(); refit(); touch(); }
   function layer() { const v = $('view'), f = $('fx'), d = Math.min(devicePixelRatio || 1, 2), W = v.clientWidth, H = v.clientHeight, w = Math.round(W * d), h = Math.round(H * d); if (f.width !== w || f.height !== h) { f.width = w; f.height = h; } const g = f.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); return [g, W, H]; } // the flat drawing over the picture, wiped clean
@@ -187,20 +187,20 @@
   }
 
   // ---- camera input
-  let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0, press = null;
+  let vel = [0, 0]; const pts = new Map(); let pinch = null, tap = 0, press = null, swept = 0; const map = () => !!(guest && guest.zoom), zoom = k => { if (map()) guest.zoom(k); else cam.zoom *= k; };
   function input() {
     const c = $('view'), lim = () => { cam.pitch = Math.min(1.5, Math.max(guest ? .02 : -1.3, cam.pitch)); cam.zoom = Math.min(2.6, Math.max(.12, cam.zoom)); cam.px = Math.min(2.5, Math.max(-2.5, cam.px)); cam.py = Math.min(2.5, Math.max(-2.5, cam.py)); touch(); };
     const pan = (dx, dy) => { const h = c.clientHeight / 2; cam.px += dx / h; cam.py -= dy / h; };
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vel = [0, 0]; pinch = null; if (pts.size === 1) { const n = performance.now(); press = [e.clientX, e.clientY, n]; if (guest && guest.tap) tap = 0; else if (n - tap < 300) { guest ? home() : resetCam(); lim(); tap = 0; } else tap = n; } else press = null; });
     c.addEventListener('pointermove', e => {
       const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; if (Math.abs(dx) + Math.abs(dy) > 3) tap = 0; if (press) { if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > (e.pointerType === 'mouse' ? 4 : 9)) press = null; else if (guest && guest.tap) return; } p[0] = e.clientX; p[1] = e.clientY;
-      if (pts.size === 1) { if (e.shiftKey || e.buttons & 6) pan(dx, dy); else { const k = Math.min(1, cam.zoom * 1.3); cam.yaw -= dx * .0085 * k; cam.pitch += dy * .0075 * k; vel = [-dx * .0085 * k, dy * .0075 * k]; } }
-      else { const [a, b] = [...pts.values()], q = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { cam.zoom *= pinch[0] / Math.max(q[0], 1); pan(q[1] - pinch[1], q[2] - pinch[2]); } pinch = q; }
+      swept = performance.now(); if (pts.size === 1) { if (map()) { cam.yaw -= dx * .0085; vel = [-dx * .0085, 0]; } else if (e.shiftKey || e.buttons & 6) pan(dx, dy); else { const k = Math.min(1, cam.zoom * 1.3); cam.yaw -= dx * .0085 * k; cam.pitch += dy * .0075 * k; vel = [-dx * .0085 * k, dy * .0075 * k]; } }
+      else { const [a, b] = [...pts.values()], q = [Math.hypot(a[0] - b[0], a[1] - b[1]), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { zoom(pinch[0] / Math.max(q[0], 1)); if (!map()) pan(q[1] - pinch[1], q[2] - pinch[2]); } pinch = q; vel = map() ? [0, 0] : vel; }
       lim();
     });
-    const up = e => { pts.delete(e.pointerId); pinch = null; if (still) vel = [0, 0]; }; c.addEventListener('pointerup', e => { if (press && guest && guest.tap && !e.button && performance.now() - press[2] < 600) { const r = c.getBoundingClientRect(); guest.tap(e.clientX - r.left, e.clientY - r.top); } press = null; up(e); }); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('wheel', e => { e.preventDefault(); cam.zoom *= Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .0022); lim(); }, { passive: false });
-    c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => cam.zoom *= .88, '=': () => cam.zoom *= .88, '-': () => cam.zoom *= 1.13, 0: guest ? home : resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
+    const up = e => { pts.delete(e.pointerId); pinch = null; if (still || map() && performance.now() - swept > 90) vel = [0, 0]; }; c.addEventListener('pointerup', e => { if (press && guest && guest.tap && !e.button && performance.now() - press[2] < 600) { const r = c.getBoundingClientRect(); guest.tap(e.clientX - r.left, e.clientY - r.top); } press = null; up(e); }); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .0022)); lim(); }, { passive: false });
+    c.addEventListener('keydown', e => { const k = { ArrowLeft: () => cam.yaw += .12, ArrowRight: () => cam.yaw -= .12, ArrowUp: () => cam.pitch += .1, ArrowDown: () => cam.pitch -= .1, '+': () => zoom(.88), '=': () => zoom(.88), '-': () => zoom(1.13), 0: guest ? home : resetCam }[e.key]; if (k) { e.preventDefault(); k(); lim(); } });
   }
 
   // ---- drawing loop with resolution that adapts to the device
@@ -238,7 +238,7 @@
   function closeCmp() { ctok++; busy = false; $('cmp').hidden = true; size(); refit(); touch(); }
 
   // ---- panels
-  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['senses', 'Senses', 'Notice what a creature notices'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle', 'senses'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
+  const MENU = [['left', 'Creatures', 'Library and pasted genomes'], ['breed', 'Breeding', 'Cross two genomes or mutate one'], ['learn', 'Learning', 'Find out what a body can do'], ['battle', 'Battle', 'Let two creatures fight'], ['senses', 'Senses', 'Explore what a creature senses'], ['right', 'Rendering', 'Drawing style, line, light and colour']], side = ['left', 'breed', 'learn', 'battle', 'senses'], other = { ...Object.fromEntries(side.map(k => [k, side.filter(o => o !== k)])), right: [] };
   function panel(k, on) { if (on) for (const [o] of MENU) if (o !== k && S[o] && (phone.matches || other[k].includes(o))) panel(o, false); S[k] = on; $(k).hidden = !on; Sheet.reset($(k)); if (on) Sheet.fit($(k)); $('menu').querySelector(`[data-k=${k}]`).setAttribute('aria-checked', on); if (on && k === 'breed') Breeding.open(); if (on && k === 'learn') Learning.sync(); if (on && k === 'battle') Battle.open(); if (on && k === 'senses') Prowl.open(); touch(); }
   function menu(on) { $('menu').hidden = !on; $('b-menu').setAttribute('aria-expanded', on); }
   function buildMenu() {
@@ -283,7 +283,7 @@
     if (!find(S.id)) S.id = 'c-reedwalker';
     Learning.init({ current: () => cur, thumb, fresh, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
     Battle.init({ current: () => S.id, own: () => { const id = Breeding.adopt(cur), p = Breeding.find(id); if (!p.img) snap(p).then(i => { p.img = i; Battle.sync(); Breeding.sync(); buildList(); }); return id; }, find: id => find(id), all: () => [...DATA, ...Breeding.list], fill, thumb, plain, adopt, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
-    Prowl.init({ record: () => cur, current: () => S.id, find: id => find(id), fill, thumb, plain, enter, leave: () => leave('senses'), layer, draw: drawCast, veil, touch, wait, fresh, calm: () => still, dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8 }), get cam() { return cam; }, get renderer() { return R; } });
+    Prowl.init({ get pinched() { return pts.size > 1; }, record: () => cur, current: () => S.id, find: id => find(id), fill, thumb, plain, enter, leave: () => leave('senses'), layer, draw: drawCast, veil, touch, wait, fresh, calm: () => still, dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8 }), get cam() { return cam; }, get renderer() { return R; } });
     buildSettings(); buildChips(); buildList(); wire(); const roomy = !phone.matches; if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); if (s && s.breed && roomy) panel('breed', true); if (s && s.learn && roomy) panel('learn', true); if (s && s.battle && roomy) panel('battle', true); if (s && s.senses && roomy) panel('senses', true); if (s && s.right && roomy) panel('right', true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
