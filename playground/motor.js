@@ -45,6 +45,7 @@ const Motor = (() => {
       B.r[i] = sum(a.map(q => Math.sqrt(q[0] * q[1]))) / 5; e.hard = clamp((t.shell * 1.6 + t.bone * .9) * (.7 + .6 * t.dense), 0, 1); e.flat = Math.max(...e.w) / Math.max(...e.h); B.det[i] = Math.sign(dot(cross(e.F.slice(0, 3), e.F.slice(3, 6)), e.F.slice(6, 9)));
       if (P) { const f = P.F, T = [f[0], f[3], f[6], f[1], f[4], f[7], f[2], f[5], f[8]]; B.RF.set(Gn.mul(T, e.F), 9 * i); B.RP.set(Gn.app(T, sub(e.p, P.p)), 3 * i); } else { B.RF.set(e.F, 9 * i); B.RP.set(e.p, 3 * i); }
     });
+    const amount = ks => sum(E.map((e, i) => sum(ks.map(k => e.t[k] * DENSE[k] * (k === 'bone' || k === 'shell' ? 1 + .4 * e.t.dense : 1))) * B.vol[i])), made = [['muscle'], ['fat'], ['bone', 'shell'], ['wall']].map(amount); B.made = made.map(v => v / (sum(made) || 1)); // what it is made of, as shares of what isn't water or air
     B.M = sum([...B.m]); const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; E.forEach((e, i) => { for (const p of [e.p, e.q]) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a] - B.r[i]); hi[a] = Math.max(hi[a], p[a] + B.r[i]); } });
     B.lo = lo; B.hi = hi; B.size = Math.max(...hi.map((h, a) => h - lo[a])); B.com = [0, 1, 2].map(a => sum(E.map((e, i) => B.m[i] * (e.p[a] + e.q[a]) / 2)) / B.M);
 
@@ -605,7 +606,7 @@ const Motor = (() => {
     const store = sum(B.has('store').map(o => +o.I.body.vol * (o.I.spec.dense ?? .5))), heart = sum(B.has('heart').map(o => o.I.body.vol * o.I.body.eff * (.6 + .4 * ((o.I.spec.press ?? .5) + (o.I.spec.rate ?? .5))))), air = Math.max(B.breath.water, B.breath.land);
     return { stamina: +clamp(1 + 1.1 * (B.muscle / B.M - .33) + .35 * Math.min(.6, store), .7, 1.4).toFixed(2), recovery: +clamp(Math.pow((1 + .3 * Math.log10(Math.max(.1, air) / 5)) * Math.pow(Math.max(.002, heart) / .065, .25), .6), .7, 1.25).toFixed(2) };
   }
-  function trait(B) { return { mass: fig(B.M), length: fig(B.size), legs: B.legs.length, gills: B.gills, lungs: B.lungs, muscle: pct(B.muscle / B.M), armour: pct(sum(B.E.map((e, i) => e.hard * B.r[i] * e.L)) / sum(B.E.map((e, i) => B.r[i] * e.L))), weak: weakness(B), ...vigour(B) }; }
+  function trait(B) { return { mass: fig(B.M), length: fig(B.size), legs: B.legs.length, gills: B.gills, lungs: B.lungs, muscle: pct(B.muscle / B.M), armour: pct(sum(B.E.map((e, i) => e.hard * B.r[i] * e.L)) / sum(B.E.map((e, i) => B.r[i] * e.L))), weak: weakness(B), made: B.made, ...vigour(B) }; }
 
   function* learn(text, opt = {}) {
     const seed = hash(text) + (opt.seed || 0) * 7919 | 0, r = random(seed), B = analyse(text), G = goals(B), S = B.size, moves = [], failed = []; let trials = 0; const count = G => { for (const k in G) { const f = G[k].test; G[k].test = g => { trials++; return f(g); }; } }; count(G);

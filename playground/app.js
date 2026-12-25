@@ -62,7 +62,7 @@
     const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
     const bred = d => !!d.gen, mine = Breeding.list; // the library first. What was bred comes last: it can become very long
     for (const d of [...DATA, ...mine.filter(d => !bred(d)), ...mine.filter(bred)]) { const t = d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
-    for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); if (note) b.append(el('small', { textContent: note(d) })); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
+    for (const [t, items] of g) box.append(el('h3', { textContent: t }), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); if (note) b.append(el('small', {}, ...[note(d)].flat())); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
   const buildList = () => fill($('list'), $('find').value, S.id, id => show(id));

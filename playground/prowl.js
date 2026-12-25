@@ -58,7 +58,7 @@ const Prowl = (() => {
       const D = s.dist ||= 6 * s.big, m = [1e9, -1e9, 1e9, -1e9]; for (const [x, y, z] of P) { const u = (x + s.pan[0]) / tx / (D - z), w = (y + s.pan[1]) / ty / (D - z); m[0] = Math.min(m[0], u); m[1] = Math.max(m[1], u); m[2] = Math.min(m[2], w); m[3] = Math.max(m[3], w); }
       const a = X - (m[0] + m[1]) / 2, c = Y - (m[2] + m[3]) / 2; s.dist = Math.max(top + s.big, D * Math.max((m[1] - m[0]) * W / b.width / 1.8, (m[3] - m[2]) * H / b.height / 1.76) ** .5); s.pan[0] += a * tx * (D - top); s.pan[1] += c * ty * (D - top); go = Math.abs(a) + Math.abs(c) + Math.abs(s.dist / D - 1) > .002;
     }
-    const dist = s.dist * zoom; app.draw({ cam: { yaw, pitch, dist, at: [0, 0, 0], pan: s.pan.map(v => v * zoom) }, opt: { full: s.dist, scale: s.body.radius, base: [0, 0, s.body.center[2] - g], reach: 1.1 * s.big, near: Math.max(.03 * dist, dist - 1.4 * s.big), far: dist + 1.6 * s.big, ...more.opt } }, L, [{ slot: s.slot, bones: s.bones, ...more.item }, ...(more.cast || [])]); return app.layer();
+    const dist = s.dist * zoom; app.draw({ cam: { yaw, pitch, dist, at: [0, 0, 0], pan: s.pan.map(v => v * zoom) }, opt: { full: s.dist, scale: s.body.radius, base: [0, 0, s.body.center[2] - g], reach: 1.1 * s.big, near: more.opt && more.opt.soil ? .1 * dist /* the land in front of it hides what is below */ : Math.max(.03 * dist, dist - 1.4 * s.big), far: dist + 1.6 * s.big, ...more.opt } }, L, [{ slot: s.slot, bones: s.bones, ...more.item }, ...(more.cast || [])]); return app.layer();
   }
   function ready(go) { S.go = go; $('pi').dataset.ready = ''; if (document.activeElement === $('pi-name')) $('pi-next').focus({ preventScroll: true }); }
   function on() { if (S && S.go) { const go = S.go; S.go = null; go(); } }
