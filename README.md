@@ -2,7 +2,7 @@
 
 The game, served by GitHub Pages at https://genome.land/ (the file `CNAME` holds the domain, so keep it). The old address, https://talkol.github.io/genome-game/, redirects there.
 
-- `index.html`, `planet.js`, `letters.js`, `title.js`: the title screen with the main menu
+- `index.html`, `planet.js`, `letters.js`, `intro.js`, `title.js`: the title screen with the main menu. **Play** shows the intro (`intro.js`), which draws its forest and Mother with the files in `playground/`
 - `playground/`: the 3D creature viewer, directly in this directory (its `index.html` is the viewer). Creatures can be bred, and learn named moves: open the menu, choose **Learning**, then **Learn from scratch**. **Senses** lets you lead one over a map and notice the others the way it does. **Mother** grows what you breed out of a store of biomass, and takes bodies back. **Biomes** lets you walk through a place of the game, so far the forest floor
 - `404.html`: what an unknown address shows. It also sends old links under `/claude/` to the same page without it
 

@@ -1,4 +1,5 @@
 'use strict';
+const Title = {}; // what the intro (intro.js) uses of the picture. It stays empty where there is none
 { // the menu, which works without the picture
   const $ = i => document.getElementById(i), items = [...document.querySelectorAll('#menu li>*')];
   const mark = '<svg viewBox="0 0 20 24" aria-hidden="true"><path d="M3 2C10 6 10 18 3 22 6 17 6 7 3 2ZM11 2C18 6 18 18 11 22 14 17 14 7 11 2Z"/></svg>';
@@ -10,9 +11,16 @@
   });
   choose(0);
   const credits = on => { $('credits').hidden = !on; $('menu').hidden = on; $('say').textContent = ''; (on ? $('back') : $('to-credits')).focus({ preventScroll: true }); };
-  $('play').onclick = () => { $('say').textContent = 'The game isn’t ready to play yet.'; };
+  // Play: the menu fades out, the intro runs, and then the picture is cut to black, because there is no game yet
+  const away = on => { document.body.classList.toggle('away', on); $('deck').inert = on; }, dark = on => { document.body.classList.toggle('dark', on); document.querySelector('meta[name=theme-color]').content = on ? '#000000' : '#1c1629'; };
+  const soon = () => { dark(true); $('soon').hidden = false; $('home').focus({ preventScroll: true }); };
+  const home = () => { dark(false); $('soon').hidden = true; away(false); if (Title.again) Title.again(); choose(0); $('play').focus({ preventScroll: true }); };
+  $('play').onclick = () => { away(true); Intro.play(soon); };
+  $('skip').onclick = () => Intro.stop(); $('home').onclick = home;
   $('to-credits').onclick = () => credits(true); $('back').onclick = () => credits(false);
   addEventListener('keydown', e => {
+    if (!$('soon').hidden) { if (e.key === 'Escape') home(); return; }
+    if (Intro.on) { if (e.key === 'Escape') Intro.stop(); return; }
     if (!$('credits').hidden) { if (e.key === 'Escape') credits(false); return; }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step) { e.preventDefault(); choose(at + step); items[at].focus({ preventScroll: true }); }
@@ -21,7 +29,7 @@
 }
 { // the picture
   const view = document.getElementById('view'), sky = document.getElementById('sky');
-  const gl = view.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  const gl = view.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
   const still = matchMedia('(prefers-reduced-motion:reduce)');
   const program = (vs, fs) => {
     const p = gl.createProgram();
@@ -79,20 +87,22 @@
       });
     };
     const sun = [-.56, .52, .645], front = [-.44, .62, .65];
-    const draw = (t, moving) => {
-      const ms = place(t, moving);
-      const each = (mode, line) => { gl.uniform1i(L.u.uMode, mode); gl.uniform1f(L.u.uLine, line); letters.forEach((l, i) => { gl.uniformMatrix4fv(L.u.uM, false, ms[i]); gl.uniform1f(L.u.uSeed, l.k); gl.bindVertexArray(shapes[l.c].vao); gl.drawElements(gl.TRIANGLES, shapes[l.c].n, gl.UNSIGNED_SHORT, 0); }); };
+    // trip: the intro is on its way to the planet. r, x, y: how large the planet is by now and where, clock: its own time, fly: moves a letter, or null once they are all gone
+    const draw = (t, moving, trip) => {
+      const ms = place(t, moving), cast = trip && !trip.fly ? [] : letters, r = trip ? trip.r : R, ox = trip ? trip.x : cx, oy = trip ? trip.y : cy; if (trip && trip.fly) letters.forEach((l, i) => { ms[i] = trip.fly(l, ms[i]); });
+      const each = (mode, line) => { gl.uniform1i(L.u.uMode, mode); gl.uniform1f(L.u.uLine, line); cast.forEach((l, i) => { gl.uniformMatrix4fv(L.u.uM, false, ms[i]); gl.uniform1f(L.u.uSeed, l.k); gl.bindVertexArray(shapes[l.c].vao); gl.drawElements(gl.TRIANGLES, shapes[l.c].n, gl.UNSIGNED_SHORT, 0); }); };
       const lens = g => { gl.uniform2f(g.u.uRes, w, h); gl.uniform2f(g.u.uC, cx, cy); gl.uniform1f(g.u.uS, S); gl.uniform1f(g.u.uD, FAR); };
       // the letters as a shadow
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, mw, mh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       gl.useProgram(L.p); lens(L); gl.uniform3fv(L.u.uL, front); gl.uniform1f(L.u.uPx, px); each(1, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       // space and the planet
-      gl.useProgram(P.p); gl.uniform2f(P.u.uRes, w, h); gl.uniform2f(P.u.uC, cx, cy); gl.uniform1f(P.u.uR, R); gl.uniform1f(P.u.uT, t); gl.uniform1f(P.u.uPx, px); gl.uniform3fv(P.u.uL, sun);
-      const wide = w / 2 > R * 1.75, mr = R * (wide ? .135 : .105), mx = wide ? 1.40 : .80, my = wide ? .80 : 1.02;
-      gl.uniform1f(P.u.uMr, mr); gl.uniform2f(P.u.uM0, cx + mx * R, cy + my * R); gl.uniform2f(P.u.uM1, cx + mx * R + mr * 1.75, cy + my * R - mr * .75);
+      gl.useProgram(P.p); gl.uniform2f(P.u.uRes, w, h); gl.uniform2f(P.u.uC, ox, oy); gl.uniform1f(P.u.uR, r); gl.uniform1f(P.u.uT, trip ? trip.clock : t); gl.uniform1f(P.u.uPx, px); gl.uniform3fv(P.u.uL, sun);
+      const wide = w / 2 > R * 1.75, mr = r * (wide ? .135 : .105), mx = wide ? 1.40 : .80, my = wide ? .80 : 1.02;
+      gl.uniform1f(P.u.uMr, mr); gl.uniform2f(P.u.uM0, ox + mx * r, oy + my * r); gl.uniform2f(P.u.uM1, ox + mx * r + mr * 1.75, oy + my * r - mr * .75);
       gl.uniform4f(P.u.uQuiet, ...quiet); gl.uniform1i(P.u.uMask, 0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3);
       // the letters: first their ink outline, then the letters
+      if (!cast.length) return;
       gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(L.p); lens(L);
       gl.cullFace(gl.FRONT); each(2, 2.6 * px); gl.cullFace(gl.BACK); each(0, 0);
       gl.disable(gl.CULL_FACE); gl.useProgram(W.p); lens(W); gl.uniform1f(W.u.uT, moving ? t : 0); gl.uniformMatrix4fv(W.u.uM, false, ms[letters.findIndex(l => l.c === 'O')]); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -100,14 +110,17 @@
 
     let t0 = 0, last = 0, slow = 0, seen = 0, asked = 0;
     const tick = now => {
-      asked = 0; const moving = !still.matches; t0 ||= now; const dt = now - last; last = now;
+      asked = 0; if (Title.guest) { Title.guest(now); return ask(); } // the intro draws instead
+      const moving = !still.matches; t0 ||= now; const dt = now - last; last = now;
       if (moving) { lookX += (aimX - lookX) * .06; lookY += (aimY - lookY) * .06; if (dt < 250 && now - t0 > 1500) { slow += dt; if (++seen === 40) { if (slow / seen > 34 && q > .55) { q *= .8; layout(); } slow = seen = 0; } } } // below 30 frames a second it draws fewer pixels
       draw(moving ? (now - t0) / 1000 : 0, moving); if (moving) ask();
     };
     const ask = () => { asked ||= requestAnimationFrame(tick); };
     new ResizeObserver(() => { layout(); ask(); }).observe(sky); addEventListener('resize', () => { layout(); ask(); }); still.addEventListener('change', ask);
     layout(); ask(); document.body.classList.add('drawn');
+    Object.assign(Title, { gl, program, none, draw, mul, turn, letters, sun, still, FAR, guest: null, size: () => ({ w, h, px, R, cx, cy, S }), time: now => t0 ? (now - t0) / 1000 : 0,
+      coarser() { if (q > .55) { q *= .8; layout(); } }, again() { Title.guest = null; t0 = slow = seen = 0; ask(); } /* back from the intro: the letters come up once more */ });
   };
   if (gl) try { start(); } catch (e) { console.error(e); view.hidden = true; }
-  view.addEventListener('webglcontextlost', () => { document.body.classList.remove('drawn'); view.hidden = true; });
+  view.addEventListener('webglcontextlost', () => { document.body.classList.remove('drawn'); view.hidden = true; if (Intro.on) Intro.stop(); });
 }

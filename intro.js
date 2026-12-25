@@ -1,0 +1,265 @@
+'use strict';
+// The film after Play. A small asteroid flies in from space, past the letters, and falls onto the planet. The view follows it down through the clouds to the first biome, where it crashes and clears the ground. Mother grows from what was inside it.
+// The land and Mother are the real ones, not copies: their code and data are loaded from the playground (NEED), so the film shows the biome as it is there. It ends with the very view that the biome starts with.
+// There are two pictures on top of each other. The one of the title screen (Title in title.js) draws space, the clouds, the asteroid as long as it flies, fire and dust. Under it lies the forest, drawn by the renderer of the playground. The change from one to the other is hidden in the clouds, which last longer if the forest is not ready yet.
+const Intro = (() => {
+  const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t)), $ = id => document.getElementById(id);
+  const dice = seed => { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+
+  // when things happen, in seconds. In the time between full and out nothing but clouds is seen, and there the film waits for the forest
+  const AT = { rock: .55, dive: 1.9, sky: 2.8, cloud: 2.95, full: 4.6, out: 4.8, clear: 6.3, hit: 7, beats: [8.8, 9.6], crack: 10.2, rise: 10.5, open: 12.3, end: 15 };
+  const PATIENCE = 20; // seconds to wait there at most. After that, or if anything goes wrong, the film ends at once
+
+  // ---- the asteroid: an uneven ball in PIECES parts around something that glows
+  const PIECES = 5, STONE = [.43, .37, .49], AMBER = [.98, .62, .16];
+  const hash = (x, y, z) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440662683) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  function noise(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), s = t => t * t * (3 - 2 * t), u = s(x - X), v = s(y - Y), w = s(z - Z), f = (i, j, k) => hash(X + i, Y + j, Z + k); return lerp(lerp(lerp(f(0, 0, 0), f(1, 0, 0), u), lerp(f(0, 1, 0), f(1, 1, 0), u), v), lerp(lerp(f(0, 0, 1), f(1, 0, 1), u), lerp(f(0, 1, 1), f(1, 1, 1), u), v), w); }
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, sub = (a, b) => a.map((v, i) => v - b[i]);
+  // a shape as flora.js of the playground makes them, 16 numbers for each corner: place 3, wind, normal 3, part, colour 3, what it is, u, v, how thick, gloss. 6 is a plain surface, 7 glows
+  function shape(name) { const v = [], ix = []; let part = 0; return { next() { part++; }, put(p, n, c, kind, u, w, wide) { v.push(...p, 0, ...n, part, ...c, kind, u, w, wide, .1); return v.length / 16 - 1; }, quad(a, b, c, d) { ix.push(a, b, c, b, d, c); }, done() { let r = 0, high = 0; for (let i = 0; i < v.length; i += 16) { r = Math.max(r, Math.hypot(v[i], v[i + 1])); high = Math.max(high, v[i + 2]); } return { name, data: new Float32Array(v), index: new Uint32Array(ix), r, high }; } }; }
+  // rows of points that make a surface, each with a normal from its neighbours
+  function sheet(m, rows, cols, at, colour, kind, out) {
+    m.next(); const G = []; for (let i = 0; i <= rows; i++) { const row = []; for (let k = 0; k <= cols; k++) { const p = at(i / rows, k / cols), e = .02, c = clamp(i / rows, .03, .97), a = sub(at(Math.min(1, c + e), k / cols), at(Math.max(0, c - e), k / cols)), b = sub(at(c, k / cols + e), at(c, k / cols - e)); let n = unit(cross(a, b)); const o = out(p); if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) n = n.map(v => -v); row.push(m.put(p, n, colour, kind, i / rows, k / cols, 1)); } G.push(row); }
+    for (let i = 0; i < rows; i++) for (let k = 0; k < cols; k++) m.quad(G[i][k], G[i + 1][k], G[i][k + 1], G[i + 1][k + 1]);
+  }
+  const ROCK = (() => {
+    const flat = Array.from({ length: 9 }, (_, i) => ({ d: unit([hash(i, 3, 1) - .5, hash(i, 3, 2) - .5, hash(i, 3, 3) - .5]), h: .74 + .16 * hash(i, 3, 4) }));
+    const far = d => { let e = 1 + .5 * (noise(d[0] * 1.5 + 4, d[1] * 1.5 + 8, d[2] * 1.5) - .5) + .2 * (noise(d[0] * 4 + 9, d[1] * 4, d[2] * 4 + 3) - .5); for (const { d: q, h } of flat) { const c = d[0] * q[0] + d[1] * q[1] + d[2] * q[2]; if (c * e > h) e = lerp(e, h / c, .85); } return e; };
+    const parts = Array.from({ length: PIECES }, (_, k) => {
+      const m = shape('piece'), a0 = k / PIECES * TAU, wide = TAU / PIECES, mid = a0 + wide / 2, on = (t, g) => { const b = t * Math.PI, d = [Math.cos(g) * Math.sin(b), Math.sin(g) * Math.sin(b), Math.cos(b)], e = far(d); return [d[0] * e, d[1] * e, d[2] * e]; }, home = p => { const C = Math.cos(mid), S = Math.sin(mid); return [C * p[0] + S * p[1], C * p[1] - S * p[0], p[2]]; }; // it lies with its back towards +x, to be turned later
+      sheet(m, 14, 7, (t, u) => home(on(t, a0 + u * wide)), STONE, 6, p => p); // the outside
+      for (const s of [0, 1]) sheet(m, 14, 3, (t, u) => { const p = home(on(t, a0 + s * wide)), k = clamp(u, 0, 1); return [p[0] * k, p[1] * k, p[2] * lerp(.9, 1, k)]; }, AMBER, 7, () => home([Math.cos(a0 + s * wide + (s ? 1 : -1) * Math.PI / 2), Math.sin(a0 + s * wide + (s ? 1 : -1) * Math.PI / 2), 0])); // where it breaks
+      return { ...m.done(), yaw: mid };
+    });
+    const m = shape('core'); sheet(m, 10, 14, (t, u) => { const b = t * Math.PI, g = u * TAU; return [.56 * Math.cos(g) * Math.sin(b), .56 * Math.sin(g) * Math.sin(b), .66 * Math.cos(b)]; }, AMBER, 7, p => p); return { parts, core: m.done() };
+  })();
+  const clod = seed => { const m = shape('clod'); sheet(m, 6, 8, (t, u) => { const b = t * Math.PI, g = u * TAU, d = [Math.cos(g) * Math.sin(b), Math.sin(g) * Math.sin(b), Math.cos(b)], e = .7 + .7 * noise(d[0] * 1.6 + seed, d[1] * 1.6, d[2] * 1.6 + 5); return d.map(v => v * e); }, [.36, .27, .2], 6, p => p); return m.done(); };
+  // the earth that is thrown up around the hole
+  const wall = () => { const m = shape('wall'), line = [[1.35, -.3], [1.62, .16], [1.95, .36], [2.35, .3], [2.9, .1], [3.5, -.12]]; sheet(m, 15, 56, (t, u) => { const g = u * TAU, x = t * (line.length - 1), i = Math.min(line.length - 2, Math.floor(x)), [r, z] = mix(line[i], line[i + 1], x - i), c = Math.cos(g), s = Math.sin(g), a = noise(c * 2.6 + 7, s * 2.6, r * .8), b = noise(c * 7 + 3, s * 7, r * 2.2), R = r * (1 + .3 * (a - .5)) + .25 * (b - .5); return [c * R, s * R, z * (.55 + .9 * a) + .16 * (b - .5) * Math.min(1, z * 6 + .4)]; }, [.35, .26, .19], 6, () => [0, 0, 1]); return m.done(); };
+
+  // ---- what the picture on top draws. Lengths are in its own points, y points up
+  const NOISE = `
+float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y)-.5;}
+float fb(vec2 p){float v=vn(p)*.52;p=mat2(.8,-.6,.6,.8)*p*2.03+7.1;v+=vn(p)*.27;p=mat2(.8,-.6,.6,.8)*p*2.03+3.7;v+=vn(p)*.14;p=mat2(.8,-.6,.6,.8)*p*2.03+1.3;return v+vn(p)*.07;}
+const vec3 INK=vec3(.165,.118,.172);`;
+  // clouds that come towards the eye from uC, in layers: j near 0 is far away, and each grows until it has passed. uIn: how far they have closed, uOut: how far they have opened again, uFire: where the asteroid lights them and how strongly, uDeep: the colour of what lies far off
+  const CLOUD_FS = `#version 300 es
+precision highp float; uniform vec2 uRes,uC; uniform float uT,uIn,uOut,uPx; uniform ivec2 uPart; uniform vec4 uFire; uniform vec3 uDeep; out vec4 o;${NOISE}
+float lobes(vec2 p){vec2 i=floor(p),f=p-i;float d=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y);float h=h2(i+g);vec2 r=g+.14+.72*vec2(h,fract(h*61.7))-f;d=min(d,dot(r,r));}return .42-sqrt(d);} // round heads next to each other
+float mass(vec2 p){return vn(p*.8)*.62+vn(p*1.7+3.)*.22+.30*lobes(p*1.9);}
+void main(){
+  const float N=6.; float m=min(uRes.x,uRes.y),run=uT*1.7,k0=fract(run),id0=floor(run); vec2 v=(gl_FragCoord.xy-uC)/m; o=vec4(0);
+  float g=length(gl_FragCoord.xy-uFire.xy)/uFire.z,fire=exp(-g*g)*uFire.w;
+  for(int j=uPart.y-1;j>=uPart.x;j--){ // from near to far, until nothing can be seen behind them
+    float z=(float(j)+k0)/N,id=float(j)-id0,s=exp2((1.-z)*3.3-.7);
+    float cover=min(clamp(uIn*1.35-.35*z,0.,1.),1.-clamp(uOut*1.9-.9*z,0.,1.)); if(cover<=0.)continue;
+    float th=mix(mix(.62,.07,smoothstep(0.,.62,cover)),mix(-1.2,.07,smoothstep(.16,.5,z)),smoothstep(.55,1.,cover))+1.3*smoothstep(.78,1.,z)+1.3*(1.-smoothstep(0.,.14,z))+.5*fire*smoothstep(.3,.6,z); if(th>.72)continue;
+    vec2 p=v*s*vec2(1.,1.2)+vec2(id*7.31,id*3.17); float n=mass(p)+.11*lobes(p*4.3+9.),d=n-th,w=max(fwidth(n),1e-5),a=smoothstep(0.,1.4*w,d); if(a<=0.)continue;
+    float up=mass(p+vec2(-.10,.17)),lit=n-up; // darker where there is more cloud towards the light
+    vec3 far=mix(vec3(.60,.59,.74),uDeep,uOut),c=mix(far,vec3(.985,.945,.885),smoothstep(.05,.7,z)),dim=mix(far*.90,vec3(.84,.75,.78),smoothstep(.05,.7,z));
+    c=mix(dim,c,smoothstep(-.012,.012,lit+.02));c=mix(c,mix(c,vec3(1),.7),smoothstep(-.012,.012,lit-.085)*.7);
+    c=mix(c,mix(c,vec3(1.,.66,.36),.62),smoothstep(.25,.31,fire+.5*n));c=mix(c,mix(c,vec3(1.,.84,.55),.75),smoothstep(.55,.61,fire+.5*n));
+    c=mix(c,INK,(1.-smoothstep(.5*uPx,1.5*uPx,d/w))*.42*smoothstep(.1,.4,z)); // its line
+    o+=vec4(c*a,a)*(1.-o.a); if(o.a>.995)break;
+  }}`;
+  // one shape at a time, on a rectangle: uAt its middle, uX the length and direction of its first axis for one unit, uBox how far it reaches
+  const FLAT_VS = `#version 300 es
+uniform vec2 uRes,uAt,uX; uniform vec4 uBox; out vec2 q; void main(){q=mix(uBox.xy,uBox.zw,vec2(gl_VertexID&1,gl_VertexID>>1));vec2 p=uAt+uX*q.x+vec2(-uX.y,uX.x)*q.y;gl_Position=vec4(p/uRes*2.-1.,0,1);}`;
+  const FLAT_FS = `#version 300 es
+precision highp float; in vec2 q; uniform int uKind; uniform float uT,uSeed,uAge,uLong,uHeat,uPx; uniform vec2 uX; uniform vec3 uA,uB; out vec4 o;${NOISE}
+float cut(float d){float w=1.1/length(uX);return smoothstep(-w*.6,w*.6,d);} // 1 inside, where d is a length
+float puff(vec2 q){float e=.62-length(q);for(int i=0;i<7;i++){float k=float(i),h=h2(vec2(k,uSeed*97.)),g=h2(vec2(k+9.,uSeed*53.)),a=(k+h*.8)/7.*6.2832+uT*.25*(g-.5);e=max(e,.30+.17*g-length(q-vec2(cos(a),sin(a))*(.52+.16*h)));}return e;}
+void main(){
+  float line=1.5*uPx/length(uX);
+  if(uKind==0){ // the tail. Its unit is the size of the asteroid, which sits at 0. uHeat 0: dust and ice in space, 1: fire
+    float x=q.x,y=q.y,t=clamp(x/uLong,0.,1.),n=vn(vec2(x*.55-uT*9.,y*1.1+uSeed))*2.,k=vn(vec2(x*1.6-uT*15.,y*2.3+uSeed*3.))*2.;
+    float w=mix(1.05,1.62,uHeat)*pow(1.-t,mix(1.25,.72,uHeat))*(1.+(.34*n+.22*k)*smoothstep(0.,.18,t)),d=x<0.?mix(1.05,1.62,uHeat)-length(q*vec2(1.12,1.)):w-abs(y);d-=.35*max(0.,k)*t*uHeat;
+    float a=cut(d);if(a<=0.)discard;vec3 c=mix(vec3(.427,.663,.639),vec3(.925,.447,.341),uHeat);
+    c=mix(c,mix(vec3(.62,.84,.82),vec3(.949,.584,.235),uHeat),cut(d-w*.30));c=mix(c,mix(vec3(.984,.945,.882),vec3(1.,.86,.52),uHeat),cut(d-w*.58));
+    float l=1.-smoothstep(line*.5,line*1.2,d);c=mix(c,INK,l*.75*uHeat);a*=mix(.8*(1.-t),1.,uHeat);o=vec4(c*a,a);return;}
+  if(uKind==1){ // a puff of dust: round heads that run into each other. uA, uB: in the light and in the shade
+    float d=puff(q),a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(puff(q-vec2(-.13,.24))+.02));c=mix(c,mix(uA,vec3(1.,.96,.88),.55),cut(puff(q-vec2(-.30,.52))-.1));
+    c=mix(c,INK,(1.-smoothstep(line*.4,line*1.1,d))*.55);o=vec4(c*a,a);return;}
+  if(uKind==2){ // a burst: rays that shoot out and get thin
+    float r=length(q),g=atan(q.y,q.x),i=g/6.2832*13.+uSeed,f=abs(fract(i)-.5)*2.,h=h2(vec2(floor(i),uSeed+3.)),R=mix(.34,1.,h)*mix(.35,1.,sqrt(uAge)),d=(R*(1.-pow(f,.55))*1.25+.34*(1.-uAge)-r)*mix(.6,1.,1.-uAge)-uAge*uAge*.5;
+    float a=cut(d);if(a<=0.)discard;vec3 c=mix(vec3(.925,.447,.341),vec3(.980,.690,.300),cut(d-.06));c=mix(c,vec3(1.,.96,.86),cut(d-.17));o=vec4(c*a,a);return;}
+  if(uKind==3){float a=uAge;o=vec4(uA*a,a);return;} // one colour over everything
+  float r=length(q),w=.16*(1.-uAge)*(1.+.8*vn(q/max(r,.01)*2.6+uSeed)),d=w-abs(r-.86);float a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(d-w*.45));o=vec4(c*a,a); // a ring that runs outwards
+}`;
+  const ROCK_VS = `#version 300 es
+layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in float c; uniform mat4 uM; uniform vec2 uRes,uAt; uniform float uR,uLine; out vec3 vN; out float vG;
+void main(){vec3 p=(uM*vec4(a,0)).xyz,n=normalize((uM*vec4(b,0)).xyz);vec2 s=uAt+p.xy*uR+normalize(n.xy+1e-5)*min(1.,length(n.xy)*1.6)*uLine;gl_Position=vec4(s/uRes*2.-1.,-p.z*.2+(uLine>0.?.3:0.),1);vN=n;vG=c;}`;
+  const ROCK_FS = `#version 300 es
+precision highp float; in vec3 vN; in float vG; uniform vec3 uL; uniform float uHeat,uLine; out vec4 o; float cut(float a,float x){float w=fwidth(x)*.75+1e-5;return smoothstep(a-w,a+w,x);}
+void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(vN),uL);vec3 c=mix(vec3(.225,.165,.275),vec3(.420,.345,.470),cut(-.05,d));c=mix(c,vec3(.655,.565,.660),cut(.42,d));c=mix(c,vec3(.878,.790,.780),cut(.86,d));
+  c=mix(c,vec3(.98,.55,.30),uHeat*.55*cut(.1,-d+.3));if(vG>.5)c=vec3(1.,.72,.26);o=vec4(c,1);}`;
+  let G = null;
+  function tools() { // the programs above, made when Play is pressed for the first time
+    if (G) return G; const { gl, program } = Title, full = '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}', all = [...ROCK.parts, { ...ROCK.core, yaw: 0 }], v = [], ix = [];
+    for (const s of all) { const o = v.length / 7, C = Math.cos(s.yaw), S = Math.sin(s.yaw), d = s.data, out = s.name === 'core' ? 0 : .035; for (let i = 0; i < d.length; i += 16) { const x = d[i] + out, y = d[i + 1]; v.push(C * x - S * y, S * x + C * y, d[i + 2], C * d[i + 4] - S * d[i + 5], S * d[i + 4] + C * d[i + 5], d[i + 6], d[i + 11] === 7 ? 1 : 0); } for (const i of s.index) ix.push(i + o); }
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); [[3, 0], [3, 12], [1, 24]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, at); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindVertexArray(null);
+    return G = { cloud: program(full, CLOUD_FS), flat: program(FLAT_VS, FLAT_FS), rock: program(ROCK_VS, ROCK_FS), vao, n: ix.length };
+  }
+  const over = on => { const { gl } = Title; gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND); };
+  function clouds(s, part, T, air, fire) {
+    const { gl } = Title, { p, u } = G.cloud, i = clamp((T - AT.cloud) / (AT.full - .1 - AT.cloud), 0, 1), o = clamp((T - AT.out) / (AT.clear - AT.out), 0, 1); if (!i || o === 1) return; gl.useProgram(p); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uC, s.w / 2, s.h * .5); gl.uniform1f(u.uT, air); gl.uniform1f(u.uIn, i); gl.uniform1f(u.uOut, o); gl.uniform1f(u.uPx, s.px); gl.uniform2i(u.uPart, ...part); gl.uniform4f(u.uFire, ...fire); gl.uniform3f(u.uDeep, .56, .65, .60); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3);
+  }
+  function flat(s, kind, at, axis, box, o = {}) {
+    const { gl } = Title, { p, u } = G.flat; gl.useProgram(p); gl.uniform1i(u.uKind, kind); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, ...axis); gl.uniform4f(u.uBox, ...box); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, o.t || 0); gl.uniform1f(u.uSeed, o.seed || 0); gl.uniform1f(u.uAge, o.age || 0); gl.uniform1f(u.uLong, o.long || 1); gl.uniform1f(u.uHeat, o.heat || 0); gl.uniform3f(u.uA, ...(o.a || [1, 1, 1])); gl.uniform3f(u.uB, ...(o.b || [1, 1, 1])); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  function rock(s, T, { at, r, dir, heat, long }) { // the asteroid with its tail, which points along dir
+    const { gl, turn, sun } = Title; over(true); if (long > .1) flat(s, 0, at, [dir[0] * r, dir[1] * r], [-1.9, -2.6, long, 2.6], { t: T, seed: 3, long, heat }); over(false);
+    const { p, u } = G.rock; gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(p); gl.uniformMatrix4fv(u.uM, false, new Float32Array(turn(T * 2.1 + 1, T * 2.9, .4))); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform1f(u.uR, r); gl.uniform3f(u.uL, ...sun); gl.uniform1f(u.uHeat, heat); gl.bindVertexArray(G.vao);
+    gl.uniform1f(u.uLine, 1.7 * s.px); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1f(u.uLine, 0); gl.drawElements(gl.TRIANGLES, G.n, gl.UNSIGNED_SHORT, 0); over(true);
+  }
+
+  // ---- where it falls: green land near the middle of the planet, on its bright side. This repeats a part of planet() in planet.js
+  const GROUND = (() => {
+    const fr = x => x - Math.floor(x), h33 = (x, y, z) => { x = fr(x * .1031); y = fr(y * .1030); z = fr(z * .0973); const d = x * (y + 33.33) + y * (x + 33.33) + z * (z + 33.33); x += d; y += d; z += d; return [fr((x + y) * z) * 2 - 1, fr((x + x) * y) * 2 - 1, fr((y + x) * x) * 2 - 1]; };
+    const gn = (x, y, z) => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = [x - X, y - Y, z - Z], [a, b, c] = f.map(v => v * v * v * (v * (v * 6 - 15) + 10)), g = (i, j, k) => { const h = h33(X + i, Y + j, Z + k); return h[0] * (f[0] - i) + h[1] * (f[1] - j) + h[2] * (f[2] - k); }; return lerp(lerp(lerp(g(0, 0, 0), g(1, 0, 0), a), lerp(g(0, 1, 0), g(1, 1, 0), a), b), lerp(lerp(g(0, 0, 1), g(1, 0, 1), a), lerp(g(0, 1, 1), g(1, 1, 1), a), b), c); };
+    const rot = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+    return (qx, qy, t) => { let x = qx, y = qy, z = Math.sqrt(1 - qx * qx - qy * qy); [x, y] = rot(x, y, .36); [y, z] = rot(y, z, -.28); [x, z] = rot(x, z, -t * .035 + 1.9); let s = [x * 1.45 + 2.3, y * 1.45 + .4, z * 1.45 + 5.2]; const q = s.map(v => v * 1.2); s = [s[0] + .55 * gn(...q), s[1] + .55 * gn(q[0] + 17, q[1] + 17, q[2] + 17), s[2] + .55 * gn(q[0] + 31, q[1] + 31, q[2] + 31)]; let h = -.015, a = .5; for (let i = 0; i < 4; i++) { h += a * gn(...s); s = s.map(v => v * 2.03 + 7.1); a *= .5; } return { h, wet: gn(x * 2.6 + 9, y * 2.6 + 9, z * 2.6 + 9), y }; };
+  })();
+  function target(clock) { let best = [0, 0], most = -9; for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const x = i * .055 - .04, y = j * .055 + .02, r = Math.hypot(x, y); if (r > .46) continue; const g = GROUND(x, y, clock), green = g.h > .03 ? Math.min(.1, g.h) * 4 + clamp((g.wet + g.h * .4) * 5, -.6, .4) - Math.max(0, g.h + g.wet * .1 - .085) * 9 : g.h * 6 - .8, v = green - r * .7 - Math.max(0, Math.abs(g.y) - .6) * 4; if (v > most) { most = v; best = [x, y]; } } return best; }
+
+  // ---- the forest
+  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shadeFS', 'plainFS', 'aoFS', 'paintFS', 'puffFS', 'hazeFS', 'mistFS', 'tubeFS', 'boxFS'] /* what a forest never uses. Making those programs would only take time */;
+  const place = new URL('playground/', document.baseURI).href; let list = null, getting = null, F = null;
+  // the playground's own page says which version of its files is the newest
+  const files = () => list ||= fetch(place).then(r => { if (!r.ok) throw Error('The playground did not answer.'); return r.text(); }).then(t => { const at = {}; for (const [, k, v = ''] of t.matchAll(/<script src="([\w-]+)\.js(\?v=\w+)?"/g)) at[k] = `${place}${k}.js${v}`; for (const k of NEED) at[k] ||= `${place}${k}.js`; return at; }).catch(e => { list = null; throw e; });
+  const warm = () => files().then(at => { for (const k of NEED) fetch(at[k], { priority: 'low' }).catch(() => { }); }, () => { }); // while the title is looked at, so that Play has nothing to wait for
+  const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = ok; s.onerror = () => no(Error(src + ' did not load')); document.head.append(s); });
+  // the slow work, away from the page, so that the film does not stutter: the land as it is, the land as it was before anything fell there, and Mother's skin
+  const WORK = () => {
+    onmessage = e => {
+      const { what, files, look } = e.data; importScripts(...files); if (what === 'mother') { const b = { ...Bloom.build(look).body }; delete b.rig; for (const k in b) if (typeof b[k] === 'function') delete b[k]; return postMessage(b); }
+      const plan = Biome.FOREST, M = plan.mother, give = ({ n, half, moss, water, sun, cover, things }) => ({ n, half, moss, water, sun, cover, things: things.map(t => ({ ...t, shape: t.shape || Flora.get(t.kind, t.i) })) });
+      postMessage({ M, now: give(Biome.ground(plan)), once: give(Biome.ground({ ...plan, mother: { ...M, foot: .01, circle: 0 }, thick: [...plan.thick, [M.x, M.y, M.circle + 1]] })) });
+    };
+  };
+  async function prepare() {
+    const at = await files(); await Promise.all(NEED.map(k => script(at[k])));
+    try { Trek.init({ calm: () => false }); } catch { } // the panel that it looks for does not exist here. Only how the forest looks is wanted (LOOK, AIR)
+    const L = Trek.LOOK(), look = { ...L, bg: 0, bgA: L.groundCol.map(v => lerp(v, 1, .42)), ao: 0, dof: 0, vignette: Math.min(L.vignette, .12) }, url = URL.createObjectURL(new Blob([`(${WORK})()`], { type: 'text/javascript' }));
+    const ask = (what, names) => new Promise((ok, no) => { const w = new Worker(url); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = e => { w.terminate(); no(Error(what + ': ' + e.message)); }; w.postMessage({ what, files: names.map(k => at[k]), look }); });
+    const land = ask('land', ['roam', 'senses', 'flora', 'biome']), body = ask('mother', ['genome', 'body', 'bloom']); for (const k of SPARE) if (Shaders[k]) Shaders[k] = Shaders.floraShadowFS;
+    const cv = $('land'); cv.width = cv.height = 8; const R = new Renderer(cv); await R.ready(); await R.more(); const [{ M, now, once }, skin] = await Promise.all([land, body]);
+    const build = Body.build; let mum; Body.build = () => skin; try { mum = Bloom.build(look); } finally { Body.build = build; } // the skin comes from the worker, so what is left to do is quick
+    F = stage(R, cv, look, Trek.AIR, M, now, once, mum); F.draw(AT.full, 1 / 30, Title.size()); return F; // the first picture is slow. It is drawn while there are only clouds to see
+  }
+  const pulse = (x, a, long) => x < a || x > a + long ? 0 : Math.sin(Math.PI * Math.pow((x - a) / long, .55)), spring = (x, k, w) => x <= 0 ? 1 : Math.exp(-k * x) * Math.cos(w * x), grow = x => 1.07 * soft(0, .82, x) - .07 * soft(.8, 1, x), pop = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
+  const heart = T => AT.beats.reduce((a, b) => a + pulse(T, b, .5) + .6 * pulse(T, b + .28, .45), 0);
+
+  function stage(R, cv, look, AIR, M, now, once, mum) {
+    const LINE = Math.tan(13 * Math.PI / 180), WIDE = 9.5, TALL = 11 /* as the maps show it, see prowl.js */, r2 = dice(7), away = (x, y) => Math.hypot(x - M.x, y - M.y), HERS = ['threads', 'bud'], STAY = ['log', 'root', 'stone'], n = now.n, HALF = now.half;
+    const by = new Map(), add = (t, o) => { let g = by.get(t.shape); if (!g) by.set(t.shape, g = { shape: t.shape, all: [], n: 0, m: 0 }); const e = { x: t.x, y: t.y, z: t.z || 0, s: t.s, yaw: t.yaw || 0, tx: t.tx || 0, ty: t.ty || 0, seed: t.seed || 0, tint: t.tint || [1, 1, 1], ...o }; g.all.push(e); return e; };
+    // what stands there now, and what stood inside Mother's circle before. The latter is blown away
+    for (const t of now.things) { const d = away(t.x, t.y); if (HERS.includes(t.kind)) add(t, { hers: t.kind, late: r2() }); else if (STAY.includes(t.kind) || d > M.circle + .3) add(t); } for (const t of once.things) { const d = away(t.x, t.y); if (d <= M.circle + .3 && !HERS.includes(t.kind) && !STAY.includes(t.kind)) add(t, { gone: d, a: Math.atan2(t.y - M.y, t.x - M.x), fast: .7 + .6 * r2() }); }
+    const pieces = ROCK.parts.map((s, i) => add({ shape: s, x: M.x, y: M.y, s: 1, yaw: s.yaw, seed: i / 7 }, { piece: i, fast: .8 + .4 * r2() })), core = add({ shape: ROCK.core, x: M.x, y: M.y, s: 1 }, { core: true }), rim = add({ shape: wall(), x: M.x, y: M.y, s: 1 }, { rim: true }), lumps = [clod(2), clod(9)];
+    for (let i = 0; i < 46; i++) { const a = r2() * TAU, q = r2(); add({ shape: lumps[i % 2], x: M.x, y: M.y, s: .1 + .2 * q * q, seed: r2(), tint: mix([.8, .8, .8], [1.2, 1.15, 1.1], r2()) }, { clod: a, fast: 2 + 6.4 * r2(), high: 4 + 5 * r2(), spin: 9 * (r2() - .5) }); }
+    for (const g of by.values()) g.f = new Float32Array(12 * g.all.length); const groups = [...by.values()];
+    // the land as a picture for the renderer: moss, water, sunlight, dimness. It changes from once to now while the blast runs over it
+    const bytes = L => { const d = new Uint8Array(4 * n * n); for (let i = 0; i < n * n; i++) { const x = (i % n + .5) / n * 2 * HALF - HALF, y = (Math.floor(i / n) + .5) / n * 2 * HALF - HALF; d[4 * i] = 255 * L.moss[i] * (L === now ? soft(M.circle, M.circle + 3, away(x, y)) : 1); d[4 * i + 1] = clamp(127.5 + L.water[i] / 8 * 255, 0, 255); d[4 * i + 2] = 255 * L.sun[i]; d[4 * i + 3] = 255 * L.cover[i]; } return d; };
+    const A = bytes(now), Z = bytes(once), D = A.slice(), spots = []; for (let i = 0; i < n * n; i++) { const x = (i % n + .5) / n * 2 * HALF - HALF - M.x, y = (Math.floor(i / n) + .5) / n * 2 * HALF - HALF - M.y, d = Math.hypot(x, y), a = Math.atan2(y, x); if (d < M.circle + 4) spots.push([4 * i, d, d + 2.2 * (noise(Math.cos(a) * 3 + 5, Math.sin(a) * 3 + 5, d * .5) - .5), clamp((noise(Math.cos(a) * 8 + 9, Math.sin(a) * 8 + 9, 1) - .5) * 4, 0, 1) * soft(7.5, 2, d) * .6 + soft(3, 1.5, d) * .9]); }
+    let state = null, tex = null; const seen = R.field(null, new Uint8Array(32).fill(255), 4, true);
+    function field(T) { const run = clamp((T - AT.hit) * 15, -2, M.circle + 7), burnt = 1 - soft(AT.rise, AT.open + .6, T), key = run + '/' + burnt; if (key === state) return tex; state = key; for (const [o, d, e, dark] of spots) { const k = soft(e + 1.2, e + 2.4, run) , j = k * (d < M.circle + 3.4 ? 1 : 0) || +(d >= M.circle + 3.4); for (let c = 0; c < 3; c++) D[o + c] = lerp(Z[o + c], A[o + c], j); D[o + 3] = Math.max(lerp(Z[o + 3], A[o + 3], j), 255 * dark * burnt * k); } return tex = R.field(tex, D, n); }
+    // Mother: her rig says how she stands, and here her roots and what rises from them grow at their own pace
+    const mumN = 12 * mum.rig.count, low = mum.body.els.map(e => /^(root|fine|twig|foot)/.test(e.mod)), bones = new Float32Array(3840), slot = R.slot(); R.load(slot, mum.body);
+    function mother(T) {
+      const roots = lerp(.06, 1, grow((T - AT.crack - .15) / 2)), up = lerp(.05, 1, grow((T - AT.rise) / 1.75)), o = T - AT.open, u = T * .5 % 1, hit = (t, w) => Math.exp(-((u - t) ** 2) / w), beat = o > .6 ? hit(.12, .004) + .6 * hit(.34, .005) : .8 * heart(T), shiver = soft(AT.open - .7, AT.open, T) * (o < 0 ? 1 : 0);
+      const raw = mum.rig.pose({ time: T, shut: .1 + .9 * spring(o, 2.6, 6.2) + .05 * shiver * Math.sin(T * 40), fold: .2 + .9 * spring(o - .22, 2.4, 5.6), beat: .025 * beat, stir: soft(0, 1.5, o), drink: .4 + .9 * (1 - soft(AT.open, AT.open + 1.5, T)), flow: T * .7, reach: [0, 0] }), t = .35 + Math.PI / 2, p = mum.stem.p;
+      for (let i = 0; i < mumN; i += 12) { const k = BIG * (low[i / 12] ? roots : up), C = Math.cos(t) * k, S = Math.sin(t) * k, x0 = M.x - C * p[0] + S * p[1], y0 = M.y - S * p[0] - C * p[1], z0 = -k * mum.soil; for (let j = 0; j < 4; j++) { const x = raw[i + j], y = raw[i + 4 + j], z = raw[i + 8 + j], e = j === 3; bones[i + j] = C * x - S * y + (e ? x0 : 0); bones[i + 4 + j] = S * x + C * y + (e ? y0 : 0); bones[i + 8 + j] = k * z + (e ? z0 : 0); } } return beat;
+    }
+    const SIZE = .92; // of the asteroid, in cells
+    const fall = T => { const u = 1 - clamp((T - AT.full) / (AT.hit - AT.full), 0, 1); return [M.x + 9.5 * u, M.y + 5.5 * u, 26 * u + .3]; };
+    // the camera: close behind the falling asteroid, then down to where the biome begins
+    function camera(T, s) {
+      const W = s.w / s.px, H = s.h / s.px, e = soft(AT.hit + .7, AT.open - .2, T), zoom = lerp(lerp(3.1, 1.9, soft(AT.out, AT.hit, T)), 1, e), pitch = lerp(64, 35, soft(AT.hit + .5, AT.open - .4, T)) * Math.PI / 180, cp = Math.cos(pitch), sp = Math.sin(pitch), p = fall(T), q = Math.max(0, T - AT.hit), shake = T < AT.hit ? .05 * soft(AT.out, AT.hit, T) : .55 * Math.exp(-4.5 * q) + .06 * heart(T), at = [p[0] + shake * Math.sin(T * 61), p[1] + cp / sp * p[2] - .6 * soft(AT.out, AT.open, T) + shake * Math.cos(T * 53), 0];
+      const asp = W / H, base = Math.min(W, H) / (W < H ? W / WIDE : H / TALL) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp; return { at, pitch, cp, sp, base, dist, hx, hy, u: s.w / 2 / hx, far: Math.hypot(hx, hy / sp), spot: (x, y, z = 0) => [s.w / 2 + (x - at[0]) * s.w / 2 / hx, s.h / 2 + ((y - at[1]) * sp + (z - at[2]) * cp) * s.w / 2 / hx] };
+    }
+    function pose(o, T) { // the things that move. Returns how large it is, 0 if it is not there
+      const t = T - AT.hit; if (o.gone !== undefined) { const k = t - o.gone / 15; if (k <= 0) return o.s; const e = k * o.fast; if (e > .85) return 0; o.X = o.x + Math.cos(o.a) * 9 * e; o.Y = o.y + Math.sin(o.a) * 9 * e; o.Zz = o.z + 6 * e - 7 * e * e; o.W = o.yaw + 5 * e; o.TX = 1.2 * e; return o.s * (1 - soft(.25, .85, e)); }
+      if (o.hers) { const k = o.hers === 'threads' ? soft(AT.crack + .1, AT.open + .4, T) : pop((T - AT.open - .35 - .5 * o.late) / .6); return k <= .02 ? 0 : o.s * (o.hers === 'threads' ? lerp(.1, 1, k) : k); }
+      if (o.clod !== undefined) { if (t <= 0) return 0; const g = 13, land = (o.high + Math.sqrt(o.high * o.high)) / g, k = Math.min(t, land), d = 1 + o.fast * k; o.X = M.x + Math.cos(o.clod) * d; o.Y = M.y + Math.sin(o.clod) * d; o.Zz = Math.max(.02, .1 + o.high * k - g / 2 * k * k); o.W = o.spin * k; return o.s * (1 - soft(AT.crack, AT.open + .5, T - .6 * o.seed)); }
+      if (o.rim) { const k = soft(0, .3, t) * (1 - soft(AT.rise - .2, AT.open, T)); if (k <= .01) return 0; o.Zz = -.45 * (1 - k); return lerp(.8, 1, soft(0, .25, t)); }
+      if (t <= 0) return 0; const h = heart(T), open = soft(0, 1, (T - AT.crack) / .55), sink = soft(AT.rise + .5, AT.open - .2, T); if (o.core) { if (T > AT.rise + .9) return 0; o.Zz = .26; return SIZE * (1 + .05 * h); }
+      if (sink >= 1) return 0; const g = o.yaw, out = .035 + .06 * h + (.75 * open + .5 * sink) * o.fast; o.X = M.x + Math.cos(g) * out; o.Y = M.y + Math.sin(g) * out; o.Zz = .26 - .22 * open - 1.1 * sink; o.TX = .75 * open * o.fast + .5 * sink; return SIZE;
+    }
+    let fine = 1;
+    return {
+      camera, fall, SIZE, coarser() { if (fine > .5) fine *= .8; }, rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
+      draw(T, dt, s) {
+        const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * dpr * fine), h = Math.round(H * dpr * fine); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        const c = camera(T, s), { at, cp, sp, hx, hy, far, dist } = c, p = fall(T), t = T - AT.hit, before = t < 0, there = T > AT.crack + .15, beat = there ? mother(T) : .8 * heart(T), flora = [];
+        for (const g of groups) { g.n = 0; const r0 = Math.max(g.shape.r, .3), high = g.shape.high; for (const o of g.all) { o.X = o.x; o.Y = o.y; o.Zz = o.z; o.W = o.yaw; o.TX = o.tx; const k = o.gone === undefined && o.clod === undefined && !o.hers && !o.rim && !o.core && o.piece === undefined ? o.s : pose(o, T); if (!k) continue; const r = r0 * k, u = o.X - at[0], v = (o.Y - at[1]) * sp + (o.Zz + high * k / 2) * cp; if (Math.abs(u) > hx + r + 2.5 || Math.abs(v) > hy + r * sp + high * k * cp + 2) continue; g.f.set([o.X, o.Y, o.Zz, k, o.W, o.TX, o.ty, o.seed, ...o.tint, 1], 12 * g.n++); } g.g = g.f; if (g.n) flora.push(g); }
+        // the light: of the fire as it comes down, of the blast, and then of Mother
+        const flash = before ? 0 : Math.exp(-3.2 * t), her = soft(AT.crack, AT.open + .5, T), ember = before ? 0 : .3 + .9 * heart(T), lamp = before ? [p[0], p[1], p[2] * .5 + 1, 9 + p[2] * .4] : [M.x, M.y, 2.2, lerp(6.4 + 8 * flash, 6.4, her)], glow = before ? mix([0, 0, 0], [1.5, .72, .26], soft(20, 2, p[2])) : AIR.glow.map((v, i) => v * lerp(ember, 1 + .12 * beat, her) + [3.4, 2, .9][i] * flash);
+        const blow = clamp(t * 17, 0, 15) * (1 - soft(.5, 1.3, t)), push = new Float32Array(16); if (blow > .1) push.set([M.x, M.y, blow + 2, 3]); const roots = lerp(-3, M.circle, soft(AT.crack + .4, AT.open + .8, T)), ring = !before && t < .7 ? [...c.spot(M.x, M.y).map((v, i) => v / [s.w, s.h][i]), t * .95, .014 * (1 - t / .7)] : null, up = 9;
+        R.draw({ yaw: 0, pitch: c.pitch, dist, at, pan: [0, 0], flat: true }, look, { time: T, dpr: dpr * fine, ss: 1, sample: -1, full: c.base * .75, scale: Math.max(12, far * .5), base: at, reach: Math.min(1.35 * far, 60), near: dist - far * cp - up, far: dist + far * cp + up, ripple: ring, flora, soil: [at[0], at[1], -.05, 3 * far], cast: there ? [{ slot, bones, airy: true, fade: 1 }] : [],
+          land: { half: HALF, a: field(T), b: seen, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow, lamp, mum: [M.x, M.y, roots, M.foot], rings: null, push, open: 1, calm: false } });
+      },
+      // dust and fire over the forest, on the picture on top
+      dust(T, s) {
+        const c = camera(T, s), t = T - AT.hit, { u } = c; if (t < 0) return; over(true); const [x, y] = c.spot(M.x, M.y, .4);
+        if (t < .42) flat(s, 2, [x, y], [7.5 * u, 0], [-1.3, -1.3, 1.3, 1.3], { age: t / .42, seed: 5 }); if (t < .7) { const k = t / .7; flat(s, 4, [x, y], [u * lerp(1, 13, 1 - (1 - k) ** 2), 0], [-1.1, -1.1, 1.1, 1.1], { age: k, seed: 2, a: [1, .95, .84], b: [.95, .66, .42] }); }
+        for (const q of PUFFS) { const k = (t - q.late) / q.long; if (k <= 0 || k >= .86) continue; const e = 1 - Math.exp(-3.2 * k * q.long / 1.4), r = 1 + q.far * e, [a, b] = c.spot(M.x + Math.cos(q.a) * r * q.wide, M.y + Math.sin(q.a) * r * q.wide, .3 + q.up * e); flat(s, 1, [a, b], [u * q.r * lerp(.4, 1.3, e) * (1 - soft(.38, 1, k)), 0], [-1.25, -1.25, 1.25, 1.25], { seed: q.seed, t: T, a: q.lit, b: q.dim }); }
+        if (t < .3) flat(s, 3, [s.w / 2, s.h / 2], [s.w, 0], [-1, -2.5, 1, 2.5], { age: t < .05 ? 1 : 1 - soft(.05, .3, t), a: [1, .955, .85] });
+      }
+    };
+  }
+  // the dust of the crash: a ring that rolls outwards, and a column over the hole
+  const PUFFS = (() => { const r = dice(21), all = []; for (let i = 0; i < 34; i++) all.push({ a: (i + r()) / 34 * TAU, far: 4 + 5.5 * r(), wide: 1, up: .5 + 1.3 * r(), r: .9 + 1.2 * r(), late: .03 * r(), long: 1.2 + .8 * r() }); for (let i = 0; i < 9; i++) all.push({ a: r() * TAU, far: .8, wide: .7, up: 2 + 5 * r(), r: 1 + 1 * r(), late: .04 + .05 * i, long: 1 + .7 * r() }); for (const q of all) { const k = r(); q.seed = r(); q.lit = mix([.80, .70, .56], [.88, .79, .66], k); q.dim = mix([.50, .41, .34], [.60, .50, .43], k); } return all.sort((a, b) => Math.sin(b.a) - Math.sin(a.a)); })();
+
+  // ---- the film. T is its time, air that of the clouds, which go on while the film waits
+  let on = null;
+  const bez = (a, b, c, t) => a.map((v, i) => lerp(lerp(v, b[i], t), lerp(b[i], c[i], t), t));
+  function begin(now) { // everything that is chosen once
+    const s = Title.size(), t0 = Title.time(now), at = target(t0 + .75), b = on; Object.assign(b, { t0, at, start: [1.12, 1.0], bend: [1.0, 1.25] });
+    // where the asteroid comes closest to the letters, and when
+    const L = Title.letters; let best = 9; for (let i = 0; i <= 60; i++) { const T = lerp(AT.rock, AT.sky, i / 60), p = path(T, s), x = (p.at[0] - s.cx) / s.S, y = (p.at[1] - s.cy) / s.S; for (const l of L) { const d = Math.hypot(l.x - x, l.y - y); if (l.y > 0 && d < best) { best = d; b.knock = { T, x, y }; } } }
+    const r = dice(5); b.fly = new Map(L.map(l => { const d = [l.x - b.knock.x, l.y - b.knock.y], k = Math.hypot(...d) || 1; return [l, { late: b.knock.T + .05 * k, v: [d[0] / k * 1.1 + l.x * .35, d[1] / k * .5 + Math.sign(l.y) * 1.7], spin: [3 * (r() - .5), 3 * (r() - .5), 2.4 * (r() - .5)] }]; }));
+  }
+  function path(T, s) { // the way through space: from behind the eye, past the letters, down to the planet
+    const b = on, m = Math.min(s.w, s.h), k = clamp((T - AT.rock) / (AT.sky - AT.rock), 0, 1), u = 1 - (1 - k) ** 1.7, a = [s.w * b.start[0], Math.min(s.h, s.cy + 2.2 * s.R) * b.start[1]], c = [s.cx + b.at[0] * s.R, s.cy + b.at[1] * s.R], q = [lerp(a[0], c[0], .42), lerp(a[1], c[1], .2)]; return { at: bez(a, q, c, u), r: m * lerp(.085, .011, Math.pow(u, .75)), end: c };
+  }
+  function letter(l, m, T) { // knocked away by the asteroid, and then past the eye
+    const f = on.fly.get(l), t = T - f.late; if (t <= 0) return m; const z = .5 * t + 3.4 * t * t, at = [m[12] + f.v[0] * t * (1 + t), m[13] + f.v[1] * t * (1 + t), m[14] + z], k = z > Title.FAR * .86 ? 0 : 1, o = m.slice(); o[12] = o[13] = o[14] = 0; const q = Title.mul(Title.turn(f.spin[0] * t, f.spin[1] * t, f.spin[2] * t), o); for (let i = 0; i < 11; i++) q[i] *= k; [q[12], q[13], q[14]] = at; return q;
+  }
+  function space(T, s) { // the planet with the letters, larger and larger
+    const e = clamp((T - AT.dive) / (AT.full - AT.dive), 0, 1), zoom = Math.exp(Math.log(17) * Math.pow(e, 1.65)), r = s.R * zoom, to = soft(AT.dive + .3, AT.full - .2, T), p = path(T, s), x = [lerp(p.end[0], s.w / 2, to), lerp(p.end[1], s.h / 2, to)], late = Math.max(...[...on.fly.values()].map(f => f.late)) + 1.4, tau = Math.min(T, 1.5);
+    if (T >= AT.full) { const { gl } = Title; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(.60, .59, .74, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); } // the clouds are closed
+    else Title.draw(on.t0 + T, true, { r, x: x[0] - on.at[0] * r, y: x[1] - on.at[1] * r, clock: on.t0 + tau - tau * tau / 3, fly: T > late ? null : (l, m) => letter(l, m, T) }); return { p, x };
+  }
+  function show(T, dt, air) { // one moment of the film
+    const { gl } = Title, s = Title.size(), under = T >= AT.out; if (!on.knock) begin(performance.now()); $('land').hidden = !under;
+    if (T >= AT.end) return true;
+    if (under) F.draw(T, dt, s); let a; const c = F && T > AT.full - .3 ? F.camera(T, s) : null;
+    if (!under) a = space(T, s); else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+    // the asteroid on the screen
+    const m = Math.min(s.w, s.h), dir = [.48, .877]; let k = null; if (T > AT.rock && T < AT.hit) {
+      if (T < AT.sky) { const q = path(T - .03, s), d = [q.at[0] - a.p.at[0], q.at[1] - a.p.at[1]], l = Math.hypot(...d) || 1; k = { at: a.p.at, r: a.p.r, dir: d.map(v => v / l), heat: 0, long: 7 * soft(AT.rock, AT.rock + .5, T) }; } // out in space
+      else { const h = soft(AT.sky, AT.sky + .25, T), e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T); let to = [s.w / 2, s.h / 2], r = m * .036; if (under) { const p = F.fall(T); to = c.spot(...p); r = F.SIZE * c.u; } else if (F) r = lerp(r, F.SIZE * F.camera(AT.full, s).u, e); k = { at: under ? to : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
+    }
+    const fire = k ? [k.at[0] + dir[0] * m * .06, k.at[1] + dir[1] * m * .06, m * .2, k.heat * soft(AT.sky, AT.full, T)] : [0, 0, 1, 0]; over(true); clouds(s, [0, 4], T, air, fire);
+    if (T > AT.sky && T < AT.sky + .45) { const t = (T - AT.sky) / .45; flat(s, 2, a.x, [m * .075, 0], [-1.3, -1.3, 1.3, 1.3], { age: t, seed: 1 }); flat(s, 4, a.x, [m * lerp(.02, .13, t), 0], [-1.1, -1.1, 1.1, 1.1], { age: t, seed: 4, a: [1, .95, .86], b: [.95, .6, .35] }); } // it meets the air
+    if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
+  }
+
+  let last = 0, slow = 0, count = 0, wait = 0;
+  function frame(now) {
+    const b = on; if (!b) return; if (b.held !== undefined) { if (b.drawn !== b.held) { if (b.held > AT.full && !F) return; show(b.held, 1 / 30, b.held); b.drawn = b.held; } return; } // for the tests
+    const gap = last ? now - last : 16; if (b.T > AT.out && gap < 28) return; last = now; const dt = Math.min(gap / 1000, .1); // the forest is drawn 30 times a second, as in the playground
+    b.air += dt; if (b.T + dt < AT.full + .1 || F) b.T += dt; else if ((wait += dt) > PATIENCE) return stop(); else b.T = AT.full + .1 - 1e-3;
+    if (F && gap < 250) { slow += gap; if (++count === 16) { if (slow / count > 38) if (b.T > AT.out) F.coarser(); else Title.coarser(); slow = count = 0; } } // too slow: it draws fewer points
+    try { if (show(b.T, dt, b.air)) stop(); } catch (e) { console.error(e); stop(); }
+  }
+  function play(done) {
+    if (on) return; if (!Title.gl || Title.still.matches || Title.gl.isContextLost()) { on = { done }; return void (on.timer = setTimeout(stop, Title.gl && Title.still.matches ? 0 : 600)); } // no picture, or no movement wanted: only the end
+    on = { done, T: 0, air: 0 }; last = slow = count = wait = 0; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); });
+  }
+  function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('land').hidden = true; $('skip').hidden = true; if (F) F.rest(); b.done(); }
+
+  if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => { if (Title.gl && !Title.still.matches) warm(); }, 1500));
+  return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, hold(T) { on.held = T; } };
+})();

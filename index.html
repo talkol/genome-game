@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Genome Land</title>
-<meta name="claude:search" content="Title screen of the game Genome Land. A turning alien planet seen from space, drawn with ink lines and flat colours, with the title in large 3D letters over it and two crescent moons beside it. Under the planet is the main menu: Play, Playground and Credits, which works by touch, mouse or arrow keys.">
+<meta name="claude:search" content="Title screen of the game Genome Land. A turning alien planet seen from space, drawn with ink lines and flat colours, with the title in large 3D letters over it and two crescent moons beside it. Under the planet is the main menu: Play, Playground and Credits, which works by touch, mouse or arrow keys. Play shows a short intro: an asteroid flies past the title, the view follows it through the clouds down to a forest floor, where it crashes, and Mother grows from the clearing. It ends in black with Coming soon.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c1629">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,15 +32,22 @@ svg:last-child{transform:scaleX(-1) translateX(6px)}
 /* the credits stand on the same line as the menu and grow upwards, into the space under the planet */
 #deck{position:relative;align-self:stretch}#credits{position:absolute;left:0;right:0;bottom:0;text-align:center}
 #credits h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#back{width:52px;padding:0;justify-content:center;color:var(--orange)}#back svg{width:34px;height:34px;opacity:1;transform:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}@media(hover:hover){#back:hover{color:var(--cream)}}
+.arrow{width:52px;padding:0;justify-content:center;color:var(--orange)}.arrow svg{width:34px;height:34px;opacity:1;transform:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}@media(hover:hover){.arrow:hover{color:var(--cream)}}
 dl{display:flex;justify-content:center;gap:12px 44px;margin:0 0 12px}dt{color:var(--dim);font-size:15px;line-height:1.3}dd{margin:2px 0 0;font:600 21px/1.25 "Shippori Mincho",Georgia,serif;text-wrap:balance}
+/* the intro after Play: the menu fades, and at the end the picture is cut to black */
+#deck{transition:opacity .6s}.away #deck{opacity:0}
+#skip{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));min-height:44px;font:500 16px/1 "Zen Kaku Gothic New",system-ui,sans-serif;text-shadow:0 0 3px var(--space),0 1px 8px var(--space);animation:come .6s 1.4s both}
+body.dark{background:#000}#soon{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:16px;text-align:center}
+#soon h2{margin:0;font:600 clamp(36px,10vw,64px)/1.15 "Shippori Mincho",Georgia,serif;animation:come 1.2s .5s both}#soon button{animation:come 1.2s 1.1s both}
+@keyframes come{from{opacity:0}}
 @media(max-width:760px){dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;max-width:520px;margin-inline:auto}}
 @media(max-width:520px) and (min-height:680px){dl>:nth-child(n+3){grid-column:1/-1}}
 @media(max-height:520px){ul{display:flex;gap:8px}button,a{gap:10px;padding:0 8px;min-height:44px;font-size:24px}#say{margin:0}#credits{display:flex;justify-content:center;align-items:center;gap:20px}#credits[hidden]{display:flex!important}dl{display:flex;max-width:none;gap:24px;margin:0}dd{font-size:18px}}
-@media(prefers-reduced-motion:reduce){svg{transition:none}}
+@media(prefers-reduced-motion:reduce){svg,#deck{transition:none}#soon *{animation:none!important}}
 </style>
 </head>
 <body>
+<canvas id="land" aria-hidden="true" hidden></canvas>
 <canvas id="view" aria-hidden="true"></canvas>
 <main>
   <div id="sky"><h1>Genome<br>Land</h1></div>
@@ -61,12 +68,18 @@ dl{display:flex;justify-content:center;gap:12px 44px;margin:0 0 12px}dt{color:va
       <div><dt>Special thanks</dt><dd>Julie Kol and Leo Kol</dd></div>
       <div><dt>Inspired by the wonderful show</dt><dd>Scavengers Reign</dd></div>
     </dl>
-    <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></button>
+    <button id="back" class="arrow" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></button>
   </section>
   </div>
 </main>
-<script src="planet.js?v=3622fe202d"></script>
-<script src="letters.js?v=3622fe202d"></script>
-<script src="title.js?v=3622fe202d"></script>
+<button id="skip" hidden>Skip</button>
+<section id="soon" aria-labelledby="soon-t" hidden>
+  <h2 id="soon-t">Coming soon</h2>
+  <button id="home" class="arrow" aria-label="Back to the main menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></button>
+</section>
+<script src="planet.js?v=325ab2e254"></script>
+<script src="letters.js?v=325ab2e254"></script>
+<script src="intro.js?v=325ab2e254"></script>
+<script src="title.js?v=325ab2e254"></script>
 </body>
 </html>
