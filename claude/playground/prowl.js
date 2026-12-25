@@ -80,8 +80,9 @@ const Prowl = (() => {
   function radios(box, items, now, pick, label) { box.replaceChildren(...items.map(([k, t, i]) => { const b = el('button'); b.innerHTML = i || ''; b.append(el('span', { textContent: t })); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === now); b.tabIndex = k === now ? 0 : -1; b.dataset.k = k; b.onclick = () => pick(k); return b; })); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label); box.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = items[(items.findIndex(i => i[0] === now) + d + items.length) % items.length][0]; pick(n); box.querySelector(`[data-k=${n}]`).focus(); }; }
   function dock() {
     const b = B, K = Senses.KINDS.filter(k => b.w.senses[k]), senses = b.mode === 'senses'; radios($('pw-mode'), MODES, b.mode, k => setMode(k), 'What is shown'); $('pw-kinds').hidden = !senses || K.length < 2; radios($('pw-kinds'), [['all', 'All'], ...K.map(k => [k, Senses.NAME[k], icon(k)])], b.solo || 'all', k => { b.solo = k === 'all' || k === b.solo ? null : k; dock(); $('pw-kinds').querySelector('[aria-checked=true]').focus({ preventScroll: true }); }, 'Which sense');
-    const only = b.solo || (K.length === 1 ? K[0] : null); $('pw-say').textContent = !b.moved ? matchMedia('(pointer:fine)').matches ? `Click on the ground to walk there${runs() ? ', double-click to run' : ''}. Or use W\u00a0A\u00a0S\u00a0D${runs() ? ', with Shift to run' : ''}. Drag to turn the view, scroll to zoom.` : `Tap the ground to walk there${runs() ? ', tap twice to run' : ''}. Drag to turn the view, pinch to zoom.` : !senses ? 'Everything that is really there.' : only ? Senses.CUE[only] : `What the ${b.r.name} notices. The land it remembers.`;
+    const only = b.solo || (K.length === 1 ? K[0] : null); $('pw-say').hidden = !!b.quiet; $('pw-say').firstElementChild.textContent = !b.moved ? matchMedia('(pointer:fine)').matches ? `Click on the ground to walk there${runs() ? ', double-click to run' : ''}. Or use W\u00a0A\u00a0S\u00a0D${runs() ? ', with Shift to run' : ''}. Drag to turn the view, scroll to zoom.` : `Tap the ground to walk there${runs() ? ', tap twice to run' : ''}. Drag to turn the view, pinch to zoom.` : !senses ? 'Everything that is really there.' : only ? Senses.CUE[only] : `What the ${b.r.name} notices. The land it remembers.`;
   }
+  function hush() { B.quiet = true; $('pw-say').hidden = true; $('view').focus({ preventScroll: true }); } // the text goes away, until the map is entered again
   function setMode(k) { const b = B; if (!b || b.mode === k) return; app.veil(420, () => paint(0)); b.mode = k; dock(); $('pw-mode').querySelector('[aria-checked=true]').focus({ preventScroll: true }); app.touch(); }
 
   // walking: a tap on the ground, or keys held down
@@ -121,6 +122,8 @@ const Prowl = (() => {
     const { at, back, yaw, pitch, dist, base, far, cp } = ray, cubes = blocks.filter(c => !c.home && Math.hypot(c.x + c.n / 2 - at[0], c.y + c.n / 2 - at[1]) < far + 6), solid = [], clear = []; for (const c of cubes) { const box = [[c.x, c.x + c.n], [c.y, c.y + c.n], [0, c.n]], hides = body.some(p => Roam.enters(p, p.map((v, i) => v + 12 * back[i]), box) !== null); c.fade = clamp(c.fade + (hides ? -dt : dt) / .25, 0, 1); (c.fade < 1 ? clear : solid).push(c.x, c.y, c.n, lerp(.26, 1, ease(c.fade))); }
     const pale = L.bgA.reduce((a, b) => a + b, 0) / 3, stone = L.bgA.map((v, i) => dark ? lerp(lerp(v, pale, .4), 1, .26) : lerp(v, pale, .55) * [.84, .85, .88][i] * (1 - .2 * L0.tintAmt)), wide = Math.max(12, far * .5); app.draw({ cam: { yaw, pitch, dist, at, pan: [0, 0], flat: true }, opt: { full: base * .75, scale: wide, base: at, reach: Math.min(1.9 * far, 60), near: dist - far * cp - high, far: dist + far * cp + high, blocks: { solid: new Float32Array(solid), n: solid.length / 4, clear: new Float32Array(clear), m: clear.length / 4, col: stone }, grid: { half: Roam.HALF, col: dark ? [.55, .68, .76] : L.inkCol }, ...more } }, L, cast); return cubes;
   }
+  // the mark on the land where an order leads, for picture. big: how large its rings are, 1 at rest
+  const goal = (order, dark, big = 1) => order.go ? { at: [order.go[0], order.go[1], big, +!!order.run], col: dark ? [.93, .96, .96] : [.2, .15, .18] } : null;
   const middle = c => { const h = Roam.head(c); return [-.3, 0, .3].flatMap(s => [.15, .8].map(z => [c.x + Math.cos(h) * s * c.size, c.y + Math.sin(h) * s * c.size, c.alt + z * c.tall])); }; // a few points of a creature
 
   // ---- a body on the map: the pose of its walk, made as large as it is drawn here, and turned the way it goes
@@ -143,12 +146,22 @@ const Prowl = (() => {
       const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
       if (shown || seen) pose(a, dt, L.motion); b.view.push(a); if (shown) cast.push({ slot: slot(a, c.size * u * app.dots()), bones: a.bones });
     }
-    b.cubes = picture(ray, L0, L, dark, w.blocks, middle(w.me), dt, cast, { clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null });
-    const [g] = app.layer(), P = p => R.project(p, W, H), unit = p => { const q = P(p), r = P([p[0] + right[0], p[1] + right[1], p[2] || 0]); return Math.hypot(r[0] - q[0], r[1] - q[1]); }; cues({ g, W, H, P, unit, dark, on, senses, dt, sp });
+    b.cubes = picture(ray, L0, L, dark, w.blocks, middle(w.me), dt, cast, { clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null, goal: goal(b.order, dark, b.order.go && b.mark ? 1 + .5 * (1 - out((b.time - b.mark.t) / .35)) : 1) });
+    const [g] = app.layer(), P = p => R.project(p, W, H), unit = p => { const q = P(p), r = P([p[0] + right[0], p[1] + right[1], p[2] || 0]); return Math.hypot(r[0] - q[0], r[1] - q[1]); }; cues({ g, W, H, P, unit, dark, on, senses, dt, sp }); minimap(dark);
+  }
+  // the small map: the whole land with everyone on it, only to find the way, so it is the same in both views. It does not turn with the view: it lies as close to the first view as a square can (TURN). An arrow shows where the led creature is and which way its head points
+  const TURN = Math.round(VIEW.yaw / (TAU / 4)) * TAU / 4;
+  let folded = false; // folded into an icon. It stays as it was left, also when the map is entered again
+  function fold(e) { if (e) { folded = !folded; if (e.detail) $('view').focus({ preventScroll: true }); /* so that the space bar changes the view again */ } $('pw-map').setAttribute('aria-expanded', !folded); $('pw-map').setAttribute('aria-label', folded ? 'Show the small map' : 'Hide the small map'); }
+  function minimap(dark) {
+    if (folded) return; const v = $('pw-map').firstElementChild, S = v.clientWidth, d = Math.min(devicePixelRatio || 1, 2), n = Math.round(S * d); if (!n) return; if (v.width !== n) v.width = v.height = n;
+    const g = v.getContext('2d'), C = Math.cos(TURN), Q = Math.sin(TURN), k = (S / 2 - 5) / Roam.HALF, at = c => [S / 2 + k * (c.x * C + c.y * Q), S / 2 - k * (c.y * C - c.x * Q)], ink = k => INK[k][+dark], me = B.w.me;
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.globalAlpha = .65; g.fillStyle = ink('text'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); }
+    g.globalAlpha = 1; g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = ink('halo'); g.stroke(); g.fillStyle = ink('you'); g.fill();
   }
 
   // ---- the cues
-  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
+  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], you: ['#d2352a', '#ff8064'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
   // smell: every puff that the nose notices, for the blurred clouds that the renderer makes of them (mistFS in shaders.js). Fresh is small and dense, old is large and thin
   let puffs = new Float32Array(8 * 256); const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
   function smells(spot, u, W, H, dark) {
@@ -184,8 +197,6 @@ const Prowl = (() => {
 
   function cues({ g, W, H, P, unit, dark, on, senses, dt, sp }) {
     const b = B, w = b.w, me = w.me, d = +dark, ink = k => INK[k][d], flat = sp, hd = Roam.head(me); g.lineJoin = g.lineCap = 'round';
-    // where it is walking to, with a second ring if it runs
-    if (b.order.go) { const p = b.order.go, q = P([p[0], p[1], 0]), u = unit([p[0], p[1], 0]), k = 1 + .5 * (1 - out((b.time - b.mark.t) / .35)); g.strokeStyle = ink('text'); g.globalAlpha = .55; g.lineWidth = 1.6; g.beginPath(); g.ellipse(q[0], q[1], .34 * u * k, .34 * u * k * flat, 0, 0, TAU); if (b.order.run) { g.moveTo(q[0] + .52 * u * k, q[1]); g.ellipse(q[0], q[1], .52 * u * k, .52 * u * k * flat, 0, 0, TAU); } g.moveTo(q[0] + 2, q[1]); g.arc(q[0], q[1], 2, 0, TAU); g.stroke(); }
     const only = senses && (b.solo || Object.keys(w.senses).length === 1 && Object.keys(w.senses)[0]), s = only && w.senses[only]; if (s && only !== 'touch') { // one sense alone: how far it reaches, for something of middling strength
       const part = s.cones || [{ at: 0, wide: s.field * TAU, reach: s.reach * (only === 'vibro' ? Senses.quake(75) * w.still : 1) }]; g.setLineDash([0, 9]); g.lineWidth = 1.7; g.strokeStyle = ink('text'); /* a row of faint round dots */ for (const c of part) { const all = c.wide > .97 * TAU, n = 60, arc = Array.from({ length: n + 1 }, (_, i) => [hd + c.at + (i / n - .5) * c.wide, c.reach]), rest = all ? [] : only === 'eye' ? [[0, 0]] : Array.from({ length: 25 }, (_, i) => [hd + c.at + c.wide / 2 + i / 24 * (TAU - c.wide), c.reach * Senses.BEHIND]); zone(g, P, me.x, me.y, [...arc, ...rest]); g.globalAlpha = .33; g.stroke(); } g.setLineDash([]);
     }
@@ -211,8 +222,8 @@ const Prowl = (() => {
   }
 
   return {
-    sync, leave, map: { VIEW, lens, sight, land, picture, middle, ground, actor, pose, slot, bodies }, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
+    sync, leave, map: { VIEW, lens, sight, land, picture, middle, goal, ground, actor, pose, slot, bodies }, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
-    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
+    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; $('pw-map').onclick = fold; fold(); }
   };
 })();
