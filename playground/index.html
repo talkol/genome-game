@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=2f6ffa9cda">
+<link rel="stylesheet" href="style.css?v=6417812736">
 </head>
 <body>
 <div id="app">
@@ -90,31 +90,50 @@
       <input id="sp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="sp-list" class="list"></div>
     </div>
   </aside>
-  <aside id="mother" aria-label="Mother" hidden>
-    <div class="head"><h2>Mother</h2><button class="x" data-close="mother" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+  <aside id="mother" aria-labelledby="ma-t" hidden>
+    <div class="head"><h2 id="ma-t"></h2><button class="x" id="ma-x" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div class="tabs" id="ma-tabs" role="tablist" aria-labelledby="ma-t"><button role="tab" id="mt-lib" aria-controls="ma-lib">Library</button><button role="tab" id="mt-breed" aria-controls="ma-breed">Breed</button></div>
     <div id="ma-main" class="scroll">
-      <section id="ma-empty">
-        <div class="pair"><button class="parent" id="ma-base"><i class="th"></i><small>Base</small><strong></strong></button><button class="parent" id="ma-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button></div>
-        <h3 id="ma-vt">Variation</h3>
-        <div class="seg" id="ma-vars" role="radiogroup" aria-labelledby="ma-vt"></div>
-        <button id="ma-go" class="main"></button>
-      </section>
-      <section id="ma-child" hidden>
-        <div id="ma-face"><i class="th"></i><div><strong id="ma-name"></strong><p id="ma-body"></p></div></div>
-        <div id="ma-sum" role="group"></div>
-        <dl id="ma-cost"></dl>
-        <div id="ma-fill" class="fillbar" role="progressbar" aria-label="Growing" aria-valuemin="0" aria-valuemax="100"></div>
-        <p id="ma-note"></p>
-        <div class="btns" id="ma-acts"></div>
-      </section>
-      <p id="ma-msg" role="status"></p>
-      <section><h3>Prey</h3><button class="parent wide" id="ma-prey"><i class="th"></i><strong></strong></button><p id="ma-worth"></p><button id="ma-feed"></button></section>
-      <section id="ma-kept" hidden><h3>Grown creatures</h3><ul id="ma-list"></ul></section>
-      <section><div class="sub"><h3>Rules</h3><button id="ma-plain" class="link">Reset rules</button></div><div id="ma-rules"></div><h3>What a body costs now</h3><ul id="ma-eg" class="sums"></ul></section>
-      <section><h3>Biomass so far</h3><ul id="ma-tally" class="sums"></ul><button id="ma-over">Start over</button></section>
+      <div data-part="genome">
+        <div id="ma-lib" role="tabpanel" aria-labelledby="mt-lib"><input id="ma-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="ma-all" class="list"></div></div>
+        <div id="ma-breed" role="tabpanel" aria-labelledby="mt-breed">
+          <div class="pair"><button class="parent" id="ma-base"><i class="th"></i><small>Base</small><strong></strong></button><button class="parent" id="ma-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button></div>
+          <div id="ma-vary"><h3 id="ma-vt">Variation</h3><div class="seg" id="ma-vars" role="radiogroup" aria-labelledby="ma-vt"></div></div>
+          <button id="ma-go" class="main"></button>
+          <p id="ma-msg" role="status"></p>
+          <section id="ma-born" hidden></section>
+          <section id="ma-fam" hidden><h3>Family tree</h3><div class="tree" id="ma-tree"></div></section>
+        </div>
+      </div>
+      <div data-part="grow">
+        <section id="ma-plan">
+          <button class="parent wide" id="ma-grow"><i class="th"></i><span><small>Template</small><strong></strong></span></button>
+          <p id="ma-body"></p>
+          <p id="ma-short"></p>
+          <button id="ma-start" class="main"></button>
+          <dl id="ma-cost"></dl>
+        </section>
+        <section id="ma-child" hidden>
+          <div class="ma-face" id="ma-face"><i class="th"></i><div><strong></strong><p></p></div></div>
+          <div id="ma-fill" class="fillbar" role="progressbar" aria-label="Growing" aria-valuemin="0" aria-valuemax="100"></div>
+          <p id="ma-note"></p>
+          <button id="ma-back"></button>
+        </section>
+        <section id="ma-kept" hidden><h3>Grown creatures</h3><ul id="ma-list"></ul></section>
+      </div>
+      <div data-part="prey"><button class="parent wide" id="ma-prey"><i class="th"></i><span><small>Prey</small><strong></strong></span></button><p id="ma-worth"></p><button id="ma-feed" class="main"></button></div>
+      <div data-part="rules">
+        <section><div id="ma-rules"></div><button id="ma-plain">Reset rules</button></section>
+        <section><h3>What a body costs now</h3><ul id="ma-eg" class="sums"></ul></section>
+        <section><h3>Biomass so far</h3><ul id="ma-tally" class="sums"></ul><button id="ma-over">Start over</button></section>
+      </div>
+    </div>
+    <div id="mg" class="picker" hidden>
+      <div class="sub"><button id="mg-back" class="x" aria-label="Back"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="mg-t"></h3></div>
+      <div id="mg-in" class="scroll"></div>
     </div>
     <div id="mp" class="picker" hidden>
-      <div class="sub"><button id="mp-back" class="x" aria-label="Back to Mother"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="mp-t"></h3></div>
+      <div class="sub"><button id="mp-back" class="x" aria-label="Back"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="mp-t"></h3></div>
       <button id="mp-none">No donor</button><input id="mp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="mp-list" class="list"></div>
     </div>
   </aside>
@@ -162,8 +181,9 @@
       <div id="pw-dock"><div id="pw-say"><p role="status"></p><button id="pw-hush" aria-label="Hide this text"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="pw-kinds"></div></div>
     </div>
     <div id="ma" hidden>
+      <button id="ma-leave">Leave map</button>
       <div id="ma-store" role="group" aria-labelledby="ma-st"><strong id="ma-st">Biomass</strong><span id="ma-n"></span><div id="ma-bar"></div><b id="ma-pop" aria-hidden="true"></b></div>
-      <div id="ma-dock"><p id="ma-say"></p><button id="ma-home" hidden>Back to Mother</button></div>
+      <div id="ma-dock"><div id="ma-words"><p id="ma-say"></p><button id="ma-home" hidden>Back to Mother</button></div><div id="ma-tools" role="group" aria-label="What Mother does"><button data-k="genome" aria-controls="mother" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2c0 4.5 8 5 8 8s-8 3.5-8 8M14 2c0 4.5-8 5-8 8s8 3.5 8 8M7.2 4.8h5.6M7.2 15.2h5.6"/></svg><span>Genome</span></button><button data-k="grow" aria-controls="mother" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5V9M10 11.5C10 8 7.5 6 3.5 6c0 3.7 2.5 5.5 6.5 5.5zM10 9c0-3.7 2.3-5.8 6.5-6 0 4.2-2.5 6-6.5 6z"/></svg><span>Grow</span></button><button data-k="prey" aria-controls="mother" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path transform="rotate(-45 10 10)" d="M6 8.6h8a2 2 0 1 1 2.7 1.4 2 2 0 1 1-2.7 1.4H6a2 2 0 1 1-2.7-1.4A2 2 0 1 1 6 8.6z"/></svg><span>Prey</span></button><button data-k="rules" aria-controls="mother" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h6.5M14.5 6H17M3 14h2.5M10.5 14H17"/><circle cx="12" cy="6" r="2.3"/><circle cx="8" cy="14" r="2.3"/></svg><span>Rules</span></button></div></div>
     </div>
     <section id="cmp" hidden aria-label="Compare styles"><div class="head"><h2 id="cmp-t"></h2><button class="x" id="cmp-x" aria-label="Close comparison"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="tiles"></div></section>
     <section id="fam-full" hidden aria-label="Family tree"><div class="head"><h2>Family tree</h2><button class="x" id="fam-x" aria-label="Close family tree"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div class="tree big" id="tree-big"></div></section>
@@ -174,6 +194,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=2f6ffa9cda"></script><script src="genetics.js?v=2f6ffa9cda"></script><script src="body.js?v=2f6ffa9cda"></script><script src="shaders.js?v=2f6ffa9cda"></script><script src="looks.js?v=2f6ffa9cda"></script><script src="renderer.js?v=2f6ffa9cda"></script><script src="dna.js?v=2f6ffa9cda"></script><script src="change.js?v=2f6ffa9cda"></script><script src="breeding.js?v=2f6ffa9cda"></script><script src="motor.js?v=2f6ffa9cda"></script><script src="player.js?v=2f6ffa9cda"></script><script src="powers.js?v=2f6ffa9cda"></script><script src="sheet.js?v=2f6ffa9cda"></script><script src="learning.js?v=2f6ffa9cda"></script><script src="fight.js?v=2f6ffa9cda"></script><script src="limp.js?v=2f6ffa9cda"></script><script src="arena.js?v=2f6ffa9cda"></script><script src="battle.js?v=2f6ffa9cda"></script><script src="detail.js?v=2f6ffa9cda"></script><script src="senses.js?v=2f6ffa9cda"></script><script src="roam.js?v=2f6ffa9cda"></script><script src="prowl.js?v=2f6ffa9cda"></script><script src="womb.js?v=2f6ffa9cda"></script><script src="bloom.js?v=2f6ffa9cda"></script><script src="mother.js?v=2f6ffa9cda"></script><script src="flora.js?v=2f6ffa9cda"></script><script src="biome.js?v=2f6ffa9cda"></script><script src="trek.js?v=2f6ffa9cda"></script><script src="app.js?v=2f6ffa9cda"></script>
+<script src="genome.js?v=6417812736"></script><script src="genetics.js?v=6417812736"></script><script src="body.js?v=6417812736"></script><script src="shaders.js?v=6417812736"></script><script src="looks.js?v=6417812736"></script><script src="renderer.js?v=6417812736"></script><script src="dna.js?v=6417812736"></script><script src="change.js?v=6417812736"></script><script src="breeding.js?v=6417812736"></script><script src="motor.js?v=6417812736"></script><script src="player.js?v=6417812736"></script><script src="powers.js?v=6417812736"></script><script src="sheet.js?v=6417812736"></script><script src="learning.js?v=6417812736"></script><script src="fight.js?v=6417812736"></script><script src="limp.js?v=6417812736"></script><script src="arena.js?v=6417812736"></script><script src="battle.js?v=6417812736"></script><script src="detail.js?v=6417812736"></script><script src="senses.js?v=6417812736"></script><script src="roam.js?v=6417812736"></script><script src="prowl.js?v=6417812736"></script><script src="womb.js?v=6417812736"></script><script src="bloom.js?v=6417812736"></script><script src="mother.js?v=6417812736"></script><script src="flora.js?v=6417812736"></script><script src="biome.js?v=6417812736"></script><script src="trek.js?v=6417812736"></script><script src="app.js?v=6417812736"></script>
 </body>
 </html>

@@ -44,17 +44,17 @@ const Breeding = (() => {
   }
 
   // Every line of descent runs through the base. A donor from outside the tree is a round picture on the child; one inside it gets a dashed line.
-  function tree(box, w, h, dx) {
+  function tree(box, w, h, dx, now = app.current(), go = id => { open(false); app.show(id); }) { // now: the one that is marked, go: what a tap on one does
     const top = box.scrollTop, left = box.scrollLeft; box.textContent = ''; if (!B.kids.length) { box.append(el('p', { textContent: 'Creatures you breed appear here, generation by generation.' })); return; }
     const roots = [...new Set(B.kids.filter(k => !B.kids.some(q => q.id === k.base)).map(k => k.base))], pos = new Map(), dy = h + 34; let x = 0, deep = 0;
     const place = (id, g) => { const kids = B.kids.filter(k => k.base === id); deep = Math.max(deep, g); let at; if (!kids.length) { at = x; x += dx; } else { const a = kids.map(k => place(k.id, g + 1)); at = (a[0] + a.at(-1)) / 2; } pos.set(id, [at, g * dy]); return at; }; roots.forEach(r => place(r, 0));
     const W = x - dx + w, H = deep * dy + h, inn = el('div', { className: 'in' }), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = (a, b, c) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'), [ax, ay] = pos.get(a), [bx, by] = pos.get(b), s = by > ay ? [ax + w / 2, ay + h] : [ax + w / 2, ay], y = by > ay ? (s[1] + by) / 2 : Math.min(ay, by) - 14; p.setAttribute('d', `M${s} C${s[0]} ${y} ${bx + w / 2} ${y} ${bx + w / 2} ${by}`); if (c) p.setAttribute('class', c); svg.append(p); };
-    inn.style.width = W + 'px'; inn.style.height = H + 'px'; svg.setAttribute('aria-hidden', 'true'); inn.append(svg); const now = app.current(); let mark = null;
+    inn.style.width = W + 'px'; inn.style.height = H + 'px'; svg.setAttribute('aria-hidden', 'true'); inn.append(svg); let mark = null;
     for (const [id, [px, py]] of pos) {
       const r = any(id), k = B.kids.find(q => q.id === id), i = el('i', { className: 'th' }), n = el('button', { className: 'node' }, i, el('b', { textContent: k ? k.tag : r.name })); i.style.cssText = app.thumb(r); n.dataset.id = id; n.style.cssText = `left:${px}px;top:${py}px;width:${w}px;height:${h}px`; n.setAttribute('aria-label', r.name + (k ? '. ' + k.how + (k.sum ? ' ' + Change.words(k.sum) : '') : ', first of its line')); if (id === now) { n.setAttribute('aria-current', 'true'); mark = [px, py]; }
       if (k) { const d = any(k.donor); n.append(el('span', { textContent: d ? '× ' + (B.kids.includes(d) ? d.tag : d.name) : 'mutation' })); if (w > 150 && k.sum) n.append(Change.row(k.sum)); line(k.base, id); if (d && pos.has(d.id)) line(d.id, id, 'd'); else if (d) { const f = el('i', { className: 'dn' }); f.style.cssText = app.thumb(d) + `;top:${w * .75 - 19}px`; f.style.backgroundSize = d.img ? 'cover' : '1080% auto'; n.append(f); } }
       else n.append(el('span', { textContent: 'start' }));
-      n.onclick = () => { open(false); app.show(id); }; inn.append(n);
+      n.onclick = () => go(id); inn.append(n);
     }
     box.append(inn); box.scrollTop = top; box.scrollLeft = left; if (mark && box.clientWidth) { if (mark[0] < left || mark[0] + w > left + box.clientWidth - 32) box.scrollLeft = mark[0] + w / 2 - box.clientWidth / 2; if (mark[1] < top || mark[1] + h > top + box.clientHeight) box.scrollTop = mark[1] + h - box.clientHeight + 30; }
   }
@@ -102,6 +102,9 @@ const Breeding = (() => {
     B.kids = B.kids.filter(x => !out.has(x.id)); tell(`Dropped ${k.name}${L.length ? ` and ${L.length} offspring` : ''}.`); app.refresh(); app.show(next); $('go').focus({ preventScroll: true });
   }
 
+  const single = id => B.kids.some(k => k.id === id) && !brood(id).length && app.current() !== id; // one that can go without taking others with it, or the creature on the stage
+  function remove(id) { if (!single(id)) return false; const k = find(id); if (B.base === id) B.base = k.base; if (B.donor === id) B.donor = null; B.kids = B.kids.filter(x => x !== k); app.refresh(); sync(); return true; }
+
   // ---- choosing a parent
   let slot = 'base';
   function pick(which) { slot = which; $('br-main').hidden = true; $('pick').hidden = false; $('pick-t').textContent = which === 'base' ? 'Choose the base' : 'Choose the donor'; $('pick-none').hidden = which === 'base' || !B.donor; $('pick-find').value = ''; $('pick-msg').textContent = ''; $('pick-text').value = (any(B[which]) || any(B.base)).text; tab('list'); list(); $('pick-back').focus(); }
@@ -123,7 +126,7 @@ const Breeding = (() => {
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join,
+    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join, tree, single, remove,
     open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {

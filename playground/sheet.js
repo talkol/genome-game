@@ -5,11 +5,12 @@ const Sheet = (() => {
   const put = (s, up) => { s.up = up; s.box.style.setProperty('--up', up.toFixed(1) + 'px'); };
   // how far it can go: up to what has to stay visible above it, and no further than its content needs if it is as tall as its content
   function measure(s) {
-    const b = s.box, now = b.getBoundingClientRect().height, up = s.up; b.style.transition = 'none'; put(s, 0); const r = b.getBoundingClientRect(), more = s.body ? s.body.scrollHeight - s.body.clientHeight : 1e4;
-    s.max = s.when() && r.height ? Math.max(0, Math.min(more, r.top - s.top())) : 0; if (s.max < 16) s.max = 0; s.cap = s.body && more > 0 ? r.height : 1e9; s.grab.hidden = !s.max; put(s, up); b.getBoundingClientRect(); b.style.transition = ''; return now - r.height;
+    const b = s.box, now = b.getBoundingClientRect().height, up = s.up, body = typeof s.body === 'function' ? s.body() : s.body; b.style.transition = 'none'; put(s, 0); const r = b.getBoundingClientRect(), more = body ? body.scrollHeight - body.clientHeight : 1e4;
+    s.max = s.when() && r.height ? Math.max(0, Math.min(more, r.top - s.top())) : 0; if (s.max < 16) s.max = 0; s.cap = body && more > 0 ? r.height : 1e9; s.grab.hidden = !s.max; put(s, up); b.getBoundingClientRect(); b.style.transition = ''; return now - r.height;
   }
   function set(s, big) { s.big = big && s.max > 0; s.grab.setAttribute('aria-expanded', s.big); put(s, s.big ? s.max : 0); }
   function fit(box) { const s = of(box); measure(s); s.box.classList.add('drag'); set(s, s.big); box.getBoundingClientRect(); s.box.classList.remove('drag'); } // after its content or the screen has changed
+  // body: what scrolls in a panel that is only as tall as its content, or a function that gives it
   function attach(box, titles, { top, body = null, when = () => true }) {
     const grab = document.createElement('button'), s = { box, grab, top, body, when, up: 0, max: 0, cap: 1e9, big: false }; let d = null, swallow = false;
     grab.type = 'button'; grab.className = 'grab'; grab.setAttribute('aria-label', 'Larger view'); grab.setAttribute('aria-expanded', 'false'); titles[0].append(grab); all.push(s); grab.onclick = () => { measure(s); set(s, !s.big); };
