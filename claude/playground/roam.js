@@ -23,14 +23,14 @@ const Roam = (() => {
     let best = 1e9; for (let i = 0; i < 90; i++) { const x = (rnd() - .5) * HALF, y = (rnd() - .5) * HALF; if (!free(w, x, y, w.me.size * .5 + 1, 0)) continue; const off = Math.abs(Math.min(...w.wild.map(c => Math.hypot(c.x - x, c.y - y) - c.r - w.me.r)) - 10); if (off < best) { best = off; w.me.x = x; w.me.y = y; } } return w; // well inside the map, with the nearest of the others just out of the picture
   }
 
-  // a map with something large and fixed in its middle (mother.js), home cells from there to its sides. Whoever is put into wild lives around it. Nothing is sensed there, so tread is all it needs, and one of them can be led
-  function field(home, rnd = Math.random) { const w = { t: 0, rnd, me: null, wild: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF), home }; build(w); w.blocks.push({ x: -home, y: -home, n: 2 * home, home: true }); return w; }
+  // a map without cubes, with something large and fixed in its middle (mother.js), home cells from there to its sides. Whoever is put into wild lives around it. Nothing is sensed there, so tread is all it needs, and one of them can be led
+  function field(home, rnd = Math.random) { return { t: 0, rnd, me: null, wild: [], half: HALF, blocks: [{ x: -home, y: -home, n: 2 * home, home: true }], full: new Uint8Array(4 * HALF * HALF), home }; }
 
   // ---- the cubes. They stand on whole cells, 1, 2 or 3 of them long, wide and high, with room between them for the largest creature. Nobody walks through one, and nobody sees through one
   const CUBES = [[3, 9], [2, 13], [1, 17]], ROOM = 6; // size and number
   const cell = (x, y) => (Math.floor(y) + HALF) * 2 * HALF + Math.floor(x) + HALF; // where a place is in full, the list of all cells that tells which ones a cube covers
   function build(w) {
-    const { rnd } = w, e = HALF - 5; for (const [n, many] of CUBES) for (let i = 0, tries = 0; i < many && tries < 4000; tries++) { const x = Math.floor(rnd() * (2 * e - n + 1)) - e, y = Math.floor(rnd() * (2 * e - n + 1)) - e; if (w.home && Math.max(Math.abs(x + n / 2), Math.abs(y + n / 2)) < 2.6 * w.home || w.blocks.some(b => Math.max(b.x - x - n, x - b.x - b.n, b.y - y - n, y - b.y - b.n) < ROOM)) continue; w.blocks.push({ x, y, n }); i++; for (let a = 0; a < n * n; a++) w.full[cell(x + a % n, y + Math.floor(a / n))] = 1; }
+    const { rnd } = w, e = HALF - 5; for (const [n, many] of CUBES) for (let i = 0, tries = 0; i < many && tries < 4000; tries++) { const x = Math.floor(rnd() * (2 * e - n + 1)) - e, y = Math.floor(rnd() * (2 * e - n + 1)) - e; if (w.blocks.some(b => Math.max(b.x - x - n, x - b.x - b.n, b.y - y - n, y - b.y - b.n) < ROOM)) continue; w.blocks.push({ x, y, n }); i++; for (let a = 0; a < n * n; a++) w.full[cell(x + a % n, y + Math.floor(a / n))] = 1; }
   }
   const beside = (b, x, y) => Math.max(b.x - x, x - b.x - b.n, b.y - y, y - b.y - b.n); // how far a place is from the sides of a cube, less than 0 inside
   const free = (w, x, y, room, alt) => { for (const b of w.blocks) if (b.n > alt && beside(b, x, y) <= room) return false; return true; }; // whoever flies high enough passes over

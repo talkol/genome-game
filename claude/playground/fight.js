@@ -22,9 +22,9 @@ const Fight = (() => {
   // A defence is dear, and costs more the more it keeps off: with attacks to pay for as well, there is only enough for one every two or three turns
   const keeps = p => 1 - (1 - p.block / 100) * (1 - p.evade / 100) * (1 - .6 * (p.intimidate || 0) / 100);
   const effort = (m, body) => m.kind === 'attack' ? Math.round(clamp(8 + 13 * lg(1 + m.params.energy / body.mass / 3), 6, 45)) : Math.round(clamp(20 + 40 * keeps(m.params) + 5 * lg(1 + m.params.stamina) + .16 * (m.params.retaliate || 0), 20, 65));
-  // from 0 to 100: how fast it moves for its length and in metres a second, how quickly it can strike, and how well it dodges
+  // from 0 to 100: how fast it moves for its length and in metres a second, how quickly it can strike, and how well it dodges. Falling slowly is no way of being fast
   function agility(r, arena) {
-    const go = r.moves.filter(m => m.kind === 'move' && (arena === 'water' ? m.params.water : m.params.land || m.params.air)), v = Math.max(.05 * r.body.length, ...go.map(m => m.params.speed)), use = r.moves.filter(m => m.params[arena] || m.params.air && arena === 'land'), quick = Math.min(2, ...use.filter(m => m.kind === 'attack').map(m => m.params.seconds)), dodge = Math.max(0, ...use.map(m => m.params.evade || 0));
+    const go = r.moves.filter(m => m.kind === 'move' && !(m.params.sink > 0) && (arena === 'water' ? m.params.water : m.params.land || m.params.air)), v = Math.max(.05 * r.body.length, ...go.map(m => m.params.speed)), use = r.moves.filter(m => m.params[arena] || m.params.air && arena === 'land'), quick = Math.min(2, ...use.filter(m => m.kind === 'attack').map(m => m.params.seconds)), dodge = Math.max(0, ...use.map(m => m.params.evade || 0));
     return Math.round(clamp(30 + 17 * lg(v / r.body.length) + 6 * lg(v) + 18 * lg(1 / quick) + .16 * dodge, 3, 99));
   }
   function fighter(r, arena) {
