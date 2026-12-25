@@ -3,7 +3,7 @@
 // Everything that happens leaves something behind for a time: a smell, a sound, a jolt of the ground. Each of them is judged by the senses of the player's creature (senses.js), and what gets through is a cue.
 // No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
 const Roam = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 72; // the map is twice as wide
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 50; // the map is twice as wide
   // Sizes and speeds are pressed together: a Tyrannosaurus is 200 times as long as a frog, and here only 8 times. The senses still work with the true weights and loudness
   const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
   const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
@@ -27,7 +27,7 @@ const Roam = (() => {
   function field(home, rnd = Math.random) { const w = { t: 0, rnd, me: null, wild: [], half: HALF, blocks: [], full: new Uint8Array(4 * HALF * HALF), home }; build(w); w.blocks.push({ x: -home, y: -home, n: 2 * home, home: true }); return w; }
 
   // ---- the cubes. They stand on whole cells, 1, 2 or 3 of them long, wide and high, with room between them for the largest creature. Nobody walks through one, and nobody sees through one
-  const CUBES = [[3, 18], [2, 26], [1, 34]], ROOM = 6; // size and number
+  const CUBES = [[3, 9], [2, 13], [1, 17]], ROOM = 6; // size and number
   const cell = (x, y) => (Math.floor(y) + HALF) * 2 * HALF + Math.floor(x) + HALF; // where a place is in full, the list of all cells that tells which ones a cube covers
   function build(w) {
     const { rnd } = w, e = HALF - 5; for (const [n, many] of CUBES) for (let i = 0, tries = 0; i < many && tries < 4000; tries++) { const x = Math.floor(rnd() * (2 * e - n + 1)) - e, y = Math.floor(rnd() * (2 * e - n + 1)) - e; if (w.home && Math.max(Math.abs(x + n / 2), Math.abs(y + n / 2)) < 2.6 * w.home || w.blocks.some(b => Math.max(b.x - x - n, x - b.x - b.n, b.y - y - n, y - b.y - b.n) < ROOM)) continue; w.blocks.push({ x, y, n }); i++; for (let a = 0; a < n * n; a++) w.full[cell(x + a % n, y + Math.floor(a / n))] = 1; }
@@ -63,15 +63,15 @@ const Roam = (() => {
   }
 
   // ---- walking
-  // a place with room around it: the best of a few, by how far it is from the others, from where they are going, and from the edge. So they stay spread over the whole map and seldom meet. reach: how far it may be from here, 0: anywhere
-  function roomy(w, c, reach, tries) {
-    const { rnd } = w, e = HALF - 2; let best = [.7 * c.x, .7 * c.y], most = -1; for (let i = 0; i < tries; i++) {
-      const a = rnd() * TAU, d = 7 + rnd() * (reach - 7), x = reach ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = reach ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e || !free(w, x, y, around(c) + .3, 0)) continue;
-      let room = 2 * (HALF - edge); for (const o of w.wild) if (o !== c) room = Math.min(room, Math.hypot(o.x - x, o.y - y), o.goal ? Math.hypot(o.goal[0] - x, o.goal[1] - y) : 1e9); if (room > most) { most = room; best = [x, y]; }
+  // a place with room around it: the best of a few, by how far it is from the others, from where they are going, and from the edge. So they stay spread over the whole map and seldom meet. most: how far it may be from here, 0: anywhere
+  function roomy(w, c, most, tries) {
+    const { rnd } = w, e = HALF - 2; let best = reach(w, c, [.7 * c.x, .7 * c.y]) /* if nothing else fits: towards the middle, but not into a cube */, top = -1; for (let i = 0; i < tries; i++) {
+      const a = rnd() * TAU, d = 7 + rnd() * (most - 7), x = most ? c.x + Math.cos(a) * d : (rnd() * 2 - 1) * e, y = most ? c.y + Math.sin(a) * d : (rnd() * 2 - 1) * e, edge = Math.max(Math.abs(x), Math.abs(y)); if (edge > e || !free(w, x, y, around(c) + .3, 0)) continue;
+      let room = 2 * (HALF - edge); for (const o of w.wild) if (o !== c) room = Math.min(room, Math.hypot(o.x - x, o.y - y), o.goal ? Math.hypot(o.goal[0] - x, o.goal[1] - y) : 1e9); if (room > top) { top = room; best = [x, y]; }
     } return best;
   }
   function choose(w, c) { // somewhere else on the map, and how to get there. Now and then it stands still first
-    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < (w.home ? .8 : .45) ? 2 + 5 * rnd() : 0; c.goal = w.home ? nearby(w, c) : roomy(w, c, 45, 5);
+    const { rnd } = w; c.gait = c.moves.length > 1 && rnd() < c.odds ? 1 : 0; c.wait = !c.air && rnd() < (w.home ? .8 : .45) ? 2 + 5 * rnd() : 0; c.goal = w.home ? nearby(w, c) : roomy(w, c, 31, 5);
   }
   function nearby(w, c) { // a place around the home, as far from the others as one of a few can be
     let best = [c.x, c.y], most = -1; for (let i = 0; i < 6; i++) { const a = w.rnd() * TAU, d = 1.5 * w.home + .6 * c.size + w.rnd() * 4.5, x = Math.cos(a) * d, y = Math.sin(a) * d, room = w.wild.reduce((m, o) => o === c ? m : Math.min(m, Math.hypot(o.x - x, o.y - y) - o.r), 99); if (room > most && free(w, x, y, around(c) + .3, 0)) { most = room; best = [x, y]; } } return best;

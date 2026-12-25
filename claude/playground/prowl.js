@@ -157,11 +157,11 @@ const Prowl = (() => {
     if (folded) return; const v = $('pw-map').firstElementChild, S = v.clientWidth, d = Math.min(devicePixelRatio || 1, 2), n = Math.round(S * d); if (!n) return; if (v.width !== n) v.width = v.height = n;
     const g = v.getContext('2d'), C = Math.cos(TURN), Q = Math.sin(TURN), k = (S / 2 - 5) / Roam.HALF, at = c => [S / 2 + k * (c.x * C + c.y * Q), S / 2 - k * (c.y * C - c.x * Q)], ink = k => INK[k][+dark], me = B.w.me;
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, S, S); g.fillStyle = ink('others'); for (const c of B.w.wild) { g.beginPath(); g.arc(...at(c), 2.2, 0, TAU); g.fill(); }
-    g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = ink('halo'); g.stroke(); g.fillStyle = ink('you'); g.fill();
+    g.translate(...at(me)); g.rotate(TURN - Roam.head(me)); g.beginPath(); for (const [x, y] of [[6.5, 0], [-4.7, 4.5], [-2, 0], [-4.7, -4.5]]) g.lineTo(x, y); g.closePath(); g.fillStyle = ink('you'); g.fill(); // last, so that it lies above the dots
   }
 
   // ---- the cues
-  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], you: ['#1b66cf', '#6fb6ff'], others: ['#d2352a', '#ff7a5e'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
+  const INK = { ear: ['#d8461a', '#ff8a4c'], eye: ['#2f2430', '#dbe7ee'], electro: ['#f2c20a', '#ffe066'], touch: ['#7b35c9', '#c79bff'], text: ['#34262f', '#eef4f6'], you: ['#1b66cf', '#6fb6ff'], others: ['#e8780a', '#ffa03c'], halo: ['rgba(251,241,225,.9)', 'rgba(14,26,42,.85)'] };
   // smell: every puff that the nose notices, for the blurred clouds that the renderer makes of them (mistFS in shaders.js). Fresh is small and dense, old is large and thin, and what is far away lies in a fog
   let puffs = new Float32Array(9 * 256); const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
   function smells(spot, u, W, H, dark) {
