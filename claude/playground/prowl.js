@@ -10,10 +10,11 @@ const Prowl = (() => {
 
   // ---- the panel
   const tell = (t, bad) => { $('sn-msg').textContent = t; $('sn-msg').classList.toggle('bad', !!bad); };
+  const built = f => f.body ? `${kilo(f.body.mass)}, ${metre(f.body.length)} long.` : '';
+  const organs = (senses, name) => { const K = Senses.KINDS.filter(k => senses[k]); return K.length ? K.map((k, n) => { const i = el('i'), li = el('li', {}, i, el('span', {}, el('strong', { textContent: name(k) }), el('small', { textContent: Senses.say(senses[k]).replace(/^./, c => c.toUpperCase()) }))); i.innerHTML = icon(k); li.style.setProperty('--i', n); return li; }) : [el('li', {}, el('span', { textContent: 'It has no sense organs at all.' }))]; };
   function sync() {
-    if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; b.disabled = !!job; $('sn-body').textContent = f.body ? `${kilo(f.body.mass)}, ${metre(f.body.length)} long.` : '';
-    const K = Senses.KINDS.filter(k => f.senses[k]); $('sn-list').replaceChildren(...K.map(k => { const i = el('i'); i.innerHTML = icon(k); return el('li', {}, i, el('span', {}, el('strong', { textContent: Senses.NAME[k] }), el('small', { textContent: Senses.say(f.senses[k]).replace(/^./, c => c.toUpperCase()) }))); })); if (!K.length) $('sn-list').append(el('li', {}, el('span', { textContent: 'It has no sense organs at all.' })));
-    $('sn-go').textContent = job ? 'Stop' : 'Enter map'; $('sn-go').classList.toggle('main', !job); $('sn-run').hidden = !job; $('sn-note').hidden = !!job; $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
+    if (!app || !app.record()) return; const r = rec(), f = fact(r), b = $('sn-who'), t = b.querySelector('.th'); t.style.cssText = app.thumb(r); t.classList.toggle('none', !t.style.backgroundImage); b.querySelector('strong').textContent = r.name; $('sn-body').textContent = built(f); $('sn-list').replaceChildren(...organs(f.senses, k => Senses.NAME[k]));
+    $('sn-note').textContent = Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.';
     if (group && !$('sn-wild').children.length) $('sn-wild').replaceChildren(...group.map(g => { const c = app.find(g.id), m = g.moves.reduce((a, b) => b.loud > a.loud ? b : a); return el('li', {}, el('span', { textContent: c.name }), el('small', { textContent: `${kilo(g.mass)}, ${volume(m.loud)}` })); }));
   }
   function pick() { $('sn-main').hidden = true; $('sp').hidden = false; $('sp-find').value = ''; list(); $('sp-back').focus(); }
@@ -22,17 +23,44 @@ const Prowl = (() => {
 
   // ---- what has to be ready first: the group and its bodies, and the way of walking of the creature that is led
   async function load() { // wild.json: who walks there, with the moves they have learned (tools/wild.js)
-    if (group) return group; const r = await fetch(app.fresh('wild.json')); if (!r.ok) throw Error('The other creatures did not load. Try again.'); const all = await r.json(); return group = all.filter(g => app.find(g.id)).map(g => { const c = app.find(g.id), dev = fact(c).dev; return { ...g, name: c.name, text: c.text, scent: Senses.scent(dev, g.shade), zap: dev.orgs.some(o => o.type === 'zap') }; });
+    if (group) return group; const r = await fetch(app.fresh('wild.json')).catch(() => ({ ok: false })); if (!r.ok) throw Error('The other creatures did not load. Try again.'); const all = await r.json(); return group = all.filter(g => app.find(g.id)).map(g => { const c = app.find(g.id), dev = fact(c).dev; return { ...g, name: c.name, text: c.text, scent: Senses.scent(dev, g.shade), zap: dev.orgs.some(o => o.type === 'zap') }; });
   }
   const bodies = (r, L) => Detail.set(share => Body.build(Genome.develop(Genome.parse(r.text), { curl: L.pose > .5 && !app.plain(r) }), { ...L, lod: share }));
   async function go() {
-    if (job) { job.stop(); job = null; tell('Stopped.'); sync(); return; } const r = rec(), my = job = { stop() { if (my.task) my.task.stop(); } }; Learning.halt(); tell(''); const part = [Learning.get(r.text) ? 1 : 0, 0], show = () => { const v = .7 * part[0] + .3 * part[1]; $('sn-bar').style.setProperty('--v', (100 * v).toFixed(1) + '%'); $('sn-bar').setAttribute('aria-valuenow', Math.round(100 * v)); $('sn-doing').textContent = part[0] < 1 ? `${r.name} learns to walk` : 'The others take their places'; }; show(); sync();
+    if (job) return; const r = rec(), my = job = { stop() { if (my.task) my.task.stop(); } }; Learning.halt(); tell('');
     try {
-      const L = app.base(), key = [L.blend, L.flow, L.pose, L.xray > .01].join(), learned = part[0] ? Learning.get(r.text) : (my.task = Learning.teach(r.text, s => { part[0] = Math.min(.99, s.done); if (job === my) show(); })).done.then(x => { part[0] = 1; if (job === my) show(); return x; }); if (learned.catch) learned.catch(() => { });
-      const G = await load(); if (!stock || stock.key !== key) stock = { key, sets: G.map(g => bodies(app.find(g.id), L)) }; const mine = bodies(r, L), all = [...stock.sets, mine], todo = all.flatMap(s => Detail.LEVELS.map((_, i) => [s, i])).filter(([s, i]) => !s.has(i) && (i || s === mine)); let since = 0; for (const [i, [s, l]] of todo.entries()) { if (performance.now() - since > 60) { part[1] = i / todo.length; show(); await app.wait(); if (job !== my) return; since = performance.now(); } s.get(l); } part[1] = 1; // the others are seen from afar, so they are made without the finest level
-      const known = await learned; if (job !== my) return; await app.wait(); if (job !== my) return; job = null; enter(r, known, G, mine);
-    } catch (e) { my.stop(); if (job !== my && job) return; job = null; tell(e.message, true); } sync();
+      const L = app.base(), key = [L.blend, L.flow, L.pose, L.xray > .01].join(), mine = bodies(r, L); show(r, mine); const part = [Learning.get(r.text) ? 1 : 0, 0], tick = () => { if (S) { S.done = .7 * part[0] + .3 * part[1]; S.doing = part[0] < 1 ? 'It learns to use its body' : 'The others take their places'; } }; tick();
+      const learned = part[0] ? Learning.get(r.text) : (my.task = Learning.teach(r.text, s => { part[0] = Math.min(.99, s.done); if (job === my) tick(); })).done.then(x => { part[0] = 1; if (job === my) tick(); return x; }); if (learned.catch) learned.catch(() => { });
+      const G = await load(); if (job !== my) return; if (!stock || stock.key !== key) stock = { key, sets: G.map(g => bodies(app.find(g.id), L)) }; const all = [...stock.sets, mine], todo = all.flatMap(s => Detail.LEVELS.map((_, i) => [s, i])).filter(([s, i]) => !s.has(i) && i); // the others are seen from afar, so they are made without the finest level
+      let since = performance.now(), rest = 12; for (const [i, [s, l]] of todo.entries()) { if (performance.now() - since > rest) { part[1] = i / todo.length; tick(); const t = performance.now(); await app.wait(); if (job !== my) return; since = performance.now(); rest = Math.max(12, (since - t) / 2); } s.get(l); } part[1] = 1; tick(); // a little of it between two pictures, so that the creature goes on moving
+      const known = await learned; while (job === my && performance.now() - S.from < HOLD * 1000) await app.wait(); if (job !== my) return; job = null; app.veil(600, () => stand(0)); hide(true); enter(r, known, G, mine);
+    } catch (e) { my.stop(); if (job !== my) return; cancel(); tell(e.message, true); }
   }
+
+  // ---- on the way in: the creature that is led stands on the bare land beside a list of its sense organs, while it learns to use its body and the others are made. It stays for at least HOLD seconds, or nobody could read it
+  const HOLD = 2; let S = null;
+  function show(r, mine) {
+    const f = fact(r), body = mine.get(0), [x, y] = body.center; S = { body, slot: null, bones: new Float32Array(3840), time: 0, dist: 0, pan: [0, 0], done: 0, doing: '', from: Infinity /* when it was first drawn */, skin: Arena.skinOf(body), big: Math.max(...body.hull.map(p => Math.hypot(p[0] - x, p[1] - y, p[2] - body.ground))) };
+    $('pi-name').textContent = r.name; $('pi-body').textContent = built(f); $('pi-list').replaceChildren(...organs(f.senses, k => Senses.count(f.senses[k]))); app.veil(420); app.enter({ frame: stand, restore() { S.slot = null; }, view: { yaw: -.5, pitch: .17 } }); $('pi').getAnimations().forEach(a => a.cancel()); $('pi').hidden = false; $('stage').dataset.mode = 'prowl'; addEventListener('keydown', quit, true); $('pi-name').focus({ preventScroll: true });
+  }
+  function stand(dt) {
+    const s = S, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, L = bare(app.base()), { pitch, zoom } = app.cam, yaw = app.cam.yaw - (app.calm() ? 0 : .5 * Math.sin(.6 * s.time)) /* it is seen a little more from the front, then from the side again */, [x, y] = s.body.center, g = s.body.ground, now = performance.now(); if (s.from === Infinity) s.from = now; s.time += dt; if (!s.slot) R.load(s.slot = R.slot(), s.body);
+    const raw = s.body.rig.pose(s.time, L.motion, null), n = 12 * s.body.rig.count; for (let i = 0; i < n; i += 12) { for (let j = 0; j < 12; j++) s.bones[i + j] = raw[i + j]; s.bones[i + 3] -= x; s.bones[i + 7] -= y; s.bones[i + 11] -= g; }
+    const done = Math.round(100 * Math.min(s.done, (now - s.from) / HOLD / 1000)); $('pi-bar').style.setProperty('--v', done + '%'); $('pi-bar').setAttribute('aria-valuenow', done); if ($('pi-doing').textContent !== s.doing) $('pi-doing').textContent = s.doing;
+    // it fills the place that the page leaves free for it, however long or tall it looks from this side. What is near looks larger, so this is found step by step, from where it was in the last picture. X and Y: from -1 to 1 over the picture
+    const q = v.getBoundingClientRect(), b = $('pi-pic').getBoundingClientRect(), tx = LINE * Math.max(asp, 1), ty = tx / asp, C = Math.cos(yaw), Q = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), P = Arena.points(s).map(([x, y, z]) => { const d = Q * x - C * y; return [C * x + Q * y, z * cp - d * sp, d * cp + z * sp]; }), X = 2 * (b.left + b.width / 2 - q.left) / W - 1, Y = 1 - 2 * (b.top + b.height / 2 - q.top) / H;
+    const top = Math.max(...P.map(p => p[2])); for (let i = 0, go = true; go && i < 80; i++) { // short steps: a shift moves what is near more than what is far, and with full steps a snake that comes towards the viewer swings from side to side
+      const D = s.dist ||= 6 * s.big, m = [1e9, -1e9, 1e9, -1e9]; for (const [x, y, z] of P) { const u = (x + s.pan[0]) / tx / (D - z), w = (y + s.pan[1]) / ty / (D - z); m[0] = Math.min(m[0], u); m[1] = Math.max(m[1], u); m[2] = Math.min(m[2], w); m[3] = Math.max(m[3], w); }
+      const a = X - (m[0] + m[1]) / 2, c = Y - (m[2] + m[3]) / 2; s.dist = Math.max(top + s.big, D * Math.max((m[1] - m[0]) * W / b.width / 1.8, (m[3] - m[2]) * H / b.height / 1.76) ** .5); s.pan[0] += a * tx * (D - top); s.pan[1] += c * ty * (D - top); go = Math.abs(a) + Math.abs(c) + Math.abs(s.dist / D - 1) > .002;
+    }
+    const dist = s.dist * zoom; app.draw({ cam: { yaw, pitch, dist, at: [0, 0, 0], pan: s.pan.map(v => v * zoom) }, opt: { full: s.dist, scale: s.body.radius, base: [0, 0, s.body.center[2] - g], reach: 1.1 * s.big, near: Math.max(.03 * dist, dist - 1.4 * s.big), far: dist + 1.6 * s.big } }, L, [{ slot: s.slot, bones: s.bones }]); app.layer();
+  }
+  function hide(fade) { const s = S, p = $('pi'); S = null; removeEventListener('keydown', quit, true); if (s.slot) app.renderer.drop(s.slot); if (fade && !app.calm()) p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }).onfinish = () => { p.hidden = true; }; else p.hidden = true; }
+  function cancel() { if (!job) return; job.stop(); if (S) { hide(); delete $('stage').dataset.mode; app.leave(); } job = null; sync(); $('sn-go').focus(); } // back to the panel, with the same creature still chosen
+  const quit = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } };
+
+  // the style of the viewer, on a plain without anything on it
+  const bare = L => { const dark = $('stage').dataset.ui === 'dark'; return { ...L, bg: 0, bgA: L.groundCol.map((g, i) => dark ? L.bgA[i] : lerp(g, L.bg === 4 ? g : 1, L.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, vignette: Math.min(L.vignette, .12), bloom: Math.min(L.bloom, .5) }; };
 
   // ---- on the map
   // seen without perspective and always from the same height angle, as in a strategy game. TALL: cells from the top of the picture to the bottom, WIDE: from side to side on an upright screen, both at zoom 1. FACE: the way the led creature looks at first, half towards the viewer and to the left
@@ -94,8 +122,7 @@ const Prowl = (() => {
     const b = B, w = b.w, R = app.renderer, v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = (asp < 1 ? WIDE : TALL) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp; // hx and hy: half the width and height of the picture, in cells
     const f = 1 - Math.exp(-dt * 5); b.at[0] += (w.me.x - b.at[0]) * f; b.at[1] += (w.me.y - b.at[1]) * f; const at = [b.at[0], b.at[1], 0], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
     b.ray = { at, right, up, back, hx, hy, W, H }; const far = Math.hypot(hx, hy / sp) /* from the middle to a corner, over the land */, dark = $('stage').dataset.ui === 'dark', L0 = app.base();
-    // the style of the viewer, on a plain without anything on it
-    const L = { ...L0, bg: 0, bgA: L0.groundCol.map((g, i) => dark ? L0.bgA[i] : lerp(g, L0.bg === 4 ? g : 1, L0.bg === 4 ? 0 : .42)), earth: 0, grass: 0, blades: 0, neon: 0, pebbles: 0, violet: 0, dof: 0, ao: 0, vignette: Math.min(L0.vignette, .12), bloom: Math.min(L0.bloom, .5), inkWidth: L0.inkWidth * .62, motion: L0.motion }, senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
+    const L = { ...bare(L0), ao: 0, inkWidth: L0.inkWidth * .62 }, senses = b.mode === 'senses', on = k => senses && (!b.solo || b.solo === k) && w.senses[k];
     const u = W / 2 / hx, spot = p => { const q = p.map((v, i) => v - at[i]); return [W / 2 + u * (q[0] * right[0] + q[1] * right[1]), H / 2 - u * (q[0] * up[0] + q[1] * up[1] + q[2] * up[2])]; }; // how long a cell is on the screen, and where a point is
     const cast = []; b.view = []; for (const a of b.all) {
       const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
@@ -171,8 +198,8 @@ const Prowl = (() => {
   }
 
   return {
-    sync, leave, get on() { return !!B; }, get now() { return B; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, B.ray.W, B.ray.H) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
+    sync, leave, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
-    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
+    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; }
   };
 })();

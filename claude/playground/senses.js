@@ -60,6 +60,8 @@ const Senses = (() => {
   // ---- in words, for the panel
   const deg = f => f >= .97 ? 'all round' : `${Math.round(f * 36) * 10}° around ahead`, exact = a => a >= .85 ? 'very sharp' : a >= .65 ? 'sharp' : a >= .4 ? 'fair' : 'poor';
   const say = s => { const r = s.reach < 10 ? +s.reach.toFixed(1) : Math.round(s.reach); if (s.kind === 'touch') return `${exact(s.acuity)}, ${r} cells beyond its skin`; if (s.kind === 'vibro') return `${exact(s.acuity)}, up to ${r} cells while it stands still`; if (s.kind !== 'eye') return `${exact(s.acuity)}, ${r} cells${s.field >= .97 ? ' all round' : ' ahead'}`; const c = s.cones.reduce((a, b) => b.wide > a.wide ? b : a); return `${exact(s.acuity)}, ${r} cells, ${deg(c.field)}`; };
+  // the organs themselves, counted
+  const ORGAN = { eye: 'eye', ear: 'ear', chemo: 'smell organ', vibro: 'vibration organ', electro: 'electric sense organ', touch: 'touch organ' }, count = s => `${s.n} ${ORGAN[s.kind]}${s.n > 1 ? 's' : ''}`;
   // what the player sees of each sense
   const CUE = {
     eye: 'A blur far away, a dark shape closer up, and the creature itself when it is near. Where one was last seen a shadow stays for a moment. A cube hides whoever is behind it.',
@@ -69,6 +71,6 @@ const Senses = (() => {
     electro: 'A spark on the exact place of a living body, even if it stands still. It does not tell what it is.',
     touch: 'A glow on the side of the body where something touches it.'
   };
-  return { KINDS, NAME, CUE, CLEAR, SHAPE, BEHIND, read, cells, within, far, see, hear, quake, feel, scent, smell, tint, pulse, current, touch, say, near };
+  return { KINDS, NAME, CUE, CLEAR, SHAPE, BEHIND, read, cells, within, far, see, hear, quake, feel, scent, smell, tint, pulse, current, touch, say, count, near };
 })();
 if (typeof module !== 'undefined') module.exports = Senses;

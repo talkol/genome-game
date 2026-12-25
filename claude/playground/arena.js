@@ -8,10 +8,12 @@ const Arena = (() => {
   const back = m => { const t = [m[3], m[7], m[11]], o = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0]; for (let i = 0; i < 3; i++) o[4 * i + 3] = -(o[4 * i] * t[0] + o[4 * i + 1] * t[1] + o[4 * i + 2] * t[2]); return o; };
   const about = (z, y, x) => { const a = Math.cos(z), b = Math.sin(z), c = Math.cos(y), d = Math.sin(y), e = Math.cos(x), f = Math.sin(x); return [a * c, a * d * f - b * e, a * d * e + b * f, 0, b * c, b * d * f + a * e, b * d * e - a * f, 0, -d, c * f, c * e, 0]; }, shift = (x, y, z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
 
+  function skinOf(body) { // some points of the skin, each with the bones it hangs on
+    const { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
+    for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); } return skin;
+  }
   function actor(rec, result, body, side) {
-    const { rig, els } = body, { data, stride } = body, all = [...['solid', 'clear'].map(k => body.lists[k])], total = all[0].length + all[1].length, step = Math.max(1, Math.floor(total / 700)), skin = [];
-    for (let i = 0; i < total; i += step) { const o = (i < all[0].length ? all[0][i] : all[1][i - all[0].length]) * stride; skin.push([data[o], data[o + 1], data[o + 2], 12 * Math.round(data[o + 16]), 12 * Math.round(data[o + 17]), 12 * Math.round(data[o + 18]), data[o + 20], data[o + 21], data[o + 22]]); }
-    const strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
+    const { rig, els } = body, skin = skinOf(body), strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
     return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0, silk: null, tied: false, tie: 0, daze: 0, lift: null };
   }
   function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = a.lift = null; a.w = a.gape = a.tie = a.daze = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
@@ -216,6 +218,6 @@ const Arena = (() => {
     if (out && out.landed && !out.attack.mind) /* a thought breaks no skin */ for (const [damage, way, late] of [[out.part, -s.dir, 0], [out.backPart, s.dir, .06]]) if (damage) Player.blood(g, { at: s.at, out: way, damage, q: T - s.hit - late, size: s.scale, wet: arena === 'water', project, v, weight, seed: Math.round(s.hit * 97) % 61 + late * 100 });
     return ripple && [ripple[0] / W, 1 - ripple[1] / H, ripple[2] / H, ripple[3]]; // for the renderer: the picture bends there
   }
-  return { shot, effects, threads, surface, actor, pose, spot, points, span, standoff, stage, oops, mind, STAND, clear, app, ease };
+  return { shot, effects, threads, surface, skinOf, actor, pose, spot, points, span, standoff, stage, oops, mind, STAND, clear, app, ease };
 })();
 if (typeof module !== 'undefined') module.exports = Arena;
