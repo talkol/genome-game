@@ -225,9 +225,13 @@ const Prowl = (() => {
     g.globalAlpha = 1;
   }
 
+  // the cues for another map (trek.js): b holds what B holds here, for as long as draw takes
+  function lend(b, draw) { const was = B; B = b; try { return draw({ cues, smells }); } finally { B = was; } }
+  const wire = () => { $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; $('pw-map').onclick = fold; fold(); }; // the buttons on the map, which trek.js borrows
+
   return {
-    sync, leave, map: { VIEW, lens, sight, land, picture, middle, goal, ring, ground, actor, pose, slot, bodies }, get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
+    sync, leave, wire, map: { VIEW, NEAR, FAR, lens, sight, land, picture, middle, goal, ring, ground, actor, pose, slot, bodies, radios, lend },  get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */, choose(id) { chosen = id; sync(); },
     open() { if (!job) chosen = null; $('sp').hidden = true; $('sn-main').hidden = false; tell(''); sync(); load().then(sync, () => { }); }, // it starts with the creature on the stage
-    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; $('sp-back').onclick = back; $('sp-find').oninput = list; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; $('pw-map').onclick = fold; fold(); }
+    init(a) { app = a; $('sn-who').onclick = pick; $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; $('sp-back').onclick = back; $('sp-find').oninput = list; wire(); }
   };
 })();

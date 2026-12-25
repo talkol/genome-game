@@ -40,7 +40,7 @@ void main(){vec3 P,N;skin(P,N);vLips=lips;vR=a0.xyz;vP=(uV*vec4(P,1)).xyz;vN=mat
 
   const surfFS = HEAD + NOISE + `
 in vec3 vR,vN,vP; in vec4 vA,vB; in vec3 vC; in float vOwn,vFil; flat in vec4 vI,vK; in vec4 vE; flat in float vWrap; in vec3 vLips;
-uniform sampler2D uMarkTex; uniform float uFlat,uR,uScale,uSelf,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung;
+uniform sampler2D uMarkTex; uniform float uFlat,uR,uScale,uSelf,uCam,uDpx,uLine,uMarks,uDetail,uMottle,uEmblem,uVeins,uRelief,uXray,uTime,uSil,uYoung,uFade,uDry;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 // lines below one pixel stop shrinking and fade instead, so they never break into dots
 float lu(){return max(uLine,.8);}
@@ -148,11 +148,13 @@ void main(){
   if(uXray<.01&&skinny&&!web&&!blade&&vK.y>=.3)alpha=mix(alpha,1.-.25*vK.y,smoothstep(.35,1.,fres));
   if(uXray>.01&&skinny){alpha=mix(alpha,(kind==4.?.5:.10+.6*fres*fres),uXray);}
   if(uSil>.5)alpha=1.;
+  if(uDry>.001&&kind<3.5){float g=dot(alb,vec3(.3,.59,.11)),k=smoothstep(.45,1.,uDry),flake=fb(q*5.+3.);alb=mix(alb,mix(vec3(g),vec3(.80,.71,.60),.5)*(.92+.3*flake),.85*uDry);gloss*=1.-uDry;alpha=mix(alpha,1.,.75*uDry); // the skin turns dull and pale, and then it cracks
+    if(k>0.){vec4 v=voro(q*vec3(9.,13.,13.)+fb(q*7.)*1.2);float e=v.y-v.x,w=.02+.09*k,crack=smoothstep(w+.05,w-.02,e)*smoothstep(.9-.75*k,1.-.75*k,flake+.25);alb=mix(alb,vec3(.33,.2,.17),crack*.85);ink=max(ink,crack*.5);}}
   // hatch coordinate: distance to the nearest contour line, with a density that follows screen size
   float hc=web?k*20.:s/uR*60.+top*1.2;float fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),fr=lod-l0;float c0=hc*exp2(-l0);float t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.;float hat=max(1.-t0-fr*.0,0.);hat=mix(1.-t0,max(1.-t1*2.,0.)*1.,smoothstep(.5,1.,fr));
   o0=vec4(clamp(alb,0.,1.),clamp(ink,0.,1.)*D*min(uLine/.8,1.));
   o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),vI.y+1.+uSelf); // 5 and more means nothing is there
-  o2=vec4(clamp(gloss,0.,1.),clamp(alpha,0.,1.),(min(kind,7.)/16.)+glow*.5,hat);
+  o2=vec4(clamp(gloss,0.,1.),clamp(alpha,0.,1.)*uFade,(min(kind,7.)/16.)+glow*.5,hat);
 }`;
 
   // Tubes: the strands and rungs of DNA (dna.js). One round bar, drawn many times: each bends from p to q along the ways it leaves and arrives, with a round end on both sides
@@ -179,6 +181,43 @@ layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=
 void main(){float hc=dot(vQ,vec3(1.1,1.1,3.)),fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.,t1=abs(fract(c0*.5+.25)-.5)*2.; // lines for the engraving, as on a body
   o0=vec4(uCol*vL,.011);o1=vec4(normalize(vN).xy,min((-vP.z-uCam)/uScale,4.8),vI.x);o2=vec4(.05,vI.y,0,mix(1.-t0,max(1.-t1*2.,0.),smoothstep(.5,1.,lod-l0)));}`;
 
+  // What grows and lies on the ground of a biome (flora.js), each shape drawn many times. a: place and how much the wind moves it. b: normal and which part. c: colour and what it is. d: along, across, width, gloss. p: where it stands and its size. r: turn, lean, seed. t: tint, opacity
+  const floraVS = HEAD + `
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; layout(location=3) in vec4 d; layout(location=4) in vec4 p; layout(location=5) in vec4 r; layout(location=6) in vec4 t;
+uniform mat4 uVP,uV; uniform float uTime,uSwing; uniform vec4 uPush[4]; out vec3 vN,vP,vW,vG,vM; out vec4 vC,vD; flat out vec4 vI;
+vec3 set(vec3 q){q.z-=dot(q.xy,r.yz);q.xy+=r.yz*q.z;float C=cos(r.x),S=sin(r.x);return vec3(C*q.x-S*q.y,S*q.x+C*q.y,q.z);}
+void main(){vec3 q=set(a.xyz*p.w),n=normalize(set(b.xyz)),P=q+p.xyz;float w=a.w*p.w;
+  if(w>0.){float f=dot(p.xy,vec2(.35,.22))+r.w*3.;vec2 s=vec2(sin(uTime*.9+f)+.5*sin(uTime*2.1+f*1.7+a.x*2.),.7*cos(uTime*.7+f*1.3)+.3*sin(uTime*1.9+a.y*3.))*.05*w*uSwing;P.xy+=s;P.z-=.3*length(s);
+    for(int i=0;i<4;i++){vec2 e=P.xy-uPush[i].xy;float l=length(e),R=uPush[i].z,k=R>0.?smoothstep(R,.1*R,l)*smoothstep(uPush[i].w*2.2,uPush[i].w*.6,P.z)*min(1.,a.w*2.):0.;P.xy+=e/max(l,.05)*k*R*.5;P.z-=k*.06;}} // a body that comes through pushes the leaves aside
+  vG=P;vM=a.xyz;vW=n;vN=mat3(uV)*n;vP=(uV*vec4(P,1)).xyz;vC=vec4(c.rgb*t.rgb,c.w);vD=d;vI=vec4(r.w,b.w,t.w,p.w);gl_Position=uVP*vec4(P,1);}`;
+  const floraShadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
+  const floraFS = HEAD + NOISE + `
+in vec3 vN,vP,vW,vG,vM; in vec4 vC,vD; flat in vec4 vI; uniform float uScale,uCam,uDpx,uLine,uTime;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+float ln(float d,float w){float a=max(fwidth(d),1e-6),l=max(uLine,.8),n=min(l,uDpx)*.6;return 1.-smoothstep(w*l-n,w*l+n,abs(d)/a);} // a line where d is 0, w wide. It gets no thinner than one point
+float rows(float x,float w){float a=max(fwidth(x),1e-6),l=max(uLine,.8),n=min(l,uDpx)*.6;return (1.-smoothstep(w*l-n,w*l+n,abs(fract(x)-.5)/a))*(1.-smoothstep(.14,.34,a*l));}
+void main(){float kind=floor(vC.w+.01),under=step(.25,fract(vC.w+.01)),ink=0.,gloss=vD.w,glow=0.,h=0.,code=1.,seed=vI.x*37.;vec3 N=normalize(vN),W=normalize(vW),c=vC.rgb;if(N.z<0.){N=-N;W=-W;}
+  vec3 M=vM*vI.w,green=mix(vec3(.30,.42,.15),vec3(.50,.60,.24),fb(vG*2.3));float size=vI.w;
+  if(kind==0.){ // a leaf: midrib, side veins that run forward, one half a little darker. Brown ones are blotched and darker towards the edge
+    float u=vD.x,x=vD.y,w=vD.z*size,b=fb2(vec2(u*3.+seed,x*1.5)),dead=smoothstep(.02,.12,c.r-c.g);c*=.86+.3*b;c*=x>0.?1.:.87;float mid=ln(x*(1.-.3*u),mix(1.1,.6,u)),side=rows(u*7.-abs(x)*1.5+.25*(b-.5),.55)*smoothstep(.98,.8,abs(x));
+    c=mix(c,mix(c*1.35+.05,c*.55,dead),mid*.7*smoothstep(.03,.1,w));ink=max(side*.4*smoothstep(.1,.22,w),mid*.35*dead);
+    if(dead>.0){float q=fb2(vec2(u*9.+seed*3.,x*3.+u*2.));c=mix(c,c*vec3(.58,.5,.48),dead*(.75*smoothstep(.56,.62,q)+.35*smoothstep(.6,1.,abs(x))));c=mix(c,c*1.2+.04,dead*.6*smoothstep(.36,.3,q));}else code=3.;}
+  else if(kind==1.){ // bark: long ridges with cracks between them, and moss on whatever looks up
+    vec2 q=vec2(vD.y*22.*max(vD.z,.12)*2.2,vD.x*1.1);float a=vn2(q+seed),b=vn2(q*vec2(2.3,3.1)+7.),r=abs(a*.7+b*.3-.5);h=.05*smoothstep(0.,.16,r)*min(1.,vD.z*2.);c*=.74+.5*smoothstep(0.,.3,r)+.24*(b-.5);ink=max(ink,smoothstep(.05,.0,r)*.75*smoothstep(.05,.2,vD.z));
+    float m=W.z+.9*(fb2(vG.xy*1.4+3.)-.5)+.5*(vn(vG*5.)-.5);m=smoothstep(.62,.7,m)*smoothstep(.2,.35,vD.z);c=mix(c,green*(.8+.5*vn(vG*11.)),m);h=mix(h,.05*vn(vG*9.),m);ink*=1.-m;}
+  else if(kind==2.){float t=vD.x,a=vD.y;if(under>.5){float g=rows(a*46.,.8);c*=.86+.2*vn2(vec2(a*92.,1.));ink=max(ink,g*.55*smoothstep(.05,.2,vD.z*size));} // gills
+    else{float b=fb(M*5.+seed);c*=.82+.36*b;c=mix(c,c*.72,.6*smoothstep(.3,.0,t));vec2 q=vec2(a*13.,t*4.5),id=floor(q),f=fract(q)-.5;float s=h2(id+floor(seed));c=mix(c,mix(c,vec3(.96,.88,.72),.75),step(.62,s)*smoothstep(.3,.2,length(f+.3*(vec2(h2(id+3.),h2(id+9.))-.5))*1.2)*smoothstep(.95,.7,t)*smoothstep(.2,.3,vD.z*size));}}
+  else if(kind==3.){float a=fb(vG*1.7+seed),b=fb(vG*6.+seed);c*=.7+.55*a+.25*(b-.5);h=.1*b;float l=vn(vG*1.3+20.);c=mix(c,vec3(.66,.70,.58),.55*smoothstep(.6,.64,l+.3*(b-.5)));ink=max(ink,smoothstep(.02,.0,abs(fb(vG*1.1+seed*3.)-.47))*.6); // stone: grain, lichen, a crack
+    float m=W.z+1.1*(fb(vG*1.2+9.)-.5)+.4*(b-.5);m=smoothstep(.78,.84,m);c=mix(c,green*(.75+.5*vn(vG*11.)),m);h=mix(h,.06*vn(vG*9.),m);ink*=1.-m;}
+  else if(kind==4.){float a=vn(vG*7.),b=vn(vG*17.);c*=.62+.5*a+.35*b;h=.09*a+.06*b;ink=.45*smoothstep(.36,.26,b)*smoothstep(.55,.4,a);} // moss
+  else if(kind==5.){float a=fb(vM*4.+seed);c=mix(c*.78,c*1.25,smoothstep(.3,.7,a+.25*W.z));c=mix(c,vec3(.95,.8,.62),.5*step(.86,h1(floor(vM*46.+seed*9.))));}
+  else if(kind==6.)c*=.88+.24*vn2(vec2(vD.x*9.,vD.y*3.));
+  else if(kind==7.){glow=1.;c*=.9+.25*sin(uTime*1.3+seed);}
+  else if(kind==8.){float t=vD.x,g=fract(t*7.+.25*vn2(vec2(vD.y*9.,3.)));c*=t>.5?.78+.3*smoothstep(0.,.5,g):.7+.4*vn2(vec2(vD.y*30.,2.));ink=t>.5?.5*smoothstep(.12,.0,min(g,1.-g)):0.;} // the end of a log: rings
+  if(h>0.){vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);N=normalize(abs(det)*N-1.3*clamp(g/max(abs(det),1e-20),-1.1,1.1)*abs(det));}
+  float hc=dot(vG,vec3(3.,3.,6.)),fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.;
+  o0=vec4(clamp(c,0.,1.),clamp(ink,0.,1.)*min(uLine/.8,1.));o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),10016.+8.*floor(mod(vI.y*7.+vI.x*701.,760.)));o2=vec4(clamp(gloss,0.,1.),vI.z,code/16.+glow*.5,1.-t0);}`;
+
   // Clouds of smell (prowl.js). First every puff is added up as a soft spot in a small picture: its colour, how dense, and how far away. Then mistFS makes one blurred cloud of all of them, that rolls slowly over the land
   const puffVS = HEAD + `
 layout(location=0) in vec3 p; layout(location=1) in float r; layout(location=2) in vec4 c; layout(location=3) in float k; uniform mat4 uVP,uV; uniform float uCam; out vec2 q; flat out vec4 vC; flat out float vZ,vK; // p, r: middle and radius. c: colour, how strong. k: how much of it comes through the fog
@@ -203,6 +242,18 @@ void main(){vec4 c=texture(uP,uv);if(c.a<.001){o=vec4(0);return;}float a=c.a,s=t
   // the soil: a wide triangle at one height that puts back what an empty picture holds, so that whatever lies below it is hidden and the land is drawn there
   const soilVS = HEAD + `uniform mat4 uVP; uniform vec4 uAt; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=uVP*vec4(uAt.xy+p*uAt.w,uAt.z,1);}`;
   const soilFS = HEAD + `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; void main(){o0=vec4(0);o1=vec4(0,0,9,0);o2=vec4(0);}`;
+  // The air of a biome, over the finished drawing: shafts of light where the sun falls through, mist over the land that nobody has seen yet, and paler colours where it is only remembered. uKnown: what is remembered, and what is seen at this moment. uOpen: 1 lifts the mist
+  const veilFS = HEAD + NOISE + `
+in vec2 uv;out vec4 o;uniform sampler2D uS,uA1,uB1,uB2,uLand,uKnown;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye,uL,uMist,uSunCol;uniform float uCam,uR,uTime,uHalf,uClear,uOpen,uCalm;
+float roll(vec2 p){mat2 r=mat2(.8,-.6,.6,.8);float v=vn2(p)*.42;p=r*p*1.7+5.;v+=vn2(p)*.28;p=r*p*1.8+9.;v+=vn2(p)*.18;p=r*p*1.9+3.;return v+vn2(p)*.12;}
+void main(){vec4 s=texture(uS,uv);vec3 c=s.rgb,back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z),P=G,Q;float z=texture(uA1,uv).z,thin=0.;if(z<5.)P=e-back*(z*uR+uCam);if(P.z<0.)P=G;Q=P;if(uClear>.5){float y=texture(uB1,uv).z;if(y<z){thin=texture(uB2,uv).y;Q=e-back*(y*uR+uCam);if(Q.z<0.)Q=P;}}
+  float t=uCalm>.5?0.:uTime;vec2 k=max(texture(uKnown,P.xy/(2.*uHalf)+.5).rg,texture(uKnown,G.xy/(2.*uHalf)+.5).rg);k=mix(k,max(k,texture(uKnown,Q.xy/(2.*uHalf)+.5).rg),smoothstep(.3,.95,thin)); /* what lets the land shine through lets the mist through too */ float past=max(length(P.xy)-uHalf+2.5,0.)*.45; // what stands in front of known land shows as well, or the mist would cut a plant in two
+  float light=0.,j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));vec2 across=normalize(vec2(-uL.y,uL.x));for(int i=0;i<20;i++){float h=(float(i)+.3+.4*j)/20.*7.;if(h<P.z)continue;vec3 X=G+back*(h/back.z);vec2 g=X.xy-uL.xy/max(uL.z,.3)*h;if(max(abs(g.x),abs(g.y))>uHalf)continue;float b=smoothstep(.45,.75,texture(uLand,g/(2.*uHalf)+.5).b),ray=.12+1.35*smoothstep(.42,.66,vn2(vec2(dot(g,across)*1.25,t*.05)))*(.45+.55*smoothstep(.25,.6,vn2(vec2(dot(g,across)*4.1+7.,3.))));light+=b*ray*(1.-h/7.)*mix(texture(uKnown,g/(2.*uHalf)+.5).r,1.,uOpen);}
+  c+=uSunCol*vec3(.92,.84,.62)*light/20.*.95*(1.-.45*dot(c,vec3(.33)));
+  float lum=dot(c,vec3(.3,.59,.11)),old=(1.-k.g)*(1.-uOpen);c=mix(c,mix(vec3(lum),uMist*(.35+.75*lum),.5),.5*old); // only remembered
+  vec2 q=G.xy*.24+vec2(t*.03,-t*.018),w=vec2(roll(q*1.3+3.),roll(q*1.3+17.))-.5;float n=roll(q+w*.9),b=roll(q*2.3-w*1.2+vec2(-t*.05,t*.02)+40.),f=1.-smoothstep(.16,.84,k.r+(b-.5)*.9*(1.-abs(2.*k.r-1.)));f*=1.-uOpen;f=max(f,smoothstep(0.,1.,past));
+  vec3 m=uMist*(.88+.20*smoothstep(.34,.66,n)+.10*smoothstep(.40,.62,b));o=vec4(mix(c,m,f),s.a);}`;
+
   const fullVS = HEAD + `out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
 
   const aoFS = HEAD + NOISE + `
@@ -214,7 +265,7 @@ void main(){vec4 a=texture(uA1,uv);if(uClear>.5){vec4 b=texture(uB1,uv);if(b.z<a
   for(int i=0;i<18;i++){float f=(float(i)+.5)/18.,r=sqrt(f)*.17*uR/(a.z*uR+uCam),t=rot+float(i)*2.399;vec2 u=uv+vec2(cos(t),sin(t))*r/uTan*.5;float d=dz(u);if(d>5.)continue;vec3 v=pos(u,d)-P;float l=length(v);occ+=max(dot(v/l,N)-.12,0.)*smoothstep(.3*uR,.04*uR,l);}
   o=vec4(clamp(1.-occ/18.*3.1,0.,1.));}`;
 
-  const shadeFS = HEAD + NOISE + `
+  const shading = extra => HEAD + extra + NOISE + `
 in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
@@ -281,14 +332,58 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
     if(open>.01)for(int i=0;i<3;i++){float f=float(i)+2.;vec2 g=p*f*5.+vec2(uYaw*f,uTime*.04*f);vec2 id=floor(g);float h=h2(id+f*7.);vec2 q=fract(g)-.5-(vec2(h2(id+3.),h2(id+5.))-.5)*.7;c+=open*uRimCol*.5*step(.72,h)*smoothstep(.05*(h+.2),.0,length(q))*(.5+.5*sin(uTime*1.3+h*40.));}return c;}
   if(uBg==3){float y=u.y-uPitch*.12;vec3 c=mix(uBgB,uBgA,smoothstep(.05,.75,y));return c*(1.08-.35*dot(p,p));}
   return uBgA;}
+#ifdef LAND
+// the ground of a biome (biome.js, trek.js). uLand: moss, how far inside water (.5 is its edge, 8 cells for the whole range), sunlight, dimness under plants. uKnown: see veilFS
+uniform sampler2D uLand;uniform float uHalf;uniform vec3 uSunCol,uShade,uLampCol;uniform vec4 uLamp,uMum;uniform int uRings;uniform vec4 uRip[8];
+vec4 field(vec2 g){return texture(uLand,g/(2.*uHalf)+.5);}
+// how much sun reaches a place, from 0 to 1. The light falls at a slant, and the leaves above let its edge tremble
+float sunAt(vec3 P){vec2 g=P.xy-uL.xy/max(uL.z,.3)*max(P.z,0.);float b=field(g).b,f=vn2(g*1.3+vec2(uTime*.16,-uTime*.11))*.6+vn2(g*3.7+vec2(-uTime*.21,uTime*.13))*.4-.5;return smoothstep(.36,.62,b+f*.6*smoothstep(0.,.3,b)*smoothstep(1.25,.7,b));}
+vec3 lampAt(vec3 P){float d=length(P-uLamp.xyz)/uLamp.w;return uLampCol*exp(-d*d*2.5);}
+float cellPx(){return 2.*uTan.x*uCam/uRes.x*uDpx;} // the length of one point of the screen, in cells
+// one layer of fallen leaves. Every square of the grid holds one, which may reach into its neighbours; the one on top is seen, and it dims what lies close beside it
+vec3 litter(vec3 c,vec2 p,float size,float seed,float full,float px){vec2 k=p/size,id=floor(k);float top=-1.,dim=0.;vec3 col=c;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=id+vec2(i,j);vec3 h=h3(n+seed);if(h.z>full)continue;vec3 e=h3(n*1.7+seed+31.);vec2 q=k-n-.5-(h.xy-.5)*.9;float a=e.x*6.2832,C=cos(a),S=sin(a),L=.4+.3*e.y;q=vec2(q.x*C+q.y*S,q.y*C-q.x*S)/L;if(abs(q.x)>1.35||abs(q.y)>1.)continue;
+    q.y+=q.x*q.x*(e.z-.5)*.5;float w=(.3+.2*e.z)*pow(max(0.,1.-q.x*q.x),.62)*(1.-.3*q.x),d=(abs(q.y)-w)*L*size*.8,ord=e.y+.3*e.z;if(abs(q.x)>1.)d=max(d,(abs(q.x)-1.)*L*size);float in1=smoothstep(px*.6,-px*.6,d);
+    if(ord>top){float v=fb2(vec2(q.x*3.+e.x*20.,q.y*4.));vec3 l=e.x<.3?mix(vec3(.50,.29,.17),vec3(.62,.38,.2),v):e.x<.55?mix(vec3(.62,.45,.24),vec3(.72,.55,.31),v):e.x<.8?mix(vec3(.36,.25,.18),vec3(.46,.33,.22),v):mix(vec3(.44,.40,.22),vec3(.58,.52,.30),v);
+      l*=(q.y>0.?1.06:.88)*(.8+.4*v);l=mix(l,l*.55,.6*smoothstep(.56,.62,fb2(q*3.7+e.yz*30.)));float lpx=px/(L*size);l=mix(l,l*.5,.6*smoothstep(lpx*1.1,lpx*.3,abs(q.y)));float vein=abs(fract(q.x*4.5-abs(q.y)*2.6)-.5)/4.5;l=mix(l,l*.62,.45*smoothstep(lpx,lpx*.3,vein)*smoothstep(.2,.05,lpx));l=mix(l,uInkCol,.7*smoothstep(px*1.7,px*.5,abs(d+px*.4))*smoothstep(.12,.02,px));
+      col=mix(col*(1.-.5*smoothstep(.13,0.,max(d,0.))*(1.-in1)),l,in1);if(in1>.5)top=ord;}}
+  return col;}
+// moss: soft cushions of all sizes that press against each other, with tiny leaves that catch the light
+vec3 mossy(vec2 g,float px){g+=.34*(vec2(vn2(g*2.7+4.),vn2(g*2.7+31.))-.5)+.1*(vec2(vn2(g*9.+4.),vn2(g*9.+31.))-.5);vec3 c=vec3(0);float hi=0.,rim=0.;vec2 to=vec2(0);
+  for(int o=0;o<2;o++){float f=o==0?2.3:5.6;vec2 k=g*f+float(o)*7.3,id=floor(k);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=id+vec2(i,j);vec3 h=h3(n+77.+float(o)*50.);float r=.42+.5*h.z;vec2 q=(k-n-.5-(h.xy-.5)*.9)/r;float z=(1.-dot(q,q))*r/f*(o==0?1.:1.5);if(z>hi){rim=smoothstep(.0,.05,z-hi);hi=z;to=q;}else rim=min(rim,smoothstep(.0,.05,hi-z));}}
+  float lit=clamp(.5+.55*dot(to,normalize(uL.xy)),0.,1.),a=fb2(g*2.1+60.),grain=vn2(g*24.)*.6+vn2(g*47.)*.4,fine=smoothstep(.09,.03,px);
+  c=mix(vec3(.21,.29,.13),vec3(.40,.47,.21),clamp(lit*.62+.3*a+(grain-.5)*.7*fine,0.,1.))*(.74+.26*rim);c=mix(c,vec3(.56,.60,.29),.55*smoothstep(.6,.72,grain)*lit*fine);return mix(c,vec3(.45,.42,.24),.5*smoothstep(.55,.72,a));}
+vec3 floorAt(vec2 g,float s){float px=cellPx();vec4 f=field(g);float a=fb2(g*.8+3.),b=fb2(g*3.9+11.),home=length(g-uMum.xy);
+  vec3 c=mix(vec3(.25,.185,.14),vec3(.37,.28,.205),smoothstep(.3,.7,a))*(.72+.56*b);vec2 k=g*6.,id=floor(k),q=fract(k)-.5;float h=h2(id+5.),d=length(q-(vec2(h2(id+1.),h2(id+8.))-.5)*.6)-.06-.16*h2(id+3.);c=mix(c,mix(vec3(.16,.12,.1),vec3(.55,.44,.32),h2(id+17.)),step(h,.42)*smoothstep(.06,-.02,d)*.8); // crumbs of earth and wood
+  float w=(f.g-.5)*8.+(fb2(g*2.1+7.)-.5)*.5,moss=f.r+(b-.5)*.34+(fb2(g*1.9+50.)-.5)*.4,dry=smoothstep(.7,.4,moss)*smoothstep(uMum.w*.7,uMum.w+1.2,home);
+  c=litter(c,g+3.7,1.25,3.,.35+.6*dry*smoothstep(.25,.6,a),px);c=litter(c,g-1.3,1.6,19.,.15+.62*dry*smoothstep(.35,.62,fb2(g*.55+21.)),px); // two layers of leaves
+  float m=smoothstep(.5,.5+.04+px,moss);if(m>0.)c=mix(c,mossy(g,px),m);c*=1.-.4*smoothstep(.09,.0,abs(moss-.47))*(1.-m); // its edge throws a little shade
+  if(home<uMum.z+1.){float an=atan(g.y-uMum.y,g.x-uMum.x),th=abs(fb2(vec2(an*7.+.6*sin(home*1.3),home*.5)+90.)-.5);c=mix(c,vec3(.80,.64,.44),.5*smoothstep(.022,.006,th)*smoothstep(uMum.z+.3,uMum.z-.8,home)*(1.-.5*m));c=mix(c,vec3(.93,.70,.36),.35*smoothstep(.13,.02,abs(home-uMum.z+.18*(vn2(g*2.)-.5)))*smoothstep(.35,.6,vn2(g*3.3)));} // Mother's finest roots, and where they end
+  float shore=smoothstep(-.75,-.02,w);c*=mix(vec3(1),vec3(.56,.54,.52),shore); // wet earth
+  float sn=sunAt(vec3(g,0));vec3 light=mix(uShade*(1.-.34*s),uSunCol,sn*(1.-.85*s));float dim=f.a*(.62-.3*sn);
+  if(w>0.){vec2 n=vec2(vn2(g*2.6+uTime*.22)-vn2(g*2.6+9.-uTime*.18),vn2(g*2.6+17.-uTime*.2)-vn2(g*2.6+31.+uTime*.16))*.5;for(int i=0;i<uRings;i++){vec4 v=uRip[i];vec2 e=g-v.xy;float l=length(e),z=(l-v.z)/.13;n+=e/max(l,.05)*v.w*(exp(-z*z)*z*2.+.6*exp(-pow(z+2.6,2.))*(z+2.6));}
+    float deep=smoothstep(0.,1.5,w);vec3 bed=c*mix(vec3(.72,.82,.72),vec3(.30,.42,.40),deep);vec2 e=g*.5+n*.9+vec2(.03*uTime,0);float gap=fb2(e)+.35*(vn2(e*3.1)-.5),sky=smoothstep(.52,.66,gap),leaf=smoothstep(.42,.30,gap);
+    vec3 r=mix(vec3(.17,.27,.25),vec3(.55,.70,.69),sky);r=mix(r,vec3(.09,.16,.15),.6*leaf);c=mix(bed,r,.42+.22*deep+.1*sky);c=c*mix(light,vec3(1),.55)*(1.-.35*dim);c+=uSunCol*.5*sn*smoothstep(.62,.7,vn2(g*5.+n*4.+uTime*.3));
+    c*=1.-.38*smoothstep(.34,0.,w+.16*dot(normalize(uL.xy),vec2(field(g+vec2(.3,0)).g-field(g-vec2(.3,0)).g,field(g+vec2(0,.3)).g-field(g-vec2(0,.3)).g))*8.);c=mix(c,vec3(.80,.89,.86),.34*smoothstep(.05+px,.02,abs(w-.11)));}
+  else{vec3 alb=c;c*=light*(1.-dim);c+=alb*lampAt(vec3(g,0));}
+  return mix(c,uInkCol,.75*smoothstep(px*1.5,px*.4,abs(w))*uLines);}
+#endif
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
   vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*(uFlat>.5?uCam:z),-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=uFlat>.5?vec3(0,0,1):normalize(-vp);
   float nl=dot(n,uL);bool web=kind==3.;if(web)nl=abs(nl)*.75+.25;
-  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;if(c1.w>8000.)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */float ww=fb(P/uR*6.)-.5;
+  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;bool box=c1.w>8000.&&c1.w<9990.;if(box)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */float ww=fb(P/uR*6.)-.5;
+
+#ifdef LAND
+  float sn=sunAt(P);sh=mix(1.-.45*(1.-sh),sh,sn);
+#endif
   float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);t+=(ww*.1+(fb(P/uR*17.)-.5)*.05)*step(.5,uBands);
   float tone;if(uBands<.5)tone=smoothstep(.12,.92,t);else{float x=clamp((t-.24)/.5,0.,.9999)*uBands,f=floor(x),g=smoothstep(1.-uSoft*1.6-.02,1.,fract(x));tone=clamp((f+g)/uBands,0.,1.);}
-  if(c1.w>8000.)tone=mix(tone,1.,.42); /* and their dark sides are paler than those of a body */float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
+  if(box)tone=mix(tone,1.,.42); /* and their dark sides are paler than those of a body */float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));vec3 c=mix(dk,lit,tone);
+
+#ifdef LAND
+  if(c1.w<8000.)c=mix(c,c*1.22+.02,1.-.6*sn);c*=mix(uShade*1.12,uSunCol,sn*(.3+.7*sh))*(1.-.5*field(P.xy).a*exp(-max(P.z,0.)*1.1)*(1.-.5*sn));c+=a*lampAt(P)*(.4+.6*max(dot(n,normalize(uLamp.xyz-P)),0.));
+#endif
   if(c1.w<8000.)c+=a*a*vec3(1.1,.55,.4)*uSss*exp(-pow((nl-.02)*3.2,2.))*.42*(web?1.6:1.);if(web)c+=a*uSss*.28*max(dot(-n*sign(dot(n,uL)),V),0.);
   float fr=1.-max(dot(N,V),0.);c+=uRimCol*uRim*(uNight>.5?1.15*smoothstep(.58,.88,fr)*(1.-.45*tone) /* at night a thinner edge, or smooth bodies turn white */:smoothstep(.55,.85,fr))*(uNight>.5?1.:(.45+.55*smoothstep(-.2,.5,N.y)))*(kind==4.?0.:kind==6.?.22:1.);
   vec3 H=normalize((transpose(mat3(uInvV))*uL)+V);float sp=max(dot(N,H),0.),gl=c2.x;
@@ -297,6 +392,10 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   if(uBands<.5)c+=a*.1*sp*sp;
   if(kind==5.)c=mix(c,c0.rgb,.45);
   if(glow>.5){float pu=.85+.15*sin(uTime*2.4);c=mix(c,a*1.25+.25,.85)*(1.15+.9*pu*uNight);drawn=1.;}
+
+#ifdef LAND
+  if(P.z<-.015&&c1.w<8000.){float w=(field(P.xy).g-.5)*8.;c=mix(c,vec3(.16,.24,.21)*mix(uShade,uSunCol,.6*sn),smoothstep(0.,.1,w)*(.42+.5*smoothstep(0.,.45,-P.z)));} // what is under water
+#endif
   if(uNight>.5&&c0.a<.01&&kind<3.5){float v=fb(P/uR*9.);c+=uRimCol*.16*smoothstep(.6,.66,v)*(.6+.4*sin(uTime*1.5+v*30.));}
   return vec4(c,drawn);}
 // grass: a green tint, and on it short blades. The ray is followed down through layers above the ground; the first blade it meets is seen
@@ -344,6 +443,10 @@ void main(){
   if(uGround>.01&&rd.z<-.01&&eye.z>uGz){float t=(uGz-eye.z)/rd.z;vec3 G=eye+rd*t;vec2 g=(G.xy-uCtr.xy)/uR;float r=length(g);float up=smoothstep(.015,.1,-rd.z);
     vec3 beyond=c;float land=1.,q0=r; // in the desert the ground is the flat top of a dune, and the backdrop begins at its edge
     if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uBg==1?desert():uGroundCol;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
+
+#ifdef LAND
+    {float s=1.-shad(G+vec3(0,0,.03));c=floorAt(G.xy,s<.15?0.:smoothstep(.3,.62,s+(fb2(g*vec2(9.,9.))-.5)*.3));}
+#else
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:s<.24?0.:smoothstep(.42,.6,s+(fb2(g*vec2(9.,9.))-.5)*.35);m*=up*uGround;float con=uBands<.5||m<=0.?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(beyond,c,1.-uDeferTone);
     if(uNeon>.01)c=mix(c,neon(c,g+uGo/uR,r,up,s),uNeon*uGround);
@@ -362,6 +465,7 @@ void main(){
     if(uBed.z>0.){ // loose earth around something rooted: darker, in clods, with a ragged edge, and no lines on it. uBed: where, and how far it reaches
       vec2 e=G.xy-uBed.xy;float q=length(e),k=vn(vec3(e*1.5,2.)),z=vn(vec3(e*5.5,7.)),r=uBed.z*(.74+.38*k)+.22*(z-.5),in1=smoothstep(r+.1,r-.1,q),crumb=smoothstep(.66,.74,vn(vec3(e*4.2,11.)))*smoothstep(r+.95,r,q)*(1.-in1);
       c=mix(c,bare*mix(vec3(.80,.74,.70),vec3(.66,.59,.56),smoothstep(.42,.62,z)*.75+.25*smoothstep(r,.3*r,q)),max(in1,crumb*.8));}
+#endif
     if(uRing.w>0.){ // how far the led creature can fly now, a line on the land around it, and the land inside a little lighter or darker. uRing: where, how far, how clear
       float q=length(G.xy-uRing.xy)-uRing.z,f=length(vec2(dFdx(q),dFdy(q)))+1e-5;c=mix(c,uRingCol,uRing.w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
     if(uGoal.z>0.){ // the place that is walked to, a mark on the land that whoever comes steps over: a dot in a ring, or in two for a run. uGoal: where, how large the rings are, whether it runs
@@ -375,6 +479,7 @@ void main(){
   if(uClear>.5&&b1.z<a1.z&&b1.z<5.){vec4 b2=texture(uB2,uv);vec4 r=shade(texture(uB0,uv),b1,b2,ao);if(uXray>.01){vec3 n=vec3(b1.xy,sqrt(max(0.,1.-dot(b1.xy,b1.xy))));float f=1.-n.z;r.rgb=mix(r.rgb*.9,uRimCol,.35+.5*f);c+=uRimCol*(.035+.5*pow(f,3.));}c=mix(c*mix(vec3(1),r.rgb*.3+.75,.5),r.rgb,b2.y);tone=mix(tone,r.a,b2.y);}
   if(uBlades>.01&&uEye.z>uGz){vec3 dir=vec3((uv*2.-1.)*uTan,-1.);float len=length(dir),z=min(a1.z,b1.z),shown=0.;vec4 b=blades(rd,z<5.?(z*uR+uCam)*len:1e9,s1(uv)*len,shown);if(b.a>.003){c=mix(c,b.rgb,b.a);if(uDeferTone<.01)tone=2.+shown;}} // 2 and more tells the pen how much of its line lies behind the grass
   o=vec4(c,tone);}`;
+  const shadeFS = shading(''), shadeLandFS = shading('#define LAND\n');
 
   // the same for a flat map, which has none of the grounds and backdrops of the looks. With these numbers fixed at nothing, the browser leaves out all that belongs to them, and little is left to work through for each dot
   const plainFS = ['uMarksGround', 'uEarth', 'uViolet', 'uGrass', 'uNeon', 'uBlades'].reduce((s, k) => s.replace(',' + k, ''), shadeFS).replace(';uniform int uBg;', ';const int uBg=0;const float uMarksGround=0.,uEarth=0.,uViolet=0.,uGrass=0.,uNeon=0.,uBlades=0.;');
@@ -411,7 +516,7 @@ vec2 edge(sampler2D g,vec2 u,float R){vec4 c=texture(g,u);float e=0.,cr=0.;int K
     float f=1.-smoothstep(.55,1.05,r-.12);float idd=step(.5,abs(A.w-c.w))+step(.5,abs(B.w-c.w));float lap=abs(A.z+B.z-2.*c.z);float s=smoothstep(.022,.06,lap)+min(idd,1.)*step(.004,abs(A.z-B.z)+abs(A.z-c.z));e=max(e,min(s,1.)*(j<J?1.:.45));
     if(A.z<5.&&B.z<5.&&c.z<5.){vec3 na=vec3(A.xy,sqrt(max(0.,1.-dot(A.xy,A.xy)))),nb=vec3(B.xy,sqrt(max(0.,1.-dot(B.xy,B.xy))));cr=max(cr,smoothstep(.45,1.05,1.-dot(na,nb))*(j<J?1.:.5));}}}
   return vec2(e,cr);}
-bool cube(sampler2D g){vec2 d=vec2(5.,0)*uDpx/uRes;return max(texture(g,uv).w,max(max(texture(g,uv+d).w,texture(g,uv-d).w),max(texture(g,uv+d.yx*uRes.x/uRes.y).w,texture(g,uv-d.yx*uRes.x/uRes.y).w)))>8000.;} // is this point on a cube, or right beside one
+bool cube(sampler2D g){vec2 d=vec2(5.,0)*uDpx/uRes;vec2 e=d.yx*uRes.x/uRes.y;float a[5]=float[5](texture(g,uv).w,texture(g,uv+d).w,texture(g,uv-d).w,texture(g,uv+e).w,texture(g,uv-e).w);for(int i=0;i<5;i++)if(a[i]>8000.&&a[i]<9990.)return true;return false;} // is this point on a cube, or right beside one
 vec3 nearAlb(sampler2D g0,sampler2D g1,vec2 u,float R){vec4 best=texture(g1,u);vec2 bu=u;for(int k=0;k<4;k++){float a=float(k)*1.5708+.6;vec2 q=u+vec2(cos(a),sin(a))*R/uRes;vec4 c=texture(g1,q);if(c.z<best.z-.02){best=c;bu=q;}}return texture(g0,bu).rgb;}
 void main(){float clr=uClear;
   if(uTile>0){vec2 n=texelFetch(uNear,ivec2(gl_FragCoord.xy)/uTile,0).rg;if(n.x+n.y<.5){o=texture(uS,uv);o.a=min(o.a,1.);return;}clr*=step(.5,n.y);} // bare ground, far from everything that has an outline
@@ -476,5 +581,5 @@ void main(){vec2 u=bend(uv);vec3 c;
   if(uPaperAmt>.01){vec2 f=texelFetch(uPaper,ivec2(gl_FragCoord.xy),0).rg;c*=1.+uPaperAmt*(f.x-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),f.y*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, hazeFS, mistFS, soilVS, soilFS, fullVS, aoFS, shadeFS, plainFS, paintFS, nearFS, wideFS, inkFS, aaFS, copyFS, blurFS, paperFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, hazeFS, mistFS, soilVS, soilFS, floraVS, floraFS, floraShadowFS, veilFS, fullVS, aoFS, shadeFS, shadeLandFS, plainFS, paintFS, nearFS, wideFS, inkFS, aaFS, copyFS, blurFS, paperFS, finalFS };
 })();

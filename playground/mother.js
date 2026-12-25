@@ -180,7 +180,7 @@ const Mother = (() => {
   function restore() { for (const a of [X.mum, X.kid, X.prey, ...X.going, ...X.folk]) if (a) a.slots = []; }
   function close() { turn++; write(); if (!X) return; if (X.prey && X.prey.eat) X.prey.eat(); const x = X; X = null; if (x.task) x.task.stop(); for (const a of [x.mum, x.kid, x.prey, ...x.going, ...x.folk]) free(a); $('ma').hidden = true; delete $('stage').dataset.mode; app.leave(); }
 
-  return {
+  return { BIG,
     sync: () => { if (W && !$('mother').hidden) sync(); }, open, close, state, get store() { return W; }, get scene() { return X; }, get busy() { return busy; },
     init(a, kept) {
       app = a; load(kept); addEventListener('pagehide', () => { if (!$('mother').hidden) write(); }); $('ma-base').onclick = () => pick('base'); $('ma-donor').onclick = () => pick('donor'); $('ma-prey').onclick = () => pick('prey'); $('mp-back').onclick = back; $('mp-none').onclick = () => choose(null); $('mp-find').oninput = list; $('ma-go').onclick = breed; $('ma-feed').onclick = feed; $('ma-over').onclick = over; $('ma-home').onclick = () => lead(null); $('ma-plain').onclick = () => { W.rules = Womb.plain(); W.store = Math.min(W.store, W.rules.room); settle(); };

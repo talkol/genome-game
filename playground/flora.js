@@ -1,0 +1,161 @@
+// What grows and lies on the ground of a biome: ferns, dry leaves, mushrooms, stones, a fallen log. Each shape is worked out here from a few curves, once, and then drawn many times, every time turned, sized and coloured a little differently.
+// It only makes the shapes. Where they stand is in biome.js, how they are drawn in renderer.js (flora) and in floraVS and floraFS of shaders.js. No interface, also runs in Node.
+// A shape stands on the origin with z up. Lengths are in cells for a thing of the size 1.
+const Flora = (() => {
+  const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => mul(a, 1 / (Math.hypot(...a) || 1)), mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
+  function dice(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // a smooth random value in space, from 0 to 1
+  const hash = (x, y, z) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  function noise(x, y, z = 0) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), s = t => t * t * (3 - 2 * t), u = s(x - X), v = s(y - Y), w = s(z - Z), f = (i, j, k) => hash(X + i, Y + j, Z + k); return lerp(lerp(lerp(f(0, 0, 0), f(1, 0, 0), u), lerp(f(0, 1, 0), f(1, 1, 0), u), v), lerp(lerp(f(0, 0, 1), f(1, 0, 1), u), lerp(f(0, 1, 1), f(1, 1, 1), u), v), w); }
+
+  // what a surface is, so that the shader can draw its veins, bark, gills or grain
+  const LEAF = 0, WOOD = 1, CAP = 2, STONE = 3, MOSS = 4, FRUIT = 5, STEM = 6, BUD = 7, CUT = 8;
+  const STRIDE = 16; // place 3, how much the wind moves it, normal 3, which part, colour 3, what it is, u, v, how thick or wide, gloss
+  function mesh() {
+    const v = [], ix = []; let part = 0; const m = {
+      v, ix, next: () => ++part, at: () => v.length / STRIDE,
+      put(p, n, c, kind, u = 0, w = 0, wide = 0, gloss = 0, bend = 0) { v.push(p[0], p[1], p[2], bend, n[0], n[1], n[2], part, c[0], c[1], c[2], kind, u, w, wide, gloss); return v.length / STRIDE - 1; },
+      quad(a, b, c, d) { ix.push(a, b, c, b, d, c); },
+      done(name) { let r = 0, high = 0; for (let i = 0; i < v.length; i += STRIDE) { r = Math.max(r, Math.hypot(v[i], v[i + 1])); high = Math.max(high, v[i + 2]); } return { name, data: new Float32Array(v), index: new Uint32Array(ix), r, high }; }
+    }; return m;
+  }
+  const cols = (c, t) => typeof c === 'function' ? c(t) : c;
+
+  // a round bar along points. radius and colour: a number or colour, or what they are at t from 0 to 1. shape: how much further out it reaches at an angle
+  function bar(m, pts, radius, colour, kind, { around = 7, bend = 0, gloss = 0, shape = null, ends = true, wide = 0 } = {}) {
+    m.next(); const n = pts.length, T = pts.map((p, i) => unit(sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]))); let A = unit(cross(T[0], Math.abs(T[0][2]) < .9 ? [0, 0, 1] : [1, 0, 0])); const rows = []; let long = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), r = typeof radius === 'function' ? radius(t) : radius, c = cols(colour, t), b = typeof bend === 'function' ? bend(t) : bend; if (i) long += Math.hypot(...sub(pts[i], pts[i - 1])); A = unit(sub(A, mul(T[i], dot(A, T[i])))); const B = cross(T[i], A), row = [];
+      for (let k = 0; k <= around; k++) { const a = k / around * TAU, q = add(mul(A, Math.cos(a)), B, Math.sin(a)), e = shape ? shape(a, t) : 1; row.push(m.put(add(pts[i], q, r * e), q, c, kind, long, k / around, wide || r, gloss, b)); } rows.push(row);
+    }
+    for (let i = 1; i < n; i++) for (let k = 0; k < around; k++) m.quad(rows[i - 1][k], rows[i][k], rows[i - 1][k + 1], rows[i][k + 1]);
+    if (ends) for (const i of [0, n - 1]) { const r = typeof radius === 'function' ? radius(i ? 1 : 0) : radius; if (r < .004) continue; const N = mul(T[i], i ? 1 : -1), c = cols(colour, i ? 1 : 0), o = m.put(add(pts[i], N, r * .35), N, c, kind, long * (i ? 1 : 0), 0, r, gloss, 0); for (let k = 0; k < around; k++) m.ix.push(o, rows[i][i ? k : k + 1], rows[i][i ? k + 1 : k]); }
+    return T;
+  }
+  // a thin leaf. at(t): its middle rib, side(t): to its right, wide(t): from the rib to the edge, fold: how far the edges rise above the rib, as part of the width
+  function blade(m, at, side, wide, colour, { rows = 6, cols: K = 2, fold = .25, bend = 0, gloss = .1, kind = LEAF, wave = 0, scale = 1, flip = 1 } = {}) {
+    m.next(); const G = [], P = []; for (let i = 0; i <= rows; i++) { const t = i / rows, p = at(t), q = at(Math.min(1, t + .01)), o = at(Math.max(0, t - .01)), T = unit(sub(q, o)), S = unit(sub(side(t), mul(T, dot(side(t), T)))), N = mul(cross(S, T), flip), w = Math.max(1e-4, wide(t)), row = []; for (let k = -K; k <= K; k++) { const x = k / K, h = w * (fold * Math.abs(x) + wave * Math.sin(t * 9 + k * 2) * x * x); row.push({ p: add(add(p, S, x * w), N, h), n: null, t, x, w }); } P.push(row); }
+    for (let i = 0; i <= rows; i++) G.push(P[i].map((q, k) => { const u = sub(P[Math.min(rows, i + 1)][k].p, P[Math.max(0, i - 1)][k].p), v = sub(P[i][Math.min(2 * K, k + 1)].p, P[i][Math.max(0, k - 1)].p); let n = unit(cross(v, u)); if (n[2] * flip < -.2 && Math.abs(q.t - 1) < .01) n = [0, 0, flip]; return m.put(q.p, n, cols(colour, q.t), kind, q.t, q.x, q.w * scale, gloss, typeof bend === 'function' ? bend(q.t) : bend); }));
+    for (let i = 0; i < rows; i++) for (let k = 0; k < 2 * K; k++) m.quad(G[i][k], G[i + 1][k], G[i][k + 1], G[i + 1][k + 1]);
+  }
+  // a shape turned round an upright line. line: [[distance from it, height], ...], lean: how far the top is shifted, rough: how far the outline strays
+  function turned(m, o, line, colour, kind, { around = 14, lean = [0, 0], gloss = .1, rough = 0, seed = 1, bend = 0, wide = 0, split = null } = {}) {
+    m.next(); const n = line.length, high = line[n - 1][1] - line[0][1] || 1, rows = []; for (let i = 0; i < n; i++) {
+      const [r, z] = line[i], a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nr = (b[1] - a[1]) / d, nz = -(b[0] - a[0]) / d, f = (z - line[0][1]) / high, row = []; if (split && split.includes(i)) m.next();
+      for (let k = 0; k <= around; k++) { const t = k % around / around * TAU, e = 1 + rough * (noise(Math.cos(t) * 1.6 + seed, Math.sin(t) * 1.6, z * 2 + seed) - .5) * 2; row.push(m.put([o[0] + Math.cos(t) * r * e + lean[0] * f, o[1] + Math.sin(t) * r * e + lean[1] * f, o[2] + z * (1 + rough * .4 * (e - 1))], [Math.cos(t) * nr, Math.sin(t) * nr, nz], cols(colour, i / (n - 1)), kind, i / (n - 1), k / around, wide || r, gloss, bend)); } rows.push(row);
+    }
+    for (let i = 1; i < n; i++) for (let k = 0; k < around; k++) m.quad(rows[i - 1][k], rows[i - 1][k + 1], rows[i][k], rows[i][k + 1]);
+  }
+  // a lump: a ball with an uneven skin, flat where it lies on the ground
+  function lump(m, o, size, colour, kind, { rough = .3, seed = 1, rows = 12, around = 18, gloss = .05, low = -.25, sharp = 0 } = {}) {
+    m.next(); const at = (i, k) => { const a = k / around * TAU, b = i / rows * Math.PI, d = [Math.cos(a) * Math.sin(b), Math.sin(a) * Math.sin(b), Math.cos(b)]; let e = 1 + rough * (noise(d[0] * 1.4 + seed, d[1] * 1.4 + seed * 3, d[2] * 1.4) - .5) * 2 + rough * .4 * (noise(d[0] * 3.7 + seed, d[1] * 3.7, d[2] * 3.7 + seed) - .5) * 2; if (sharp) for (let j = 0; j < 7; j++) { const c = unit([hash(j, seed, 1) - .5, hash(j, seed, 2) - .5, hash(j, seed, 3) * .9 - .1]), h = .72 + .2 * hash(j, seed, 4), q = dot(d, c) * e; if (q > h) e *= lerp(1, h / q, sharp); } const p = mul(d, e); return [o[0] + p[0] * size[0], o[1] + p[1] * size[1], o[2] + Math.max(low, p[2]) * size[2]]; };
+    const G = []; for (let i = 0; i <= rows; i++) { const row = []; for (let k = 0; k <= around; k++) { const p = at(i, k % around), u = sub(at(Math.min(rows, i + .6), k % around), at(Math.max(0, i - .6), k % around)), v = sub(at(clamp(i, .3, rows - .3), k % around + .6), at(clamp(i, .3, rows - .3), k % around - .6)); let n = unit(cross(u, v)); if (!(Math.hypot(...n) > .5)) n = [0, 0, i ? -1 : 1]; row.push(m.put(p, n, cols(colour, i / rows), kind, i / rows, k / around, Math.max(...size), gloss)); } G.push(row); }
+    for (let i = 0; i < rows; i++) for (let k = 0; k < around; k++) m.quad(G[i][k], G[i + 1][k], G[i][k + 1], G[i + 1][k + 1]);
+  }
+
+  // ---- plants
+  const FERN = [.34, .52, .2], FRESH = [.56, .7, .26];
+  // a fern: fronds in a circle that rise and bend over, each with pairs of leaflets that get shorter towards the tip
+  function fern(seed, { fronds = 9, long = 3.3, high = 2.1, pairs = 13, young = 0 } = {}) {
+    const m = mesh(), R = dice(seed); for (let f = 0; f < fronds; f++) {
+      const a = (f + .6 * (R() - .5)) / fronds * TAU, L = long * (.78 + .34 * R()), H = high * (.75 + .5 * R()), out = [Math.cos(a), Math.sin(a), 0], turn = (R() - .5) * .5, tone = mix(FERN, FRESH, R() * .55 + young);
+      const rib = t => { const x = t * L * (.55 + .45 * t), z = H * (1.9 * t - 1.32 * t * t * t) * .92 + .04, s = turn * L * t * t * .5; return [out[0] * x - out[1] * s, out[1] * x + out[0] * s, Math.max(.05, z)]; }, sway = t => t * t * .9 + .05;
+      bar(m, Array.from({ length: 13 }, (_, i) => rib(i / 12)), t => .042 * (1 - .82 * t), t => mix([.42, .3, .16], tone, soft(0, .5, t)), STEM, { around: 5, bend: sway, ends: false });
+      for (let i = 0; i < pairs; i++) { const t = .16 + .8 * Math.pow(i / (pairs - 1), .92), p = rib(t), T = unit(sub(rib(Math.min(1, t + .02)), rib(t - .02))), S = unit(cross(T, [0, 0, 1])), U = cross(S, T), l = L * .29 * Math.pow(Math.sin(Math.PI * clamp(.13 + .87 * t, 0, 1)), .72) * (.92 + .16 * R()) + .05, w = Math.min(.15, L * .8 / pairs * .52);
+        for (const s of [-1, 1]) { const D = unit(add(add(mul(S, s), T, .42 + .5 * t), U, .05)), sag = .2 + .18 * R(), c = mix(tone, FRESH, .3 * t + .14 * R()); blade(m, u => add(add(p, D, l * u), U, l * (.13 * u - sag * u * u)), () => T, u => w * Math.pow(Math.sin(Math.PI * clamp(.1 + .9 * u, 0, 1)), .55) * (1 - .3 * u) * (1 + .16 * Math.sin(u * 26)), v => mix(mul(c, .82), c, v), { rows: 5, cols: 1, fold: .28, bend: sway(t), gloss: .16, flip: s }); } }
+      blade(m, u => add(rib(.955 + .045 * u), [0, 0, 0]), () => [-out[1], out[0], 0], u => .05 * (1 - u), tone, { rows: 2, cols: 1, bend: sway(1) });
+    } return m.done('fern');
+  }
+  // young fronds that are still rolled up
+  function crozier(seed) {
+    const m = mesh(), R = dice(seed); for (let f = 0; f < 3; f++) { const a = R() * TAU, h = .9 + .9 * R(), o = [(R() - .5) * .35, (R() - .5) * .35, 0], d = [Math.cos(a), Math.sin(a), 0], P = [], N = 34, turns = 1.6 + .5 * R(), r0 = .17 + .05 * R(); for (let i = 0; i <= 9; i++) { const t = i / 9; P.push(add(add(o, d, -.16 * Math.sin(t * Math.PI * .8)), [0, 0, 1], h * t)); }
+      const top = P[9]; for (let i = 1; i <= N; i++) { const t = i / N, g = t * turns * TAU, r = r0 * (1 - .78 * t), c = add(top, d, r0); P.push([c[0] - d[0] * Math.cos(g) * r, c[1] - d[1] * Math.cos(g) * r, c[2] + Math.sin(g) * r]); }
+      bar(m, P, t => .06 * (1 - .45 * t), t => mix([.5, .42, .2], FRESH, soft(0, .35, t)), STEM, { around: 7, bend: t => .5 * Math.min(1, t * 3), gloss: .2 }); for (let i = 12; i < P.length - 6; i += 2) { const p = P[i], T = unit(sub(P[i + 1], P[i - 1])), S = cross(T, d); for (const s of [-1, 1]) blade(m, u => add(add(p, S, 0), unit(add(mul([-d[1], d[0], 0], s), T, .3)), .13 * u), () => T, u => .035 * Math.sin(Math.PI * clamp(.15 + .85 * u, 0, 1)), FRESH, { rows: 2, cols: 1, bend: .5 }); }
+    } return m.done('crozier');
+  }
+  // wood sorrel: thin stalks, each with three heart-shaped leaves that hang a little
+  function sorrel(seed) {
+    const m = mesh(), R = dice(seed); for (let f = 0; f < 6; f++) { const a = R() * TAU, r = .12 + .5 * R(), h = .34 + .42 * R(), top = [Math.cos(a) * r, Math.sin(a) * r, h], root = [top[0] * .35, top[1] * .35, 0], c = mix([.42, .62, .26], [.62, .76, .34], R()), b0 = R() * TAU, l = .27 + .1 * R(); bar(m, [0, .3, .6, .85, 1].map(t => [lerp(root[0], top[0], t * t), lerp(root[1], top[1], t * t), h * t]), .014, [.6, .5, .3], STEM, { around: 4, bend: t => .5 * t, ends: false });
+      for (let k = 0; k < 3; k++) { const g = b0 + k / 3 * TAU, D = [Math.cos(g), Math.sin(g), 0], S = [-D[1], D[0], 0]; blade(m, u => add(add(top, D, l * u), [0, 0, 1], l * (.1 * u - .34 * u * u)), () => S, u => l * .56 * (u < .86 ? Math.pow(u / .86, .8) : 1 - .5 * Math.pow((u - .86) / .14, 2)), v => mix(mul(c, 1.12), c, v), { rows: 5, cols: 2, fold: -.32, bend: .5, gloss: .15, flip: 1 }); }
+    } return m.done('sorrel');
+  }
+  // a broad plant with a few large leaves close to the ground
+  function broad(seed) {
+    const m = mesh(), R = dice(seed), n = 5 + Math.floor(R() * 3); for (let f = 0; f < n; f++) { const a = (f + .5 * R()) / n * TAU, L = 1.25 * (.75 + .5 * R()), D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0], H = .5 + .5 * R(), c = mix([.3, .5, .28], [.48, .63, .3], R()); blade(m, u => add(mul(D, L * u + .04), [0, 0, 1], H * (1.7 * u - 1.75 * u * u) + .03), () => S, u => L * .3 * Math.pow(Math.sin(Math.PI * Math.pow(u, .72)), .85) + .012, v => mix(mix([.62, .5, .4], c, soft(0, .3, v)), mul(c, 1.1), v), { rows: 9, cols: 3, fold: .22, wave: .1, bend: t => .4 * t, gloss: .35 }); } return m.done('broad');
+  }
+  // sedge: thin blades of grass in a tuft
+  function tuft(seed) {
+    const m = mesh(), R = dice(seed); for (let f = 0; f < 17; f++) { const a = R() * TAU, r = .1 * R(), L = .55 + .85 * R(), D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0], lean = .25 + .5 * R(), c = mix([.4, .5, .22], [.7, .7, .38], R()); blade(m, u => [D[0] * (r + L * lean * u * u), D[1] * (r + L * lean * u * u), L * (u - .3 * lean * u * u)], () => S, u => .03 * (1 - u * u) + .001, v => mix(mul(c, .7), c, v), { rows: 5, cols: 1, fold: .3, bend: t => t * t * .9 }); } return m.done('tuft');
+  }
+  // moss: a cushion, with the thin stalks it sends up
+  function cushion(seed) {
+    const m = mesh(), R = dice(seed), k = 3 + Math.floor(R() * 3); for (let i = 0; i < k; i++) { const a = R() * TAU, r = i ? .3 + .35 * R() : 0, s = i ? .24 + .24 * R() : .5; lump(m, [Math.cos(a) * r, Math.sin(a) * r, 0], [s, s * (.85 + .3 * R()), s * .62], mix([.32, .45, .16], [.46, .56, .2], R()), MOSS, { rough: .14, seed: seed + i * 7, rows: 9, around: 14, low: -.1 }); }
+    for (let i = 0; i < 9; i++) { const a = R() * TAU, r = .4 * Math.sqrt(R()), h = .28 + .3 * R(), b = [Math.cos(a) * r, Math.sin(a) * r, .22 - .18 * r], t = [b[0] + (R() - .5) * .16, b[1] + (R() - .5) * .16, b[2] + h]; bar(m, [b, add(mix(b, t, .55), [0, 0, 1], .03), t], .009, [.62, .32, .16], STEM, { around: 4, bend: u => .5 * u, ends: false }); lump(m, t, [.026, .026, .05], [.66, .44, .2], FRUIT, { rough: 0, rows: 5, around: 6, low: -1 }); } return m.done('cushion');
+  }
+
+  // ---- mushrooms. A cap on a stem, with gills under it
+  function cap(m, o, r, h, colour, { tall = 1, lean = [0, 0], flat = .5, seed = 1, stem = [.9, .84, .7] } = {}) {
+    const z = h * tall; turned(m, o, [[r * .26, 0], [r * .2, z * .15], [r * .16, z * .5], [r * .17, z * .86], [r * .24, z]], t => mix(mul(stem, .78), stem, t), STEM, { around: 10, lean, wide: r * .2, gloss: .1 });
+    const c = [o[0] + lean[0], o[1] + lean[1], o[2] + z], d = r * flat; turned(m, c, [[r * .18, -.02 * r], [r * .55, -.05 * r], [r * .92, -.16 * r]], mix(stem, [.7, .52, .4], .35), CAP + .5, { around: 20, wide: r }); turned(m, c, [[r * .92, -.16 * r], [r * 1.0, -.09 * r], [r * .97, .05 * d], [r * .84, .42 * d], [r * .6, .76 * d], [r * .32, .95 * d], [0, d]], t => mix(mul(colour, 1.12), colour, t), CAP, { around: 20, gloss: .4, rough: .05, seed, wide: r });
+  }
+  function mushrooms(seed, colour, { many = 4, size = .5, tall = 1, flat = .5 } = {}) {
+    const m = mesh(), R = dice(seed); for (let i = 0; i < many; i++) { const a = R() * TAU, k = i ? .4 + .45 * R() : 1, d = i ? size * (.75 + .85 * R()) : 0; cap(m, [Math.cos(a) * d, Math.sin(a) * d, 0], size * k * .62, size * k * (1.1 + .5 * R()), mix(colour, [.86, .66, .4], .25 * R()), { tall, flat: flat * (.85 + .4 * R()), lean: [Math.cos(a) * d * .22, Math.sin(a) * d * .22], seed: seed + i }); } return m.done('mushrooms');
+  }
+  // bonnets: many small pale ones on thin stems
+  function bonnets(seed) {
+    const m = mesh(), R = dice(seed); for (let i = 0; i < 9; i++) { const a = R() * TAU, d = .42 * Math.sqrt(R()), r = .07 + .06 * R(), h = .3 + .42 * R(), o = [Math.cos(a) * d, Math.sin(a) * d, 0], t = [o[0] * 1.35, o[1] * 1.35, h]; bar(m, [o, add(mix(o, t, .5), [0, 0, 1], .03), t], .013, [.72, .62, .5], STEM, { around: 5, bend: u => .25 * u, ends: false }); turned(m, t, [[r, -r * .9], [r * .94, -r * .3], [r * .7, r * .35], [r * .3, r * .75], [0, r * .82]], u => mix([.93, .87, .76], [.72, .56, .44], u), CAP, { around: 12, wide: r, bend: .25, gloss: .25 }); } return m.done('bonnets');
+  }
+  // brackets that grow out of dead wood, one above the other. They look along x
+  function brackets(seed) {
+    const m = mesh(), R = dice(seed); for (let i = 0; i < 4; i++) { const r = .2 + .2 * R(), z = .16 + .27 * i, y = (R() - .5) * .5, half = (e, w) => Array.from({ length: 13 }, (_, k) => { const a = (k / 12 - .5) * Math.PI; return [Math.cos(a) * r * e, y + Math.sin(a) * r * e, z + w]; }), rows = [[0, .1], [.45, .105], [.8, .075], [1, .02], [.94, -.02], [.4, -.05], [0, -.06]].map(([e, w], j) => [half(e, w * 1.1 * r / .3), j]); m.next(); const G = rows.map(([row, j]) => row.map(p => m.put(p, unit([p[0] * .6 * (j > 2 ? 1 : .5), (p[1] - y) * .6, j < 3 ? .9 : j < 4 ? .2 : -.9]), mix([.86, .72, .5], [.5, .28, .16], [.95, .6, .35, 0, 0, .1, .2][j]), CAP, j / 6, 0, r, .2))); for (let j = 1; j < G.length; j++) for (let k = 0; k < 12; k++) m.quad(G[j - 1][k], G[j][k], G[j - 1][k + 1], G[j][k + 1]); } return m.done('brackets');
+  }
+
+  // ---- what has fallen
+  // a dry leaf, curled. form: 0 oval, 1 long, 2 with lobes like an oak's
+  function dry(seed, form) {
+    const m = mesh(), R = dice(seed), L = 1, w0 = [.27, .15, .27][form], cup = .16 + .3 * R(), arch = .05 + .16 * R(), twist = (R() - .5) * .8, c = [1, 1, 1];
+    const wide = t => { const e = Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), .8)), form === 1 ? .8 : .7); return form === 2 ? w0 * e * (.74 + .3 * Math.cos(t * TAU * 3.6 + .5)) * (.75 + .5 * t) + .004 : w0 * e + .004; };
+    blade(m, t => [(t - .5) * L, .06 * Math.sin(t * 3 + twist), .03 + arch * Math.sin(Math.PI * t) + .1 * cup * t * t], t => [0, Math.cos(twist * (t - .5)), Math.sin(twist * (t - .5))], wide, t => mul(c, .9 + .2 * t), { rows: form === 2 ? 22 : 11, cols: 3, fold: cup, wave: .12, gloss: .12, kind: LEAF });
+    bar(m, [[-.5, 0, .03], [-.6, -.01, .035], [-.7, .02 * twist, .02]], .012, [.8, .7, .6], STEM, { around: 4, ends: false }); return m.done('dry');
+  }
+  function twig(seed) {
+    const m = mesh(), R = dice(seed), P = []; let a = 0, p = [-.9, 0, .05]; for (let i = 0; i <= 9; i++) { P.push(p); a += (R() - .5) * .5; p = [p[0] + .2 * Math.cos(a), p[1] + .2 * Math.sin(a), .05 + .05 * R()]; } bar(m, P, t => .05 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 6 }); for (let k = 0; k < 2; k++) { const o = P[3 + 3 * k], g = (k ? -1 : 1) * (.6 + .4 * R()); bar(m, [0, .5, 1].map(t => [o[0] + .45 * t * Math.cos(g), o[1] + .45 * t * Math.sin(g), o[2] + .16 * t]), t => .028 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 5 }); } return m.done('twig');
+  }
+  function stone(seed, sharp = .8) { const m = mesh(), R = dice(seed); lump(m, [0, 0, 0], [1, .74 + .2 * R(), .62 + .2 * R()], [1, 1, 1], STONE, { rough: .2, seed, rows: 16, around: 24, sharp, low: -.3 }); return m.done('stone'); }
+  function fruit(seed) { // a small wild plum, with the dimple where it hung
+    const m = mesh(), r = .3; turned(m, [0, 0, r * .92], [[0, -r * .95], [r * .5, -r * .84], [r * .87, -r * .45], [r, 0], [r * .9, r * .48], [r * .58, r * .82], [r * .22, r * .88], [0, r * .76]], [1, 1, 1], FRUIT, { around: 20, gloss: .8, rough: .03, seed }); bar(m, [[0, 0, r * 1.7], [.02, 0, r * 2], [.08, .02, r * 2.35]], .014, [.4, .3, .2], WOOD, { around: 5 }); return m.done('fruit');
+  }
+  // a fallen log, from one end to the other along x. long and r in cells, so it is made for its place. Its ends are broken, moss grows on its back
+  function log(seed, long, r) {
+    const m = mesh(), R = dice(seed), N = Math.ceil(long * 2.2), A = 30, bow = .5 * (R() - .5), at = t => [(t - .5) * long, bow * Math.sin(t * Math.PI), r * .8], girth = (a, t) => 1 + .09 * (noise(Math.cos(a) * 2 + seed, Math.sin(a) * 2, t * long * .5) - .5) * 2 + .035 * Math.sin(a * 9 + 4 * noise(t * long * .6, a)) ;
+    m.next(); const rows = []; for (let i = 0; i <= N; i++) { const t = i / N, row = []; for (let k = 0; k <= A; k++) { const a = k % A / A * TAU, e = girth(a, t) * r * (1 - .1 * t), jag = i === 0 || i === N ? (i ? 1 : -1) * r * .55 * (noise(Math.cos(a) * 3 + i, Math.sin(a) * 3, seed) - .3) : 0, p = at(t); row.push(m.put([p[0] + jag, p[1] + Math.cos(a) * e, p[2] + Math.sin(a) * e], [0, Math.cos(a), Math.sin(a)], mix([.4, .31, .24], [.5, .41, .32], noise(t * 6, a)), WOOD, t * long, k / A, r, .05)); } rows.push(row); }
+    for (let i = 1; i <= N; i++) for (let k = 0; k < A; k++) m.quad(rows[i - 1][k + 1], rows[i][k + 1], rows[i - 1][k], rows[i][k]);
+    for (const i of [0, N]) { m.next(); const t = i / N, p = at(t), s = i ? 1 : -1, e = r * (1 - .1 * t), ring = [[1, 0], [.84, -.12], [.6, -.3], [.46, -.75], [0, -1]].map(([q, d]) => Array.from({ length: A + 1 }, (_, k) => { const a = k % A / A * TAU, g = q > .9 ? girth(a, t) : q, jag = q > .9 ? r * .55 * (noise(Math.cos(a) * 3 + i, Math.sin(a) * 3, seed) - .3) : 0; return m.put([p[0] + s * (d * r + jag), p[1] + Math.cos(a) * e * g, p[2] + Math.sin(a) * e * g], q > .5 ? unit([s, -Math.cos(a) * .25, -Math.sin(a) * .25]) : unit([s * .3, -Math.cos(a), -Math.sin(a)]), q > .5 ? [.72, .56, .38] : [.24, .17, .13], CUT, q, k / A, r, 0); })); for (let j = 1; j < ring.length; j++) for (let k = 0; k < A; k++) i ? m.quad(ring[j - 1][k], ring[j][k], ring[j - 1][k + 1], ring[j][k + 1]) : m.quad(ring[j - 1][k + 1], ring[j][k + 1], ring[j - 1][k], ring[j][k]); } // the hollow ends
+    for (let i = 0; i < 3; i++) { const t = .2 + .3 * i + .1 * R(), p = at(t), a = .5 + 2 * R(), d = [.3 * (R() - .5), Math.cos(a), Math.sin(a)], o = add(p, [0, Math.cos(a), Math.sin(a)], r * .85); bar(m, [0, .5, 1].map(u => add(o, d, (.25 + .3 * r) * u)), u => r * .16 * (1 - .35 * u), [.42, .33, .25], WOOD, { around: 8 }); } return m.done('log'); // stumps of its branches
+  }
+  // the root of a great tree, that runs through the ground along points [x, y, thickness]. It is made for its place as well
+  function root(pts, seed) {
+    const m = mesh(), n = pts.length - 1, N = n * 9, P = [], W = [], cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i <= N; i++) { const f = i / N * n, k = Math.min(n - 1, Math.floor(f)), t = f - k, q = j => pts[clamp(k + j, 0, n)], v = c => cat(q(-1)[c], q(0)[c], q(1)[c], q(2)[c], t), r = Math.max(.05, v(2)); P.push([v(0), v(1), r * .22 - .3 * r * noise(i * .3, seed)]); W.push(r); }
+    bar(m, P, t => W[Math.round(t * N)], t => mix([.42, .33, .26], [.5, .4, .3], noise(t * 9, seed)), WOOD, { around: 18, shape: (a, t) => 1 + .1 * Math.sin(a * 5 + 5 * noise(t * 8, seed)) + .12 * (noise(Math.cos(a) * 2 + t * 14, Math.sin(a) * 2, seed) - .5) }); return m.done('root');
+  }
+  // ---- Mother's own: thin roots that run from her feet to the edge of what she senses, and the amber buds that come up there
+  function threads(reach, foot, seed) {
+    const m = mesh(), R = dice(seed), tips = [], n = 13; for (let i = 0; i < n; i++) { let a = (i + .5 * (R() - .5)) / n * TAU; const P = [], N = 30, w = 2.2 + R(), s = R() * 9; for (let k = 0; k <= N; k++) { const t = k / N, r = lerp(foot, reach, t), g = a + .16 * Math.sin(t * 5 * w * .5 + s) * (1 - .3 * t) + .05 * Math.sin(t * 17 + s); P.push([Math.cos(g) * r, Math.sin(g) * r, .05 * Math.sin(t * 9 + s) - .015 + .06 * (1 - t) - .5 * Math.pow(1 - soft(0, .13, t), 1.5) /* they come up out of the ground */]); } bar(m, P, t => lerp(.15, .045, Math.pow(t, .6)) * (.15 + .85 * soft(.02, .16, t)), t => mix([.5, .4, .42], [.68, .5, .36], t), WOOD, { around: 8 }); tips.push(P[N]);
+      if (i % 2) { const o = 13, Q = P.slice(o).map((p, k) => { const t = k / (N - o), g = Math.atan2(p[1], p[0]) + .3 * t * (1.2 - .2 * t), r = Math.hypot(p[0], p[1]) - .3 * t; return [Math.cos(g) * r, Math.sin(g) * r, p[2] - .01]; }); bar(m, Q, t => .07 * (1 - .5 * t), [.6, .46, .38], WOOD, { around: 7 }); tips.push(Q[Q.length - 1]); } }
+    return { ...m.done('threads'), tips };
+  }
+  function bud(seed) { // a small drop of amber on a short stalk, between two scales
+    const m = mesh(), R = dice(seed), h = .2 + .12 * R(), r = .1; bar(m, [[0, 0, -.05], [.01, 0, h * .5], [0, .01, h]], .03, [.5, .42, .4], STEM, { around: 6 }); turned(m, [0, 0, h + r * .8], [[0, -r], [r * .75, -r * .62], [r, 0], [r * .72, r * .75], [r * .28, r * 1.25], [0, r * 1.5]], [.98, .62, .16], BUD, { around: 12, gloss: .9 }); for (const s of [0, 2.1, 4.2]) { const D = [Math.cos(s), Math.sin(s), 0]; blade(m, u => [D[0] * (.03 + .13 * Math.sin(u * 2.2)), D[1] * (.03 + .13 * Math.sin(u * 2.2)), h - .02 + .2 * u], () => [-D[1], D[0], 0], u => .075 * Math.sin(Math.PI * clamp(.15 + .85 * u, 0, 1)), [.42, .5, .44], { rows: 4, cols: 1 }); } return m.done('bud');
+  }
+
+  // the shapes that are the same everywhere, several of each kind. Whatever is made for one place (log, root, threads) comes from biome.js
+  const SHAPES = {
+    fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), tuft: [1, 2].map(s => () => tuft(s * 13)), cushion: [1, 2].map(s => () => cushion(s * 3)),
+    boletes: [1, 2].map(s => () => mushrooms(s * 19, [.66, .4, .22], { many: 3 + s, size: .85, flat: .62 })), russet: [1, 2].map(s => () => mushrooms(s * 23, [.8, .42, .2], { many: 5, size: .5, flat: .38 })), bonnets: [1, 2].map(s => () => bonnets(s * 29)), brackets: [1, 2].map(s => () => brackets(s * 37)),
+    dry: [0, 1, 2, 0, 1, 2].map((f, i) => () => dry(41 + i * 5, f)), twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], bud: [1, 2].map(s => () => bud(s * 53))
+  }, made = new Map();
+  function get(kind, i = 0) { const L = SHAPES[kind], k = kind + i % L.length; if (!made.has(k)) made.set(k, L[i % L.length]()); return made.get(k); } // worked out when it is first asked for
+  return { STRIDE, SHAPES, get, log, root, threads, noise, dice };
+})();
+if (typeof module !== 'undefined') module.exports = Flora;

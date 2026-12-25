@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=7f87c3d8db">
+<link rel="stylesheet" href="style.css?v=2f6ffa9cda">
 </head>
 <body>
 <div id="app">
@@ -118,6 +118,22 @@
       <button id="mp-none">No donor</button><input id="mp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="mp-list" class="list"></div>
     </div>
   </aside>
+  <aside id="biomes" aria-label="Biomes" hidden>
+    <div class="head"><h2>Biomes</h2><button class="x" data-close="biomes" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="bm-main" class="scroll">
+      <h3 id="bm-name"></h3>
+      <p id="bm-note"></p>
+      <button class="parent" id="bm-who"><i class="th"></i><small>You lead</small><strong></strong></button>
+      <p id="bm-body"></p>
+      <button id="bm-go" class="main">Enter</button>
+      <p id="bm-msg" role="status"></p>
+      <div id="bm-run" hidden><div id="bm-bar" class="fillbar" role="progressbar" aria-label="Getting ready" aria-valuemin="0" aria-valuemax="100"></div><p id="bm-doing"></p><button id="bm-stop">Cancel</button></div>
+    </div>
+    <div id="bq" class="picker" hidden>
+      <div class="sub"><button id="bq-back" class="x" aria-label="Back to biomes"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3>Choose the creature you lead</h3></div>
+      <button id="bq-free">The free creature of this biome</button><input id="bq-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="bq-list" class="list"></div>
+    </div>
+  </aside>
   <main id="stage">
     <canvas id="view" tabindex="0" role="img" aria-label="3D creature. Drag to turn, scroll or pinch to zoom."></canvas>
     <canvas id="was" aria-hidden="true" hidden></canvas>
@@ -158,6 +174,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=7f87c3d8db"></script><script src="genetics.js?v=7f87c3d8db"></script><script src="body.js?v=7f87c3d8db"></script><script src="shaders.js?v=7f87c3d8db"></script><script src="looks.js?v=7f87c3d8db"></script><script src="renderer.js?v=7f87c3d8db"></script><script src="dna.js?v=7f87c3d8db"></script><script src="change.js?v=7f87c3d8db"></script><script src="breeding.js?v=7f87c3d8db"></script><script src="motor.js?v=7f87c3d8db"></script><script src="player.js?v=7f87c3d8db"></script><script src="powers.js?v=7f87c3d8db"></script><script src="sheet.js?v=7f87c3d8db"></script><script src="learning.js?v=7f87c3d8db"></script><script src="fight.js?v=7f87c3d8db"></script><script src="limp.js?v=7f87c3d8db"></script><script src="arena.js?v=7f87c3d8db"></script><script src="battle.js?v=7f87c3d8db"></script><script src="detail.js?v=7f87c3d8db"></script><script src="senses.js?v=7f87c3d8db"></script><script src="roam.js?v=7f87c3d8db"></script><script src="prowl.js?v=7f87c3d8db"></script><script src="womb.js?v=7f87c3d8db"></script><script src="bloom.js?v=7f87c3d8db"></script><script src="mother.js?v=7f87c3d8db"></script><script src="app.js?v=7f87c3d8db"></script>
+<script src="genome.js?v=2f6ffa9cda"></script><script src="genetics.js?v=2f6ffa9cda"></script><script src="body.js?v=2f6ffa9cda"></script><script src="shaders.js?v=2f6ffa9cda"></script><script src="looks.js?v=2f6ffa9cda"></script><script src="renderer.js?v=2f6ffa9cda"></script><script src="dna.js?v=2f6ffa9cda"></script><script src="change.js?v=2f6ffa9cda"></script><script src="breeding.js?v=2f6ffa9cda"></script><script src="motor.js?v=2f6ffa9cda"></script><script src="player.js?v=2f6ffa9cda"></script><script src="powers.js?v=2f6ffa9cda"></script><script src="sheet.js?v=2f6ffa9cda"></script><script src="learning.js?v=2f6ffa9cda"></script><script src="fight.js?v=2f6ffa9cda"></script><script src="limp.js?v=2f6ffa9cda"></script><script src="arena.js?v=2f6ffa9cda"></script><script src="battle.js?v=2f6ffa9cda"></script><script src="detail.js?v=2f6ffa9cda"></script><script src="senses.js?v=2f6ffa9cda"></script><script src="roam.js?v=2f6ffa9cda"></script><script src="prowl.js?v=2f6ffa9cda"></script><script src="womb.js?v=2f6ffa9cda"></script><script src="bloom.js?v=2f6ffa9cda"></script><script src="mother.js?v=2f6ffa9cda"></script><script src="flora.js?v=2f6ffa9cda"></script><script src="biome.js?v=2f6ffa9cda"></script><script src="trek.js?v=2f6ffa9cda"></script><script src="app.js?v=2f6ffa9cda"></script>
 </body>
 </html>
