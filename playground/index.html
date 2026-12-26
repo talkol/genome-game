@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=f26b00783e">
+<link rel="stylesheet" href="style.css?v=c2cf255cd1">
 </head>
 <body>
 <div id="app">
@@ -78,18 +78,18 @@
   </aside>
   <aside id="mother" aria-labelledby="ma-t" hidden>
     <div class="head"><h2 id="ma-t"></h2><button class="x" id="ma-x" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
-    <div class="tabs" id="ma-tabs" role="tablist" aria-labelledby="ma-t"><button role="tab" id="mt-lib" aria-controls="ma-lib">Library</button><button role="tab" id="mt-breed" aria-controls="ma-breed">Breed</button></div>
+    <div class="tabs" id="ma-tabs" role="tablist" aria-labelledby="ma-t"><button role="tab" id="mt-lib" aria-controls="ma-lib">Library</button><button role="tab" id="mt-breed" aria-controls="ma-breed">Breed</button><button role="tab" id="mt-kin" aria-controls="ma-kin">Family tree</button></div>
     <div id="ma-main" class="scroll">
       <div data-part="genome">
-        <div id="ma-lib" role="tabpanel" aria-labelledby="mt-lib"><input id="ma-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="ma-all" class="list"></div></div>
+        <div id="ma-lib" role="tabpanel" aria-labelledby="mt-lib"><input id="ma-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><p class="told" role="status"></p><div id="ma-all" class="list"></div></div>
         <div id="ma-breed" role="tabpanel" aria-labelledby="mt-breed">
           <div class="pair"><button class="parent" id="ma-base"><i class="th"></i><small>Base</small><strong></strong></button><button class="parent" id="ma-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button></div>
           <div id="ma-vary"><h3 id="ma-vt">Variation</h3><div class="seg" id="ma-vars" role="radiogroup" aria-labelledby="ma-vt"></div></div>
           <button id="ma-go" class="main"></button>
-          <p id="ma-msg" role="status"></p>
+          <p id="ma-msg" class="told" role="status"></p>
           <section id="ma-born" hidden></section>
-          <section id="ma-fam" hidden><h3>Family tree</h3><div class="tree" id="ma-tree"></div></section>
         </div>
+        <div id="ma-kin" role="tabpanel" aria-labelledby="mt-kin"><p class="told" role="status"></p><div class="tree" id="ma-tree"></div></div>
       </div>
       <div data-part="grow">
         <section id="ma-plan">
@@ -177,6 +177,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=f26b00783e"></script><script src="genetics.js?v=f26b00783e"></script><script src="body.js?v=f26b00783e"></script><script src="shaders.js?v=f26b00783e"></script><script src="looks.js?v=f26b00783e"></script><script src="renderer.js?v=f26b00783e"></script><script src="dna.js?v=f26b00783e"></script><script src="change.js?v=f26b00783e"></script><script src="picker.js?v=f26b00783e"></script><script src="breeding.js?v=f26b00783e"></script><script src="motor.js?v=f26b00783e"></script><script src="player.js?v=f26b00783e"></script><script src="powers.js?v=f26b00783e"></script><script src="sheet.js?v=f26b00783e"></script><script src="learning.js?v=f26b00783e"></script><script src="fight.js?v=f26b00783e"></script><script src="limp.js?v=f26b00783e"></script><script src="arena.js?v=f26b00783e"></script><script src="battle.js?v=f26b00783e"></script><script src="detail.js?v=f26b00783e"></script><script src="senses.js?v=f26b00783e"></script><script src="roam.js?v=f26b00783e"></script><script src="prowl.js?v=f26b00783e"></script><script src="womb.js?v=f26b00783e"></script><script src="bloom.js?v=f26b00783e"></script><script src="status.js?v=f26b00783e"></script><script src="mother.js?v=f26b00783e"></script><script src="flora.js?v=f26b00783e"></script><script src="food.js?v=f26b00783e"></script><script src="biome.js?v=f26b00783e"></script><script src="settings.js?v=f26b00783e"></script><script src="trek.js?v=f26b00783e"></script><script src="app.js?v=f26b00783e"></script>
+<script src="genome.js?v=c2cf255cd1"></script><script src="genetics.js?v=c2cf255cd1"></script><script src="body.js?v=c2cf255cd1"></script><script src="shaders.js?v=c2cf255cd1"></script><script src="looks.js?v=c2cf255cd1"></script><script src="renderer.js?v=c2cf255cd1"></script><script src="dna.js?v=c2cf255cd1"></script><script src="change.js?v=c2cf255cd1"></script><script src="picker.js?v=c2cf255cd1"></script><script src="breeding.js?v=c2cf255cd1"></script><script src="motor.js?v=c2cf255cd1"></script><script src="player.js?v=c2cf255cd1"></script><script src="powers.js?v=c2cf255cd1"></script><script src="sheet.js?v=c2cf255cd1"></script><script src="learning.js?v=c2cf255cd1"></script><script src="fight.js?v=c2cf255cd1"></script><script src="limp.js?v=c2cf255cd1"></script><script src="arena.js?v=c2cf255cd1"></script><script src="battle.js?v=c2cf255cd1"></script><script src="detail.js?v=c2cf255cd1"></script><script src="senses.js?v=c2cf255cd1"></script><script src="roam.js?v=c2cf255cd1"></script><script src="prowl.js?v=c2cf255cd1"></script><script src="womb.js?v=c2cf255cd1"></script><script src="bloom.js?v=c2cf255cd1"></script><script src="status.js?v=c2cf255cd1"></script><script src="mother.js?v=c2cf255cd1"></script><script src="flora.js?v=c2cf255cd1"></script><script src="food.js?v=c2cf255cd1"></script><script src="biome.js?v=c2cf255cd1"></script><script src="settings.js?v=c2cf255cd1"></script><script src="trek.js?v=c2cf255cd1"></script><script src="app.js?v=c2cf255cd1"></script>
 </body>
 </html>

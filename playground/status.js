@@ -34,5 +34,5 @@ const Status = (() => {
   // the switch, for a creature that knows a quiet way
   function dock() { const { c } = P, box = $('ms-ways'); map().radios(box, [['walk', 'Normal'], ['quiet', 'Quiet']], c.soft ? 'quiet' : 'walk', k => { c.soft = k === 'quiet'; dock(); box.querySelector('[aria-checked=true]').focus({ preventScroll: true }); }, 'How it goes'); [c.moves[0], c.quiet].forEach((m, i) => box.children[i].append(el('small', { textContent: m.name }))); }
 
-  return { open, creature, blend, bag, end, shut, get on() { return !!P; }, get now() { return P; }, init(a) { app = a; $('ms-x').onclick = shut; $('ms-rows').onclick = e => Change.tap($('ms-rows'), e); } };
+  return { open, creature, blend, bag, list: L => $('ms-rows').replaceChildren(...rows(L)) /* other numbers on the open page */, end, shut, get on() { return !!P; }, get now() { return P; }, init(a) { app = a; $('ms-x').onclick = shut; $('ms-rows').onclick = e => Change.tap($('ms-rows'), e); } };
 })();

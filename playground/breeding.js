@@ -91,17 +91,12 @@ const Breeding = (() => {
 
   // ---- dropping a creature takes its offspring with it, whichever parent it was to them
   function brood(id) { const out = new Set([id]); for (const k of B.kids) if (out.has(k.base) || out.has(k.donor)) out.add(k.id); out.delete(id); return B.kids.filter(k => out.has(k.id)); } // children always come after their parents in the list
-  function drop() {
-    const k = B.kids.find(x => x.id === app.current()); if (!k) return; const L = brood(k.id); if (!L.length) return gone(k, []); const n = L.length, names = L.slice(0, 6).map(x => x.tag).join(', ') + (n > 6 ? ` and ${n - 6} more` : '');
-    $('drop-t').textContent = `Drop ${k.name}?`; $('drop-w').textContent = n > 1 ? `All ${n} of its offspring will be dropped as well: ${names}.` : `Its offspring ${names} will be dropped as well.`; $('drop-yes').textContent = `Drop all ${n + 1}`; $('drop-yes').onclick = () => { $('drop-ask').close(); gone(k, L); }; $('drop-ask').showModal(); $('drop-no').focus();
+  // It asks first if that takes others with it, or if also has words for what else would be lost with these ids. done gets up, which finds who is left of a creature and those it came from, and the words for what was done
+  function drop(id, done, also = () => '') {
+    const k = B.kids.find(x => x.id === id); if (!k) return; const L = brood(id), n = L.length, out = new Set([id, ...L.map(x => x.id)]), more = also(out), names = L.slice(0, 6).map(x => x.tag).join(', ') + (n > 6 ? ` and ${n - 6} more` : '');
+    const gone = () => { const was = B.kids, up = i => { while (out.has(i)) i = was.find(x => x.id === i).base; return i; }; B.base = up(B.base); if (out.has(B.donor)) B.donor = null; B.kids = was.filter(x => !out.has(x.id)); app.refresh(); done(up, `Dropped ${k.name}${n ? ` and ${n} offspring` : ''}.`); }; if (!n && !more) return gone();
+    $('drop-t').textContent = `Drop ${k.name}?`; $('drop-w').textContent = [n > 1 ? `All ${n} of its offspring will be dropped as well: ${names}.` : n ? `Its offspring ${names} will be dropped as well.` : '', more].filter(Boolean).join(' '); $('drop-yes').textContent = n ? `Drop all ${n + 1}` : 'Drop'; $('drop-yes').onclick = () => { $('drop-ask').close(); gone(); }; $('drop-ask').showModal(); $('drop-no').focus();
   }
-  function gone(k, L) {
-    const out = new Set([k, ...L].map(x => x.id)), up = id => { while (out.has(id)) id = B.kids.find(x => x.id === id).base; return id; }, next = up(k.id); B.base = up(B.base); if (out.has(B.donor)) B.donor = null;
-    B.kids = B.kids.filter(x => !out.has(x.id)); tell(`Dropped ${k.name}${L.length ? ` and ${L.length} offspring` : ''}.`); app.refresh(); app.show(next); $('go').focus({ preventScroll: true });
-  }
-
-  const single = id => B.kids.some(k => k.id === id) && !brood(id).length && app.current() !== id; // one that can go without taking others with it, or the creature on the stage
-  function remove(id) { if (!single(id)) return false; const k = find(id); if (B.base === id) B.base = k.base; if (B.donor === id) B.donor = null; B.kids = B.kids.filter(x => x !== k); app.refresh(); sync(); return true; }
 
   // ---- choosing a parent
   let menu = null;
@@ -115,14 +110,14 @@ const Breeding = (() => {
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join, tree, single, remove,
+    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join, tree, drop,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {
       app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? wordless(from) : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
       $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
       menu = Picker.make('pick', 'br-main', 'breeding'); $('p-base').onclick = () => pick(true); $('p-donor').onclick = () => pick(false); $('go').onclick = go;
-      $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = drop; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
+      $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = () => { const id = app.current(); drop(id, (up, said) => { tell(said); app.show(up(id)); $('go').focus({ preventScroll: true }); }); }; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
     }
   };
 })();
