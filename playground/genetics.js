@@ -345,13 +345,16 @@ const Genetics = (() => {
 
   // ---- breed
   const INSIDE = .25; // how often an influence that cannot be seen from outside, such as a bigger gut, is let through
+  // Colours and patterns. OWN: how often one comes just as the donor has it, at every variance, and not mixed or fainter. SELDOM: they weigh less than other influences, or every other offspring would only have another colour.
+  // They need not be measurably nearer the donor: what they take is always the donor's, but the measure is of the whole body's mean colour, and for two very different ones it is at its limit, so that nothing between them would count
+  const LOOK = /^(tune .* (tone|ink|form)|graft mark .*)$/, OWN = 1 / 3, SELDOM = .2;
   const grow = G => { try { return study(canon(G)); } catch { return null; } };
   function mutation(B, v, rng, salt) {
     let held = null, dim = null; for (let i = 0; i < (v === 'high' ? 24 : 14); i++) { const G = copy(B.G); let label = null; try { label = mutateOnce(G, B, v, rng, salt + i); } catch { } if (!label) continue; const E = grow(G); if (!E || !viable(B, E) || v === 'low' && E.segs !== B.segs) continue; const vis = seen(B, E), far = apart(B.M, E.M); if (vis < .12 && far < .012) continue; const r = { E, label, far, vis, cls: 'mutation', key: 'mutation' }; if (vis < .12 && rng() > INSIDE) { dim ||= r; continue; } if (v !== 'high') return r; if (held) return far > held.far ? r : held; held = r; }
     if (held || dim) return held || dim; const G = copy(B.G), s = G.ins.find(i => i.kind === 'skin' && i.id === B.hide) || G.ins.find(i => i.kind === 'skin'); if (!s) throw Error('This genome has no skin to change, so nothing could be bred from it.'); s.tone.hue = (s.tone.hue + 40) % 360; s.tone.lum = clamp(s.tone.lum + (s.tone.lum > .5 ? -.12 : .12), 0, 1); const E = grow(G); return { E, label: 'Colour changed', far: apart(B.M, E.M), vis: 1, cls: 'mutation', key: 'mutation' };
   }
   const CENTRE = { low: .15, moderate: .45, high: .8 };
-  const weigh = (c, v, memory) => (c.cls === 'loss' ? .35 : 1) * (.25 + .75 * Math.sqrt(c.foot)) * (Math.exp(-((c.d - CENTRE[v]) ** 2) / (2 * .18 ** 2)) + .02) * .25 ** Math.min(3, memory[c.key] || 0);
+  const weigh = (c, v, memory) => (c.cls === 'loss' ? .35 : LOOK.test(c.key) ? SELDOM : 1) * (.25 + .75 * Math.sqrt(c.foot)) * (Math.exp(-((c.d - CENTRE[v]) ** 2) / (2 * .18 ** 2)) + .02) * .25 ** Math.min(3, memory[c.key] || 0);
   // base and donor are genome texts; leave the donor out (or give the same text) for a spontaneous mutation
   function breed({ base, donor, variance = 'moderate', attempt = 0, memory = {}, name, donorName = 'the donor' }) {
     Gn.parse(base); const B = study(read(base)), alone = !donor || donor.trim() === base.trim(), seed = hash([B.text, alone ? '' : donor, variance, attempt].join('|')), rng = random(seed), salt = seed.toString(36); let out = null, spare = null, dim = null, tried = 0;
@@ -361,9 +364,10 @@ const Genetics = (() => {
         const heads = new Map(); for (const c of pool) { c.w = weigh(c, variance, memory); heads.set(c.head, Math.max(heads.get(c.head) || 0, c.w)); } const h = draw(rng, [...heads])[0], c = draw(rng, pool.filter(x => x.head === h), x => x.w); pool.splice(pool.indexOf(c), 1); tried++;
         const lam = variance === 'low' ? .2 + .3 * rng() : variance === 'moderate' ? .5 + .4 * rng() : rng() < .6 ? 1 : 1 + .3 * rng(), sc = variance === 'low' ? .3 + .2 * rng() : variance === 'moderate' ? .5 + .3 * rng() : .8 + .2 * rng();
         const rolls = c.cls === 'tune' ? [1, 1.5, .5].map(k => ({ lam: lam * k, step: 1, scale: sc })) : [1, .5, .25].flatMap(k => (c.cls === 'graft' && /^graft (rule|web)/.test(c.key) ? [0, 25, -25, 50, -50, 70] : [0]).map(shift => ({ lam, step: k, scale: sc * k, shift })));
+        const look = LOOK.test(c.key); if (look && random(hash(salt + tried + 'own'))() < OWN) rolls.unshift({ ...rolls[0], lam: 1, scale: 1 });
         for (const r of rolls) {
           Object.assign(r, { v: variance, salt: salt + tried }); const G = copy(B.G); let ok = true; try { ok = c.run(G, r) !== false; } catch { ok = false; } if (!ok) continue; const E = grow(G); if (!E || !viable(B, E) || variance === 'low' && E.segs !== B.segs) continue;
-          const vis = seen(B, E), far = apart(B.M, E.M); if (vis < .12 && far < .012) continue; const q = { E, label: c.say(r), far, vis, cls: c.cls, key: c.key }; if (apart(E.M, D.M) < was - 1e-4) { if (vis >= .12 || rng() < INSIDE) { out = q; break; } dim ||= q; break; } spare ||= q;
+          const vis = seen(B, E), far = apart(B.M, E.M); if (vis < .12 && far < .012) continue; const q = { E, label: c.say(r), far, vis, cls: c.cls, key: c.key }; if (look || apart(E.M, D.M) < was - 1e-4) { if (vis >= .12 || rng() < INSIDE) { out = q; break; } dim ||= q; break; } spare ||= q;
         }
       }
       out ||= dim || spare;
