@@ -34,10 +34,10 @@ const Biome = (() => {
     starve: 400, young: .4 // seconds until a full creature that keeps moving has starved, and how full it is at first: hungry enough to want the first berry
   };
   const ALL = [FOREST];
-  // energy and water: for whoever eats it. load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home in the belly. back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells
+  // energy and water: for whoever eats it. load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home in the belly. back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells. name, sort: what the status calls it, and what it is made of (food.js), if it is carried
   const FOOD = {
-    berry: { gut: ['sugar', 'plant'], energy: .5, water: .35, back: 100, home: 300, r: .2, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
-    mushroom: { gut: ['plant'], load: 1, back: 160, home: 520, r: .3, scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
+    berry: { name: 'berries', gut: ['sugar', 'plant'], energy: .5, water: .35, back: 100, home: 300, r: .2, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
+    mushroom: { name: 'mushrooms', sort: 'mushrooms', gut: ['plant'], load: 1, back: 160, home: 520, r: .3, scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
   };
 
   // ---- the land, as fields of numbers: FINE of them for each cell, read with at()
