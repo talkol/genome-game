@@ -6,11 +6,11 @@ const Biome = (() => {
   const need = (name, file) => typeof require !== 'undefined' && typeof module !== 'undefined' ? require(file) : name(), Ro = need(() => Roam, './roam.js'), Se = need(() => Senses, './senses.js'), Fl = need(() => Flora, './flora.js');
   const { TAU, clamp, lerp, soft, near } = typeof module !== 'undefined' ? require('./kit.js') : Kit, far = Math.hypot;
 
-  // ---- the first biome: a damp forest floor under tall ferns, seen from close by. The worm that Mother grows here for free dries out in the sun
+  // ---- the first biome: the damp, mossy floor of a forest, seen from close by. The worm that Mother grows here for free dries out in the sun
   // half: cells from the middle to the edge of the land where anyone can be. more: the forest goes on that far behind it, only to be looked at, so that the view never meets an end
   // scale: how much larger and quicker everything is drawn than on the Senses map, because everyone here is tiny. most: the largest that anyone is drawn, in cells, for visitors from the library. smell: how many times further a smell carries, for the same reason
   const FOREST = {
-    id: 'forest', name: 'Forest Floor', note: 'Damp, dim, and home to small things.', file: 'forest.json', free: 'worm', seed: 11, half: 27, more: 23, scale: 3.5, most: 4.2, smell: 2.5,
+    id: 'forest', name: 'Mossy Forest', note: 'Damp, dim, and home to small things.', file: 'forest.json', free: 'worm', seed: 11, half: 27, more: 23, scale: 3.5, most: 4.2, smell: 2.5,
     mother: { x: -5, y: -4, foot: 1.9, circle: 8.5, room: 100, store: 12 }, // circle: as far as her roots reach, and she sees everything there. room: how much biomass fits into her store, store: how much is in it at the start (womb.js). It is just too little for an offspring of the worm: the two mushrooms inside the circle make it enough
     edge: [24, 25, 23.5, 22, 24, 25, 24, 22.5, 24, 25, 23, 22, 24.5, 25.5, 24.5, 23], // how far the land reaches, in 16 directions
     pools: [[[-1.2, -8.6, 1.35], [.2, -9.3, 1]], [[17, -4.5, 2.5], [18.8, -2.6, 2.2], [15.4, -6.3, 1.5]], [[-17.2, 10.6, 1.7], [-18.6, 9.2, 1.4]], [[8.4, -18.6, 1.6], [10, -18, 1.4]], [[7.5, 18, 1.5]]],
