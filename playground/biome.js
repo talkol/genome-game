@@ -34,6 +34,14 @@ const Biome = (() => {
     starve: 400, young: .4 // seconds until a full creature that keeps moving has starved, and how full it is at first: hungry enough to want the first berry
   };
   const ALL = [FOREST];
+  // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there.
+  // belly: how many times as much food for Mother fits into it. needs: how fast it gets hungry and thirsty. hunters: how fast they notice it, and at 0 they leave it alone. safe: nothing at all can kill it
+  const LEVELS = {
+    creative: { name: 'Creative', note: 'Your creatures can\u2019t die. They never get hungry or thirsty, nothing hunts them, and they carry twice as much food to Mother.', belly: 2, needs: 0, hunters: 0, safe: true },
+    easy: { name: 'Easy', note: 'Your creatures get hungry and thirsty more slowly, hunters take longer to notice them, and they carry more food to Mother.', belly: 1.5, needs: .6, hunters: .6 },
+    normal: { name: 'Normal', note: 'The game as it is meant to be.', belly: 1, needs: 1, hunters: 1 },
+    hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.', belly: 1, needs: 1.5, hunters: 1.5 }
+  };
   // energy and water: for whoever eats it. load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home in the belly. back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells. name, sort: what the status calls it, and what it is made of (food.js), if it is carried
   const FOOD = {
     berry: { name: 'berries', gut: ['sugar', 'plant'], energy: .5, water: .35, back: 100, home: 300, r: .2, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
@@ -133,13 +141,16 @@ const Biome = (() => {
     const K = plan.scale, M = plan.mother, nose = senses.chemo; if (nose) senses = { ...senses, chemo: { ...nose, reach: nose.reach * plan.smell } }; const w = { t: 0, rnd, senses, scale: K, half: plan.half, plan, land, rules: LAND, me: null, wild: [], puffs: [], sounds: [], jolts: [], blocks: [], full: new Uint8Array(4 * Ro.HALF * Ro.HALF), still: 1, water: 1, over: null, said: {}, know: 2 * plan.half * KNOW };
     w.known = new Float32Array(w.know * w.know); w.now = new Float32Array(w.know * w.know); w.home = w.known.map((_, o) => 1 - soft(M.circle - 1, M.circle + .7, far((o % w.know + .5) / KNOW - w.half - M.x, (Math.floor(o / w.know) + .5) / KNOW - w.half - M.y))); w.looked = 0; const body = a => { const d = Ro.drawn(a.length), size = Math.min(plan.most, K * d); return { ...a, size, quick: size / d }; }; w.me = Object.assign(Ro.being(body(me), rnd), { lead: true, leak: me.leak ?? 1, dir: 0 }); [w.me.x, w.me.y] = birth(w); w.me.dir = facing(w);
     w.food = plan.food.map((f, i) => { const [x, y] = closest(land, [f.x, f.y], .35), k = FOOD[f.kind]; return { ...k, kind: f.kind, x, y, i, back: far(x - M.x, y - M.y) < M.circle ? k.home : k.back, ripe: 1 /* from 0, just eaten, to 1 */, left: 1 /* of the one that is there */, puff: 3 * rnd() }; }); w.energy = plan.young; w.belly = 0; w.store = 0; // how fed it is, how much it carries, and what Mother has got
-    { const c = w.me, e = c.eat; c.room = e && e.belly ? clamp(Math.round(20 * e.belly / c.mass), 1, 6) : 0; c.uses = e ? Math.min(1, .3 + .03 * (e.sugar || 0)) : 0 /* how much of the sugar it gets out of a berry */; c.usual = c.quick; c.mouth = [.55 * c.size, 0]; c.mind = MINDS.feed; w.fasts = !w.food.some(f => f.energy && able(c, f)); if (w.fasts) w.energy = 1; }
+    { const c = w.me, e = c.eat; c.sack = e && e.belly ? clamp(Math.round(20 * e.belly / c.mass), 1, 6) : 0; level(w); c.uses = e ? Math.min(1, .3 + .03 * (e.sugar || 0)) : 0 /* how much of the sugar it gets out of a berry */; c.usual = c.quick; c.mouth = [.55 * c.size, 0]; c.mind = MINDS.feed; w.fasts = !w.food.some(f => f.energy && able(c, f)); if (w.fasts) w.energy = 1; }
     for (const f of plan.folk) { const a = group[f.who]; if (!a) continue; const c = Object.assign(Ro.being(body(a), rnd), { who: f.who, home: [f.x, f.y], roams: f.roam || 0, look: f.look || 0, mind: MINDS[a.mind], wait: 4 * rnd(), shown: 0, scare: 0, alert: 0, x: f.x, y: f.y }); [c.x, c.y] = closest(land, [f.x, f.y], wide(c)); c.home = [c.x, c.y]; c.dir = a.mind === 'lurk' ? f.look + Math.PI - (Ro.head(c) - c.dir) - Math.PI : c.dir; w.wild.push(c); }
     sight(w, 0, true); return w;
   }
+  const fits = w => Math.max(Math.round(w.me.sack * w.level.belly), w.belly); // how much it can carry. What it has in its belly already stays there when the level changes
+  function level(w, id) { w.level = LEVELS[id] || LEVELS.normal; w.me.room = fits(w); if (!w.level.needs && !w.over) w.energy = w.water = 1; if (!w.level.hunters) for (const c of w.wild) c.alert = 0; return w; } // also in the middle of a walk
+  const lost = (w, why, by) => { if (!w.over && !w.level.safe) w.over = { why, by, t: w.t }; }; // the end of the led creature
   const birth = w => { const M = w.plan.mother; return closest(w.land, [M.x + 1.7, M.y - M.foot - 2], .4); }; // where the free creature starts: in front of Mother
   const facing = w => Math.atan2(w.plan.food[0].y - w.me.y, w.plan.food[0].x - w.me.x) - .35; // it looks towards the first berry
-  function again(w) { const c = w.me; Object.assign(c, { v: 0, w: 0, goal: null, path: null, act: null, alt: 0, still: 0 }); [c.x, c.y] = birth(w); c.dir = facing(w); w.water = 1; w.energy = w.fasts ? 1 : w.plan.young; w.belly = 0; c.meal = c.full = c.sent = null; Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry */ w.over = null; w.puffs = w.puffs.filter(p => p.by !== c); for (const o of w.wild) { o.shown = 0; o.alert = 0; o.leap = null; o.air = false; o.act = null; o.alt = 0; [o.x, o.y] = o.home; o.goal = null; o.path = null; } }
+  function again(w) { const c = w.me; Object.assign(c, { v: 0, w: 0, goal: null, path: null, act: null, alt: 0, still: 0 }); [c.x, c.y] = birth(w); c.dir = facing(w); w.water = 1; w.energy = w.fasts || !w.level.needs ? 1 : w.plan.young; w.belly = 0; c.room = fits(w); c.meal = c.full = c.sent = null; Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry */ w.over = null; w.puffs = w.puffs.filter(p => p.by !== c); for (const o of w.wild) { o.shown = 0; o.alert = 0; o.leap = null; o.air = false; o.act = null; o.alt = 0; [o.x, o.y] = o.home; o.goal = null; o.path = null; } }
 
   // ---- what the creatures of the place do. Each returns true if it saw to its own movement in this moment
   const guard = (c, on, dt) => { // holds a defence it has learned, such as hunkering down or withdrawing into its shell, for as long as on
@@ -147,7 +158,7 @@ const Biome = (() => {
   };
   // eating. The led creature eats what its mouth touches, if it can use it. While it runs it stops for nothing but the food it was sent to. c.eat: how it learned to do that (motor.js), c.mouth: where the food lies then, ahead of its middle and to its left
   // It has to have room for it and a gut that can digest it (Food.LEAST). What goes into a second stomach only has to be carried
-  const able = (c, f) => !!c.eat && (f.load && c.room > 0 || f.gut.some(g => (c.eat[g] || 0) >= 30)), wants = (w, f) => f.ripe >= 1 && able(w.me, f) && (f.load ? w.me.room ? w.belly < w.me.room : w.energy < .8 : w.energy < .9 || w.water < .6);
+  const able = (c, f) => !!c.eat && (f.load && c.room > 0 || f.gut.some(g => (c.eat[g] || 0) >= 30)), wants = (w, f) => f.ripe >= 1 && able(w.me, f) && (f.load && w.me.room ? w.belly < w.me.room : !w.level.needs /* or it would never eat a berry */ || (f.load ? w.energy < .8 : w.energy < .9 || w.water < .6));
   function swallowed(w, f) { if (f.load && w.me.room) w.belly += f.load; else { w.energy = Math.min(1, w.energy + (f.energy ? f.energy * w.me.uses : .15)); w.water = Math.min(1, w.water + (f.water || 0)); } f.ripe = 0; f.puff = 0; w.ate = { kind: f.kind, sack: !!f.load && w.me.room > 0, t: w.t }; }
   const MINDS = {
     feed(w, c, dt, order) {
@@ -168,14 +179,14 @@ const Biome = (() => {
       if (!c.goal && (c.wait -= dt) <= 0) { for (let i = 0; i < 12; i++) { const a = w.rnd() * TAU, r = c.roams * Math.sqrt(w.rnd()), p = [c.home[0] + Math.cos(a) * r, c.home[1] + Math.sin(a) * r]; if (at(w.land, w.land.wall, ...p) < .5 || at(w.land, w.land.sun, ...p) > .3 || at(w.land, w.land.water, ...p) > -.2) continue; c.goal = p; c.keen = true; break; } c.wait = 3 + 7 * w.rnd(); } return false;
     },
     lurk(w, c, dt) { // it sits and waits. Its eyes see what moves, so whoever keeps still is safe. It leaps, rests, and goes back to its place
-      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */, sees = prey && !w.over && !safe && d < 7.5 && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && d < .4 * (P.size + c.size) && !w.over;
-      c.alert = clamp(c.alert + (touch ? 3 : sees ? 1.5 - d / 7.5 : -.45) * dt, 0, 1.2); if (c.alert > .35 && !w.over) { const to = near(Math.atan2(dy, dx) - h); c.dir = near(c.dir + clamp(to, -3 * dt, 3 * dt)); c.goal = null; c.v = 0; c.w = Math.max(0, c.w - dt / .3); if (c.alert >= 1 && c.rest <= 0 && !safe && d < 5.6 && Math.abs(to) < .25) { const t = .3 + .07 * d, p = [P.x + Math.cos(P.dir) * P.v * t * .8, P.y + Math.sin(P.dir) * P.v * t * .8], out = far(p[0] - M.x, p[1] - M.y), k = Math.max(1, (M.circle + .2) / out); p[0] = M.x + (p[0] - M.x) * k; p[1] = M.y + (p[1] - M.y) * k; /* never into the circle */ c.leap = { from: [c.x, c.y], to: at(w.land, w.land.wall, ...p) > .1 ? p : [P.x, P.y], t: 0, long: t, high: .5 + .22 * d }; } return true; }
+      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */ && w.level.hunters > 0, sees = prey && !w.over && !safe && d < 7.5 && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && d < .4 * (P.size + c.size) && !w.over;
+      c.alert = clamp(c.alert + (touch || sees ? w.level.hunters * (touch ? 3 : 1.5 - d / 7.5) : -.45) * dt, 0, 1.2); if (c.alert > .35 && !w.over) { const to = near(Math.atan2(dy, dx) - h); c.dir = near(c.dir + clamp(to, -3 * dt, 3 * dt)); c.goal = null; c.v = 0; c.w = Math.max(0, c.w - dt / .3); if (c.alert >= 1 && c.rest <= 0 && !safe && d < 5.6 && Math.abs(to) < .25) { const t = .3 + .07 * d, p = [P.x + Math.cos(P.dir) * P.v * t * .8, P.y + Math.sin(P.dir) * P.v * t * .8], out = far(p[0] - M.x, p[1] - M.y), k = Math.max(1, (M.circle + .2) / out); p[0] = M.x + (p[0] - M.x) * k; p[1] = M.y + (p[1] - M.y) * k; /* never into the circle */ c.leap = { from: [c.x, c.y], to: at(w.land, w.land.wall, ...p) > .1 ? p : [P.x, P.y], t: 0, long: t, high: .5 + .22 * d }; } return true; }
       const off = far(c.x - c.home[0], c.y - c.home[1]); if (off > .6 && c.rest <= 0 && !c.goal) c.goal = c.home; if (off < .6 && !c.goal) c.dir = near(c.dir + clamp(near(c.look - h), -1.5 * dt, 1.5 * dt)); return false;
     }
   };
   function leap(w, c, dt) {
     const l = c.leap; l.t += dt; const u = Math.min(1, l.t / l.long); c.x = lerp(l.from[0], l.to[0], u); c.y = lerp(l.from[1], l.to[1], u); c.alt = 4 * l.high * u * (1 - u); c.w = 1; c.gait = 0; c.v = 0; c.clock += dt * 1.1; c.air = true; if (u < 1) return true;
-    c.leap = null; c.air = false; c.alt = 0; c.rest = 1.8; c.alert = .55; c.w = .4; c.leaps = (c.leaps || 0) + 1; const P = w.me; if (!w.over && far(P.x - c.x, P.y - c.y) < .34 * (P.size + c.size) + .15) w.over = { why: c.who, by: c, t: w.t }; return true;
+    c.leap = null; c.air = false; c.alt = 0; c.rest = 1.8; c.alert = .55; c.w = .4; c.leaps = (c.leaps || 0) + 1; const P = w.me; if (far(P.x - c.x, P.y - c.y) < .34 * (P.size + c.size) + .15) lost(w, c.who, c); return true;
   }
 
   // ---- what is seen and remembered of the land. Mother remembers the land wherever one of hers has been, but not who walks there
@@ -189,8 +200,8 @@ const Biome = (() => {
 
   function fare(w, c, dt) { // food grows and smells, the creature gets hungry, and Mother takes what it brings
     const M = w.plan.mother, home = far(c.x - M.x, c.y - M.y); for (const f of w.food) { if (f.ripe < 1) { f.ripe = Math.min(1, f.ripe + dt / f.back); f.left = 1; continue; } if (far(f.x - c.x, f.y - c.y) < 15 && (f.puff -= dt) <= 0) { f.puff = 1.3 + .4 * w.rnd(); const a = w.rnd() * TAU, d = .5 * w.rnd(); w.puffs.push({ x: f.x + d * Math.cos(a), y: f.y + d * Math.sin(a), t: w.t, by: f, r: .7, life: 11, dx: .12 * (w.rnd() - .5), dy: .12 * (w.rnd() - .5), n: Math.floor(w.rnd() * 1e6) }); } }
-    if (w.over) return; if (!w.fasts /* a visitor that finds nothing to eat here does not starve either, as long as there is no hunting */) w.energy = Math.max(0, w.energy - dt / w.plan.starve * (c.v < .1 ? .45 : c.gait ? 1.5 : 1)); if (w.energy === 0) w.over = { why: 'hungry', t: w.t }; c.quick = c.usual * (1 - .22 * w.belly / (c.room || 1)) * (w.energy < .15 ? .75 : 1); // a full belly is heavy, and hunger makes it weak
-    if (w.belly > 0 && home < M.foot + 2.4) { if ((w.giving = (w.giving || 0) + dt) > .9) { w.giving = 0; w.belly--; w.store++; w.gift = w.t; } } else w.giving = 0;
+    if (w.over) return; if (!w.fasts /* a visitor that finds nothing to eat here does not starve either, as long as there is no hunting */) w.energy = Math.max(0, w.energy - w.level.needs * dt / w.plan.starve * (c.v < .1 ? .45 : c.gait ? 1.5 : 1)); if (w.energy === 0) lost(w, 'hungry'); c.quick = c.usual * (1 - .22 * w.belly / (c.room || 1)) * (w.energy < .15 ? .75 : 1); // a full belly is heavy, and hunger makes it weak
+    if (w.belly > 0 && home < M.foot + 2.4) { if ((w.giving = (w.giving || 0) + dt) > .9) { w.giving = 0; w.belly--; w.store++; w.gift = w.t; c.room = fits(w); } } else w.giving = 0;
   }
   // how clearly the player sees food in the Senses view, 0 to 1. Mother does not remember it: it shows in her circle, where the mouth of the creature touches it, and where its eyes see it
   function spied(w, f) {
@@ -201,7 +212,7 @@ const Biome = (() => {
   function step(w, dt, order) {
     const c = w.me; if (w.over) order = null; Ro.step(w, dt, w.over ? { } : order); if (w.over) { c.v = 0; c.goal = null; }
     const wet = deep(w, c), sun = w.sun = lit(w, c); w.wet = wet > 0; c.low = -.85 * clamp(wet * 1.3, 0, 1) * (c.tall || .15 * c.size); for (const o of w.wild) if (!o.leap) o.low = -.6 * clamp(deep(w, o) * 1.3, 0, 1) * (o.tall || .2 * o.size);
-    if (!w.over) { w.water = clamp(w.water + (w.wet ? dt / w.plan.drink : -(sun * dt / w.plan.dry + dt / w.plan.slow) * c.leak), 0, 1); if (w.water === 0) w.over = { why: 'dry', t: w.t }; }
+    if (!w.over) { w.water = clamp(w.water + (w.wet ? dt / w.plan.drink : -(sun * dt / w.plan.dry + dt / w.plan.slow) * c.leak * w.level.needs), 0, 1); if (w.water === 0) lost(w, 'dry'); }
     fare(w, c, dt);
     for (const o of w.wild) { const gap = bodies(c, o); if (!o.air && gap < TOUCH || w.over && w.over.by === o || o.leap && far(o.x - c.x, o.y - c.y) < 1.6) o.shown = 2; else o.shown = Math.max(0, o.shown - dt / 2.2); } // it stays for a moment and then fades
     if ((w.looked += dt) > .1) { sight(w, w.looked); w.looked = 0; } return w;
@@ -210,6 +221,6 @@ const Biome = (() => {
   function bodies(a, b) { let best = 1e9; const A = Ro.head(a), B = Ro.head(b); for (const s of [-.4, -.2, 0, .2, .4]) for (const t of [-.4, -.2, 0, .2, .4]) best = Math.min(best, far(a.x + Math.cos(A) * s * a.size - b.x - Math.cos(B) * t * b.size, a.y + Math.sin(A) * s * a.size - b.y - Math.sin(B) * t * b.size)); return best - .1 * (a.size + b.size); }
   const how = w => w.water > .5 ? 0 : 1 - w.water * 2, thin = w => clamp(1 - w.energy / .5, 0, 1); // how dry its skin looks, and how thin it has become, 0 to 1
 
-  return { ALL, able, FOREST, FINE, KNOW, ground, start, again, step, seen, sight, at, lit, deep, leak, how, thin, wants, spied, FOOD, way, clear, closest, wide, bodies, rim, LAND };
+  return { ALL, LEVELS, level, able, FOREST, FINE, KNOW, ground, start, again, step, seen, sight, at, lit, deep, leak, how, thin, wants, spied, FOOD, way, clear, closest, wide, bodies, rim, LAND };
 })();
 if (typeof module !== 'undefined') module.exports = Biome;

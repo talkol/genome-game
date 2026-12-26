@@ -37,15 +37,15 @@ const Trek = (() => {
   // ---- on the stage
   const mum = L => { const { body: b, rig, chamber, stem, soil } = Bloom.build(L), k = Mother.BIG /* as large as on her own map */; return { body: b, rig, n: 12 * rig.count, bones: new Float32Array(3840), slot: null, k, at: stem.p, soil, orb: chamber, high: (Math.max(...b.hull.map(p => p[2])) - soil) * k, fade: 1, shut: { x: .9, v: 0 }, fold: { x: .6, v: 0 }, pulse: 0 }; };
   function enter(r, known, F, sets, mine) {
-    const L = LOOK(), dev = Genome.develop(Genome.parse(r ? r.text : F[plan.free].text)), senses = Senses.read(dev), me = r ? { id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), quiet: Roam.quiet(known), eat: known.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0], fly: null, odds: 0, scent: Senses.scent(dev), zap: false, leak: Biome.leak(dev) } : F[plan.free], land = lands.get(plan.id), w = Biome.start(plan, me, senses, F, Math.random, land), m = map(), was = $('stage').dataset.ui;
+    const L = LOOK(), dev = Genome.develop(Genome.parse(r ? r.text : F[plan.free].text)), senses = Senses.read(dev), me = r ? { id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), quiet: Roam.quiet(known), eat: known.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0], fly: null, odds: 0, scent: Senses.scent(dev), zap: false, leak: Biome.leak(dev) } : F[plan.free], land = lands.get(plan.id), w = Biome.start(plan, me, senses, F, Math.random, land), m = map(), was = $('stage').dataset.ui; Biome.level(w, Settings.level);
     app.veil(700); { const c = w.me, e = c.eat, o = (r ? mine : sets[plan.free]).got.find(Boolean).center, k = c.size / c.length; if (e) c.mouth = [(o[0] - e.clip.fx.at[0]) * k, (o[1] - e.clip.fx.at[1]) * k]; } /* where the food lies when it eats */ const actor = (c, set, n) => { const a = m.actor(c, set, n), h = a.body.hull; c.tall = (Math.max(...h.map(p => p[2])) - a.body.ground) * a.k; a.seen = +(n === 0); a.els = a.body.els; /* for the dark shape that eyes see from afar */ return a; };
     B = { L, was, r: r || F[plan.free], w, me: actor(w.me, mine, 0), all: [], mode: 'senses', solo: null, order: {}, cubes: [], keys: new Set(), at: [plan.mother.x, plan.mother.y - .6], ray: null, time: 0, moved: false, zoom: m.lens(m.NEAR, m.FAR), mum: mum(L), open: 0, rip: [], drip: 0, born: BORN, dry: 0, things: stand(land), food: larder(w), gift: 0, flow: 0, motes: [], tex: null, words: null, first: true }; B.all = [B.me, ...w.wild.map((c, i) => actor(c, sets[c.who], i + 1))];
-    stage(); $('pw-map').hidden = true; /* no small map here, for now */ $('pw').hidden = $('pw-me').hidden = false; $('pw-me').onclick = status; $('pw-kinds').hidden = true; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; dock(); hint();
+    stage(); $('pw-map').hidden = true; /* no small map here, for now */ $('pw').hidden = $('pw-me').hidden = $('pw-set').hidden = false; $('pw-me').onclick = status; $('pw-set').onclick = settings; $('pw-kinds').hidden = true; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; dock(); hint();
     addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
   }
   function stage() { app.enter({ frame, restore: () => leave(), view: { ...map().VIEW, yaw: 0 }, tap, zoom: k => B.zoom.by(k) }); $('stage').dataset.ui = 'light'; $('stage').dataset.mode = 'prowl'; }
   function leave() {
-    if (!B) return; Status.end(); const b = B, R = app.renderer; B = null; removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = $('pw-me').hidden = true; $('pw-map').hidden = false; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
+    if (!B) return; Status.end(); const b = B, R = app.renderer; B = null; Settings.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = $('pw-me').hidden = $('pw-set').hidden = true; $('pw-map').hidden = false; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
   }
 
   // the controls are those of the Senses map
@@ -56,7 +56,7 @@ const Trek = (() => {
   function hush() { say(null); $('view').focus({ preventScroll: true }); }
   const KEYS = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }, runs = () => B.w.me.moves.length > 1, drop = () => { if (B) B.keys.clear(); }, began = () => { if (!B.moved) { B.moved = true; if (B.words) B.words.till = B.time + 2; } };
   function key(e) {
-    if (!B || Status.on || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), group = e.target.closest && e.target.closest('[role=radiogroup]'); if (e.type === 'keydown' && k === 'escape') { e.preventDefault(); return leave(); } if (e.type === 'keydown' && k === ' ' && !(e.target instanceof HTMLButtonElement) && !e.repeat) { e.preventDefault(); setMode(B.mode === 'world' ? 'senses' : 'world'); return; }
+    if (!B || Status.on || Settings.on || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), group = e.target.closest && e.target.closest('[role=radiogroup]'); if (e.type === 'keydown' && k === 'escape') { e.preventDefault(); return leave(); } if (e.type === 'keydown' && k === ' ' && !(e.target instanceof HTMLButtonElement) && !e.repeat) { e.preventDefault(); setMode(B.mode === 'world' ? 'senses' : 'world'); return; }
     if (k === 'enter' && e.type === 'keydown' && !e.repeat && e.target === $('view')) { e.preventDefault(); return status(); }
     if (k === 'shift' && B.keys.size) B.order.run = e.type === 'keydown' && runs(); if (!KEYS[k] || group && k.startsWith('arrow')) return; if (e.type === 'keyup') { B.keys.delete(k); return; } e.preventDefault(); e.stopPropagation(); B.keys.add(k); B.order.go = null; B.order.run = e.shiftKey && runs(); began();
   }
@@ -69,9 +69,13 @@ const Trek = (() => {
     Status.creature({ r: b.r, c, set: b.page || (b.page = map().bodies(b.r, app.base())), energy: w.energy, water: w.water, rows: [Status.bag(c.room, load), ...(menu.length ? [['Can eat', menu.join(' and ')]] : [])], ui: b.was, item: { dry: b.dry }, paint: () => paint(0), lost: leave, back: stage });
   }
 
+  // the settings (settings.js) lie over the biome, which stands still meanwhile and is only drawn again when the screen gets another size
+  const across = () => $('view').width + ' ' + $('view').height;
+  function settings() { drop(); B.still = across(); Settings.open(k => Biome.level(B.w, k), () => { if (B) $('view').focus({ preventScroll: true }); }); }
+
   // ---- time passes
   function frame(dt) {
-    const b = B, w = b.w; b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
+    const b = B, w = b.w; if (Settings.on) { if (b.still !== across()) { b.still = across(); paint(0); } return; } b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
     const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) Biome.step(w, dt / n, b.order); b.zoom.follow(dt); b.born = Math.max(0, b.born - dt); b.dry += (Biome.how(w) - b.dry) * (1 - Math.exp(-dt * 3)); girth(dt); story(); paint(dt);
   }
   function story() { // the few words that are said, each once, and what happens after an end
