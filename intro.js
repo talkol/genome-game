@@ -66,24 +66,14 @@ void main(){
     c=mix(c,INK,(1.-smoothstep(.5*uPx,1.5*uPx,d/w))*.42*smoothstep(.1,.4,z)); // its line
     o+=vec4(c*a,a)*(1.-o.a); if(o.a>.995)break;
   }}`;
-  // one shape at a time, on a rectangle: uAt its middle, uX the length and direction of its first axis for one unit, uBox how far it reaches
+  // light on a rectangle: uAt its middle, uX the length and direction of its first axis for one unit, uBox how far it reaches
   const FLAT_VS = `#version 300 es
 uniform vec2 uRes,uAt,uX; uniform vec4 uBox; out vec2 q; void main(){q=mix(uBox.xy,uBox.zw,vec2(gl_VertexID&1,gl_VertexID>>1));vec2 p=uAt+uX*q.x+vec2(-uX.y,uX.x)*q.y;gl_Position=vec4(p/uRes*2.-1.,0,1);}`;
   const FLAT_FS = `#version 300 es
-precision highp float; in vec2 q; uniform int uKind; uniform float uT,uSeed,uAge,uPx; uniform vec2 uX; uniform vec3 uA,uB; out vec4 o;${NOISE}
-float cut(float d){float w=1.1/length(uX);return smoothstep(-w*.6,w*.6,d);} // 1 inside, where d is a length
-float puff(vec2 q){float e=.62-length(q);for(int i=0;i<7;i++){float k=float(i),h=h2(vec2(k,uSeed*97.)),g=h2(vec2(k+9.,uSeed*53.)),a=(k+h*.8)/7.*6.2832+uT*.25*(g-.5);e=max(e,.30+.17*g-length(q-vec2(cos(a),sin(a))*(.52+.16*h)));}return e;}
-void main(){
-  float line=1.5*uPx/length(uX);
-  if(uKind==1){ // a puff of dust: round heads that run into each other. uA, uB: in the light and in the shade
-    float d=puff(q),a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(puff(q-vec2(-.13,.24))+.02));c=mix(c,mix(uA,vec3(1.,.96,.88),.55),cut(puff(q-vec2(-.30,.52))-.1));
-    c=mix(c,INK,(1.-smoothstep(line*.4,line*1.1,d))*.55);o=vec4(c*a,a);return;}
-  if(uKind==2){ // a burst: rays that shoot out and get thin
-    float r=length(q),g=atan(q.y,q.x),i=g/6.2832*13.+uSeed,f=abs(fract(i)-.5)*2.,h=h2(vec2(floor(i),uSeed+3.)),R=mix(.34,1.,h)*mix(.35,1.,sqrt(uAge)),d=(R*(1.-pow(f,.55))*1.25+.34*(1.-uAge)-r)*mix(.6,1.,1.-uAge)-uAge*uAge*.5;
-    float a=cut(d);if(a<=0.)discard;vec3 c=mix(vec3(.925,.447,.341),vec3(.980,.690,.300),cut(d-.06));c=mix(c,vec3(1.,.96,.86),cut(d-.17));o=vec4(c*a,a);return;}
-  if(uKind==3){float a=uAge;o=vec4(uA*a,a);return;} // one colour over everything
-  float r=length(q),w=.16*(1.-uAge)*(1.+.8*vn(q/max(r,.01)*2.6+uSeed)),d=w-abs(r-.86);float a=cut(d);if(a<=0.)discard;vec3 c=mix(uB,uA,cut(d-w*.45));o=vec4(c*a,a); // a ring that runs outwards
-}`;
+precision highp float; in vec2 q; uniform int uKind; uniform float uAge; uniform vec3 uA; out vec4 o;
+void main(){float r=length(q);if(uKind==3){float a=smoothstep(0.,1.,uAge*2.6-r*1.1*(1.-uAge));o=vec4(mix(vec3(1.,.97,.90),uA,smoothstep(0.,.9,r))*a,a);return;} // the flash: light over everything, which draws back to where it came from
+  float a=uAge*(exp(-r*r*5.)*.8+exp(-r*r*34.))*smoothstep(1.,.7,r);o=vec4(uA*a,a*.25);} // a soft glow, which is light and hides little
+`;
   // the tail of the asteroid. Unlike the rest of this picture it has no lines and no flat colours, because it is seen over the forest, which is painted softly. Its unit is the size of the asteroid, which sits at 0 and flies towards -x. uHeat 0: a veil of dust and ice in space, 1: fire, with smoke and embers behind it. uLong: how far the flames reach
   const TAIL_FS = `#version 300 es
 precision highp float; in vec2 q; uniform float uT,uLong,uHeat,uPx; uniform vec2 uX; out vec4 o;${NOISE}
@@ -136,14 +126,14 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   // a program is only really finished when it is first used, which can stop the picture for a moment. So each is used once on a single point, right before the title is drawn over it
   function tryOut() {
     if (tried || !G) return; tried = true; const { gl } = Title, s = Title.size(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
-    over(true); clouds(s, [0, 6], AT.full, 1, [0, 0, 1, 1]); rock(s, 1, { at: [0, 0], r: s.w, dir: [.5, .8], heat: .5, long: 5 }); over(true); for (const k of [1, 2, 3, 4]) flat(s, k, [0, 0], [s.w, 0], [-1, -1, 1, 1], { age: .5 }); over(false); gl.disable(gl.SCISSOR_TEST);
+    over(true); clouds(s, [0, 6], AT.full, 1, [0, 0, 1, 1]); rock(s, 1, { at: [0, 0], r: s.w, dir: [.5, .8], heat: .5, long: 5 }); over(true); for (const k of [1, 3]) flat(s, k, [0, 0], [s.w, 0], [-1, -1, 1, 1], { age: .5 }); over(false); gl.disable(gl.SCISSOR_TEST);
   }
   const over = on => { const { gl } = Title; gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND); };
   function clouds(s, part, T, air, fire) {
     const { gl } = Title, { p, u } = G.cloud, i = clamp((T - AT.cloud) / (AT.full - .1 - AT.cloud), 0, 1), o = clamp((T - AT.out) / (AT.clear - AT.out), 0, 1); if (!i || o === 1) return; gl.useProgram(p); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uC, s.w / 2, s.h * .5); gl.uniform1f(u.uT, air); gl.uniform1f(u.uIn, i); gl.uniform1f(u.uOut, o); gl.uniform1f(u.uPx, s.px); gl.uniform2i(u.uPart, ...part); gl.uniform4f(u.uFire, ...fire); gl.uniform3f(u.uDeep, .56, .65, .60); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 3);
   }
   function flat(s, kind, at, axis, box, o = {}) {
-    const { gl } = Title, { p, u } = G.flat; gl.useProgram(p); gl.uniform1i(u.uKind, kind); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, ...axis); gl.uniform4f(u.uBox, ...box); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, o.t || 0); gl.uniform1f(u.uSeed, o.seed || 0); gl.uniform1f(u.uAge, o.age || 0); gl.uniform3f(u.uA, ...(o.a || [1, 1, 1])); gl.uniform3f(u.uB, ...(o.b || [1, 1, 1])); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const { gl } = Title, { p, u } = G.flat; gl.useProgram(p); gl.uniform1i(u.uKind, kind); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, ...axis); gl.uniform4f(u.uBox, ...box); gl.uniform1f(u.uAge, o.age || 0); gl.uniform3f(u.uA, ...(o.a || [1, 1, 1])); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function rock(s, T, { at, r, dir, heat, long }) { // the asteroid with its tail, which points along dir
     const { gl, turn, sun } = Title; over(true); if (long > .1) { const { p, u } = G.tail; gl.useProgram(p); gl.uniform2f(u.uRes, s.w, s.h); gl.uniform2f(u.uAt, ...at); gl.uniform2f(u.uX, dir[0] * r, dir[1] * r); gl.uniform4f(u.uBox, -5, -6, long * 1.9, 6); gl.uniform1f(u.uPx, s.px); gl.uniform1f(u.uT, T); gl.uniform1f(u.uLong, long); gl.uniform1f(u.uHeat, heat); gl.bindVertexArray(Title.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } over(false);
@@ -162,7 +152,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   function target(clock) { let best = [0, 0], most = -9; for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const x = i * .055 - .04, y = j * .055 + .02, r = Math.hypot(x, y); if (r > .46) continue; const g = GROUND(x, y, clock), green = g.h > .03 ? Math.min(.1, g.h) * 4 + clamp((g.wet + g.h * .4) * 5, -.6, .4) - Math.max(0, g.h + g.wet * .1 - .085) * 9 : g.h * 6 - .8, v = green - r * .7 - Math.max(0, Math.abs(g.y) - .6) * 4; if (v > most) { most = v; best = [x, y]; } } return best; }
 
   // ---- the forest
-  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'puff', 'haze', 'mist', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
+  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
   const place = new URL('playground/', document.baseURI).href; let list = null, getting = null, F = null;
   // the playground's own page says which version of its files is the newest
   const files = () => list ||= fetch(place).then(r => { if (!r.ok) throw Error('The playground did not answer.'); return r.text(); }).then(t => { const at = {}; for (const [, k, v = ''] of t.matchAll(/<script src="([\w-]+)\.js(\?v=\w+)?"/g)) at[k] = `${place}${k}.js${v}`; for (const k of NEED) at[k] ||= `${place}${k}.js`; return at; }).catch(e => { list = null; throw e; });
@@ -246,19 +236,21 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     function pose(o, T) { // the things that move. Returns how large it is, 0 if it is not there
       const t = T - AT.hit; if (o.gone !== undefined) { const k = t - o.gone / 15; if (k <= 0) return o.s; const e = k * o.fast; if (e > .85) return 0; o.X = o.x + Math.cos(o.a) * 9 * e; o.Y = o.y + Math.sin(o.a) * 9 * e; o.Zz = o.z + 6 * e - 7 * e * e; o.W = o.yaw + 5 * e; o.TX = 1.2 * e; return o.s * (1 - soft(.25, .85, e)); }
       const g = hers(T); if (o.hers) { if (o.hers === 'threads') return g > .13 ? o.s : 0; const k = pop((g - .78 - .16 * o.late) / .055); return k <= .02 ? 0 : o.s * k; } // the lights come up one after another, around her
-      if (o.clod !== undefined) { if (t <= 0) return 0; const G = 13, land = 2 * o.high / G, k = Math.min(t, land), d = 1 + o.fast * k, by = g - .13 - .60 * Math.min(1, d / 9) ** 1.3 - .04 * o.seed /* when the roots come by. They nudge it, and it crumbles */; o.X = M.x + Math.cos(o.clod) * d; o.Y = M.y + Math.sin(o.clod) * d; o.Zz = Math.max(.02, .1 + o.high * k - G / 2 * k * k) + (by > 0 && by < .03 ? .14 * Math.sin(by / .03 * Math.PI) : 0); o.W = o.spin * k + 1.5 * soft(0, .04, by); return o.s * (1 - soft(.01, .10, by)); }
+      if (o.clod !== undefined) { if (t <= 0) return 0; const G = 13, land = 2 * o.high / G, k = Math.min(t, land), d = 1 + o.fast * k, by = g - .13 - .60 * Math.min(1, d / 9) ** 1.3 - .04 * o.seed /* when the roots come by. They nudge it, and it crumbles */; o.X = M.x + Math.cos(o.clod) * d; o.Y = M.y + Math.sin(o.clod) * d; o.Zz = Math.max(.02, .1 + o.high * k - G / 2 * k * k) + (by > 0 && by < .03 ? .14 * Math.sin(by / .03 * Math.PI) : 0); o.W = o.spin * k + 1.5 * soft(0, .04, by); o.own ||= o.tint; const hot = .8 * Math.exp(-(2.6 + 3 * o.seed) * t) * (1 - soft(.8, 1.4, t)); /* it glows for a moment, and cools */ o.tint = hot > .01 ? o.own.map((v, i) => lerp(v, [3.6, 1.2, .35][i], hot)) : o.own; return o.s * (1 - soft(.01, .10, by)); }
       if (o.heap) { const k = soft(.02, .13, g) * (1 - soft(.33, .58, g)); if (k <= .01) return 0; o.Zz = -.5 * (1 - k) + .02 * heart(T) * k; return lerp(1.25, 1, k); }
       if (o.rim) { const k = soft(0, .3, t) * (1 - soft(.08, .40, g)); if (k <= .01) return 0; o.Zz = -.45 * (1 - k); o.tint = mix([.60, .58, .58], [1, 1, 1], soft(.3, .95, k)); return lerp(.8, 1, soft(0, .25, t)); }
       if (t <= 0) return 0; const h = heart(T), open = soft(0, 1, (T - AT.crack) / .8), sink = soft(.10, .42, g); if (o.core) { const k = soft(.02, .20, g); if (k >= 1) return 0; o.tint = mix([1, 1, 1], [.85, .66, .5], soft(AT.crack + .3, AT.grow + 1.2, T)); o.Zz = .26 - .5 * k; return SIZE * (1 + .05 * h) * (1 - .45 * k); } // what was inside the rock goes into the ground, and she comes up there
       if (sink >= 1) return 0; const a = o.yaw, out = .035 + .06 * h * (1 - open) + (.75 * open + .5 * sink) * o.fast; o.X = M.x + Math.cos(a) * out; o.Y = M.y + Math.sin(a) * out; o.tint = mix([1, 1, 1], [.72, .52, .42], soft(AT.crack + .2, AT.grow + 1.6, T)); o.Zz = .26 - .22 * open - 1.1 * sink; o.TX = .75 * open * o.fast + .5 * sink; return SIZE;
     }
     // How fine it is drawn, as a part of 2 dots for each point of the page. During the fall there is far more to draw, and everything moves fast, so it may be coarser than what follows. It changes in the flash of the crash, where nobody can see it
-    const fine = { fall: .75, grow: .85 }, ROOM = { fall: 17, grow: 22 } /* ms that one picture may take, of the 33 there are */, now2 = T => T < AT.hit ? 'fall' : 'grow';
+    const fine = { fall: .75, grow: .85 }, ROOM = { fall: 17, grow: 22 } /* ms that one picture may take, of the 33 there are */, now2 = T => T < AT.hit ? 'fall' : 'grow', cost = {};
     return {
       camera, fall, SIZE, fine, gl: R.gl, size: () => [R.W, R.H], rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
-      coarser(T, by) { const k = now2(T); fine[k] = Math.max(.45, fine[k] * by); if (k === 'fall') fine.grow = Math.min(fine.grow, Math.max(.45, fine[k] * 1.2)); },
-      async gauge() { // tries how fast this device is, before anything can be seen: the slowest moment of each part, up to three times, because a phone needs a moment to get going
-        const s = Title.size(), old = { ...fine }; for (const [k, T] of [['fall', AT.out + .6], ['grow', AT.grown]]) { let best = 1e9; fine[k] = 1; for (let i = 0; i < 4 && best > ROOM[k] && (i < 2 || best < 90); i++) { await tick(); if (on) return void (fine[k] = old[k]); const t = await Title.took(R.gl, () => this.draw(T, 1 / 30, s)); if (i || t > 90) best = Math.min(best, t || 1e9); } fine[k] = best > 1e8 ? old[k] : clamp(Math.sqrt(ROOM[k] / best), .5, 1); }
+      coarser(T, by) { const k = now2(T); if (cost[k] && cost[k][1] * fine[k] ** 2 < 4) return; /* its dots are not what takes so long */ fine[k] = Math.max(.5, fine[k] * by); if (k === 'fall') fine.grow = Math.min(fine.grow, Math.max(.5, fine[k] * 1.2)); },
+      get trial() { return Object.entries(cost).map(([k, [a, b]]) => `${k} ${Math.round(a)}+${Math.round(b)}`).join(', '); },
+      async gauge() { // tries how fast this device is, before anything can be seen: the slowest moment of each part, up to three times, because a phone needs a moment to get going. Once at full size and once at half of it, because a part of the time (a) stays the same however fine it is, and to draw coarser only helps with the rest (b)
+        const s = Title.size(), old = { ...fine }, test = async (k, T, f) => { let best = 1e9; fine[k] = f; for (let i = 0; i < 4 && best > ROOM[k] && (i < 2 || best < 90); i++) { await tick(); if (on) return 0; const t = await Title.took(R.gl, () => this.draw(T, 1 / 30, s)); if (i || t > 90) best = Math.min(best, t || 1e9); } return best > 1e8 ? 0 : best; };
+        for (const [k, T] of [['fall', AT.out + .6], ['grow', AT.grown]]) { const all = await test(k, T, 1); fine[k] = old[k]; if (!all) { if (on) return; continue; } if (all <= ROOM[k]) { cost[k] = [0, all]; fine[k] = 1; continue; } const half = await test(k, T, .5); fine[k] = old[k]; if (!half) { if (on) return; continue; } const b = clamp((all - half) / .75, .1, all), a = all - b; cost[k] = [a, b]; fine[k] = clamp(Math.sqrt(Math.max(ROOM[k] - a, 4) / b), .5, 1); }
       },
       draw(T, dt, s, tiny) {
         const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), w = tiny || Math.round(W * dpr), h = tiny || Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -266,23 +258,28 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
         for (const g of groups) { g.n = 0; g.shape = before && g.thin || g.whole; const r0 = Math.max(g.shape.r, .3), high = g.shape.high; for (const o of g.all) { o.X = o.x; o.Y = o.y; o.Zz = o.z; o.W = o.yaw; o.TX = o.tx; const k = o.gone === undefined && o.clod === undefined && !o.hers && !o.rim && !o.heap && !o.core && o.piece === undefined ? o.s : pose(o, T); if (!k) continue; const r = r0 * k, u = o.X - at[0], v = (o.Y - at[1]) * sp + (o.Zz + high * k / 2) * cp; if (Math.abs(u) > hx + r + 2.5 || Math.abs(v) > hy + r * sp + high * k * cp + 2) continue; g.f.set([o.X, o.Y, o.Zz, k, o.W, o.TX, o.ty, o.seed, ...o.tint, 1], 12 * g.n++); } g.g = g.f; if (g.n) flora.push(g); }
         // the light: of the fire as it comes down, of the blast, and then of Mother
         const flash = before ? 0 : Math.exp(-3.2 * t), her = .30 * soft(AT.crack, AT.grow + 1, T) + .25 * soft(.2, .55, g1) + .45 * soft(.58, .92, g1), ember = before ? 0 : .3 + .9 * heart(T), lamp = before ? [p[0], p[1], p[2] * .5 + 1, 9 + p[2] * .4] : [M.x, M.y, 2.2, lerp(6.4 + 8 * flash, 6.4, her)], glow = before ? mix([0, 0, 0], [1.5, .72, .26], soft(20, 2, p[2])) : AIR.glow.map((v, i) => v * lerp(ember, 1 + lerp(.5, .12, g1) * beat, her) + [3.4, 2, .9][i] * flash);
-        const blow = clamp(t * 17, 0, 15) * (1 - soft(.5, 1.3, t)), push = new Float32Array(16); if (blow > .1) push.set([M.x, M.y, blow + 2, 3]); const roots = lerp(-3, M.circle, soft(.2, .85, g1)), ring = !before && t < .7 ? [...c.spot(M.x, M.y).map((v, i) => v / [s.w, s.h][i]), t * .95, .014 * (1 - t / .7)] : null, up = 9;
-        R.draw({ yaw: 0, pitch: c.pitch, dist, at, pan: [0, 0], flat: true }, look, { time: T, dpr, ss: tiny ? 1 : fine[now2(T)], sample: -1, full: c.base * .75, scale: Math.max(12, far * .5), base: at, reach: Math.min(1.35 * far, 60), near: dist - far * cp - up, far: dist + far * cp + up, ripple: ring, flora, soil: [at[0], at[1], -.05, 3 * far], cast: there ? [{ slot, bones, airy: true, fade: 1, young: g1 < 1 ? { fresh: 0, look } : undefined /* her parts are not yet as large as each other */ }] : [],
+        const blow = clamp(t * 17, 0, 15) * (1 - soft(.5, 1.3, t)), push = new Float32Array(16); if (blow > .1) push.set([M.x, M.y, blow + 2, 3]); const roots = lerp(-3, M.circle, soft(.2, .85, g1)), ring = !before && t < 1.1 ? [...c.spot(M.x, M.y).map((v, i) => v / [s.w, s.h][i]), .9 * (1 - Math.exp(-1.7 * t)), .013 * (1 - soft(.1, 1.1, t))] : null, up = 9;
+        R.draw({ yaw: 0, pitch: c.pitch, dist, at, pan: [0, 0], flat: true }, look, { time: T, dpr, ss: tiny ? 1 : fine[now2(T)], sample: -1, full: c.base * .75, scale: Math.max(12, far * .5), base: at, reach: Math.min(1.35 * far, 60), near: dist - far * cp - up, far: dist + far * cp + up, ripple: ring, clouds: before ? null : cloud(t, M), flora, soil: [at[0], at[1], -.05, 3 * far], cast: there ? [{ slot, bones, airy: true, fade: 1, young: g1 < 1 ? { fresh: 0, look } : undefined /* her parts are not yet as large as each other */ }] : [],
           land: { half: HALF, a: field(T), b: seen, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow, lamp, mum: [M.x, M.y, roots, M.foot], rings: null, push, open: 1, calm: false } });
       },
-      // dust and fire over the forest, on the picture on top
+      // the light of the crash, on the picture on top
       dust(T, s) {
-        const c = camera(T, s), t = T - AT.hit, { u } = c; if (t < 0) return; over(true); const [x, y] = c.spot(M.x, M.y, .4);
-        if (t < .42) flat(s, 2, [x, y], [7.5 * u, 0], [-1.3, -1.3, 1.3, 1.3], { age: t / .42, seed: 5 }); if (t < .7) { const k = t / .7; flat(s, 4, [x, y], [u * lerp(1, 13, 1 - (1 - k) ** 2), 0], [-1.1, -1.1, 1.1, 1.1], { age: k, seed: 2, a: [1, .95, .84], b: [.95, .66, .42] }); }
-        for (const q of PUFFS) { const k = (t - q.late) / q.long; if (k <= 0 || k >= .86) continue; const e = 1 - Math.exp(-3.2 * k * q.long / 1.4), r = 1 + q.far * e, [a, b] = c.spot(M.x + Math.cos(q.a) * r * q.wide, M.y + Math.sin(q.a) * r * q.wide, .3 + q.up * e); flat(s, 1, [a, b], [u * q.r * lerp(.4, 1.3, e) * (1 - soft(.38, 1, k)), 0], [-1.25, -1.25, 1.25, 1.25], { seed: q.seed, t: T, a: q.lit, b: q.dim }); }
-        if (t < .3) flat(s, 3, [s.w / 2, s.h / 2], [s.w, 0], [-1, -2.5, 1, 2.5], { age: t < .05 ? 1 : 1 - soft(.05, .3, t), a: [1, .955, .85] });
+        const c = camera(T, s), t = T - AT.hit; if (t < 0) return; over(true); if (t < GLOW) flat(s, 1, c.spot(M.x, M.y, .5), [9 * c.u, 0], [-1, -1, 1, 1], { age: Math.exp(-5 * t) * (1 - soft(.6 * GLOW, GLOW, t)), a: mix([1, .88, .66], [1, .46, .16], soft(0, .3, t)) });
+        if (t < .36) flat(s, 3, c.spot(M.x, M.y), [Math.max(s.w, s.h) / 2, 0], [-2.5, -2.5, 2.5, 2.5], { age: t < .05 ? 1 : (1 - soft(.03, .36, t)) ** 1.3, a: [1, .84, .60] });
       }
     };
   }
-  // the dust of the crash: a ring that rolls outwards, and a column over the hole
-  const PUFFS = (() => { const r = dice(21), all = []; for (let i = 0; i < 34; i++) all.push({ a: (i + r()) / 34 * TAU, far: 4 + 5.5 * r(), wide: 1, up: .5 + 1.3 * r(), r: .9 + 1.2 * r(), late: .03 * r(), long: 1.2 + .8 * r() }); for (let i = 0; i < 9; i++) all.push({ a: r() * TAU, far: .8, wide: .7, up: 2 + 5 * r(), r: 1 + 1 * r(), late: .04 + .05 * i, long: 1 + .7 * r() }); for (const q of all) { const k = r(); q.seed = r(); q.lit = mix([.80, .70, .56], [.88, .79, .66], k); q.dim = mix([.50, .41, .34], [.60, .50, .43], k); } return all.sort((a, b) => Math.sin(b.a) - Math.sin(a.a)); })();
-
-  const CLEAN = AT.hit + Math.max(...PUFFS.map(q => q.late + .86 * q.long)); // when the last of the dust is gone
+  // The dust of the crash, made like the smells on the Senses map: soft puffs that the renderer blurs into one slowly rolling cloud (mist in renderer.js). Some of it rolls outwards over the ground, some rises over the hole, and a little haze stays for a while
+  const PUFFS = (() => {
+    const r = dice(21), all = [], add = (n, f) => { for (let i = 0; i < n; i++) all.push({ a: (i + r()) / n * TAU, tone: r(), late: 0, ...f(i) }); };
+    add(54, () => { const q = r(); return { from: 1, far: 4.5 + 6.5 * Math.sqrt(q), up: 1.6 + 1.9 * r(), r: [1.1, 1.9 + 1.7 * r()], thick: .55 + .4 * q, long: 1.7 + 1.6 * r() }; });
+    add(18, i => ({ from: .2, far: .5 + 1.3 * r(), up: 2 + 3.4 * r(), r: [.9, 1.7 + 1.1 * r()], thick: .7 + .3 * r(), late: .035 * i, long: 1.9 + 1.2 * r() }));
+    add(12, () => ({ from: 1, far: 1 + 5 * r(), up: 1.2 + 1.4 * r(), r: [2, 3.4 + 1.4 * r()], thick: .17 + .1 * r(), late: .2, long: 3 + 1 * r() })); return all;
+  })(), GLOW = .8, CLEAN = AT.hit + GLOW; // when there is nothing left to draw on the picture on top
+  function cloud(t, M) { // the dust t seconds after the crash, as the renderer wants it: place, size, colour, how dense, how much of it is seen
+    const f = cloud.f ||= new Float32Array(9 * PUFFS.length); let n = 0; for (const p of PUFFS) { const u = t - p.late, k = u / p.long; if (k <= 0 || k >= 1) continue; const e = 1 - Math.exp(-2.6 * u), d = p.from + p.far * e, c = mix(mix([.60, .45, .31], [.90, .75, .55], p.tone), [1, .60, .27], 1 - soft(0, .45, u)); f.set([M.x + Math.cos(p.a) * d + .35 * u, M.y + Math.sin(p.a) * d + .16 * u, .5 + p.up * (1 - Math.exp(-3.2 * u)) + .35 * u, lerp(...p.r, e) * (1 + .12 * u), ...c, p.thick * soft(0, .06, u) * (1 - soft(.25, 1, k)), 1], 9 * n++); }
+    return n ? { f, n } : null;
+  }
 
   // ---- the film. T is its time, air that of the clouds, which go on while the film waits
   let on = null;
@@ -319,22 +316,22 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
   }
 
-  let last = 0, gaps = [], wait = 0;
+  let last = 0, gaps = [], wait = 0, pace = null;
   function frame(now) {
     const b = on; if (!b) return; if (b.held !== undefined) { if (b.drawn !== b.held) { if (b.held > AT.full && !F) return; show(b.held, 1 / 30, b.held); b.drawn = b.held; } return; } // for the tests
-    const gap = last ? now - last : 33; if (gap < Title.PACE) return; last = now; const dt = Math.min(gap / 1000, .1); // 30 pictures a second from the start to the end, as in the playground
+    if (!pace(now)) return; const gap = last ? now - last : 33; last = now; const dt = Math.min(gap / 1000, .1); // 30 pictures a second from the start to the end, as in the playground
     if (F && !b.awake && (b.T < .5 || b.T >= AT.full)) { b.awake = true; F.draw(AT.out, 1 / 30, Title.size()); } // the first picture at its full size takes longer. It is drawn while the menu fades or the clouds are closed
     b.air += dt; if (b.T + dt < AT.full + .1 || F) b.T += dt; else if ((wait += dt) > PATIENCE) return stop(); else b.T = AT.full + .1 - 1e-3;
-    if (gap < 250 && F) { gaps.push(gap); if (gaps.length === 9) { const mid = gaps.sort((x, y) => x - y)[4]; if (mid > 40) if (b.T > AT.out) F.coarser(b.T, clamp(Math.sqrt(31 / mid), .7, .92)); else Title.coarser(); gaps = []; } } // slow all the time, and not only once: it draws fewer points
+    if (gap < 250 && F) { gaps.push(gap); if (gaps.length === 9) { const mid = gaps.sort((x, y) => x - y)[4]; if (mid > 45) if (b.T > AT.out) F.coarser(b.T, clamp(Math.sqrt(31 / mid), .7, .92)); else Title.coarser(); gaps = []; } } // slow all the time, and not only once: it draws fewer points
     const from = performance.now(); try { if (show(b.T, dt, b.air)) stop(); else if (Title.meter) Title.meter.film(b.T, gap, b.T < AT.out ? null : F, from); } catch (e) { console.error(e); stop(); }
   }
   const begun = () => { getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); }); };
   function play(done) {
     if (on) return; if (!Title.gl || Title.still.matches || Title.gl.isContextLost()) { on = { done }; return void (on.timer = setTimeout(stop, Title.gl && Title.still.matches ? 0 : 600)); } // no picture, or no movement wanted: only the end
-    on = { done, T: 0, air: 0 }; last = wait = 0; gaps = []; Title.early = null; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; begun();
+    on = { done, T: 0, air: 0 }; last = wait = 0; gaps = []; pace = Title.beat(); Title.early = null; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; begun();
   }
   function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('view').style.visibility = ''; $('land').hidden = true; $('skip').hidden = true; if (F) F.rest(); if (Title.meter) Title.meter.end(); b.done(); }
 
   if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => { if (Title.gl && !Title.still.matches && !getting) begun(); }, 1800)); // once the letters have come up
-  return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, get fine() { return F && F.fine; }, get T() { return on ? on.T : -1; }, hold(T) { if (T === undefined) on.T = on.air = on.held; on.held = T; } }; // for the tests: shows one moment, or goes on from there
+  return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, get fine() { return F && F.fine; }, get trial() { return F && F.trial; }, get T() { return on ? on.T : -1; }, hold(T) { if (T === undefined) on.T = on.air = on.held; on.held = T; } }; // for the tests: shows one moment, or goes on from there
 })();
