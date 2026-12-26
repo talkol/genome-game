@@ -8,6 +8,7 @@ const Intro = (() => {
 
   // when things happen, in seconds. In the time between full and out nothing but clouds is seen, and there the film waits for the forest
   const AT = { rock: .55, dive: 1.9, sky: 2.8, cloud: 2.95, full: 4.6, out: 4.8, clear: 6.3, hit: 7, beats: [8.8, 9.6], crack: 10.2, grow: 10.6, grown: 21.6, end: 23.8 };
+  const WIDE = 9.5, TALL = 11 /* how many cells the maps show, see prowl.js */, HIGH = 3.1 /* times as many are seen where the clouds open */, SIZE = .92 /* of the asteroid, in cells */;
   const PATIENCE = 20; // seconds to wait there at most. After that, or if anything goes wrong, the film ends at once
 
   // ---- the asteroid: an uneven ball in PIECES parts around something that glows
@@ -207,7 +208,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   }
 
   function stage(R, cv, look, AIR, M, now, once, mum) {
-    const LINE = Math.tan(13 * Math.PI / 180), WIDE = 9.5, TALL = 11 /* as the maps show it, see prowl.js */, r2 = dice(7), away = (x, y) => Math.hypot(x - M.x, y - M.y), HERS = ['threads', 'bud'], STAY = ['log', 'root', 'stone'], n = now.n, HALF = now.half;
+    const LINE = Math.tan(13 * Math.PI / 180), r2 = dice(7), away = (x, y) => Math.hypot(x - M.x, y - M.y), HERS = ['threads', 'bud'], STAY = ['log', 'root', 'stone'], n = now.n, HALF = now.half;
     const by = new Map(), add = (t, o) => { let g = by.get(t.shape); if (!g) by.set(t.shape, g = { shape: t.shape, all: [], n: 0, m: 0 }); const e = { x: t.x, y: t.y, z: t.z || 0, s: t.s, yaw: t.yaw || 0, tx: t.tx || 0, ty: t.ty || 0, seed: t.seed || 0, tint: t.tint || [1, 1, 1], ...o }; g.all.push(e); return e; };
     // what stands there now, and what stood inside Mother's circle before. The latter is blown away
     const web = creeping((now.things.find(t => t.kind === 'threads') || { shape: Flora.threads(M.circle, M.foot * .8, 5) }).shape); for (const t of now.things) { const d = away(t.x, t.y); if (HERS.includes(t.kind)) add(t.kind === 'threads' ? { ...t, shape: web.shape } : t, { hers: t.kind, late: (Math.atan2(t.y - M.y, t.x - M.x) / TAU + 1.3) % 1 }); else if (STAY.includes(t.kind) || d > M.circle + .3) add(t); } for (const t of once.things) { const d = away(t.x, t.y); if (d <= M.circle + .3 && !HERS.includes(t.kind) && !STAY.includes(t.kind)) add(t, { gone: d, a: Math.atan2(t.y - M.y, t.x - M.x), fast: .7 + .6 * r2() }); }
@@ -226,11 +227,10 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
       const raw = mum.rig.pose({ time: T, shut: .1, fold: .2, beat: lerp(.07, .025, soft(.6, 1, g)) * beat, stir: soft(.6, 1, g), drink: lerp(1.3, .4, soft(.7, 1, g)), flow: T * .7, reach: [0, 0], grown: g }), t = .35 + Math.PI / 2, p = mum.stem.p;
       for (let i = 0; i < mumN; i += 12) { const C = Math.cos(t) * BIG, S = Math.sin(t) * BIG, x0 = M.x - C * p[0] + S * p[1], y0 = M.y - S * p[0] - C * p[1], z0 = -BIG * mum.soil; for (let j = 0; j < 4; j++) { const x = raw[i + j], y = raw[i + 4 + j], z = raw[i + 8 + j], e = j === 3; bones[i + j] = C * x - S * y + (e ? x0 : 0); bones[i + 4 + j] = S * x + C * y + (e ? y0 : 0); bones[i + 8 + j] = BIG * z + (e ? z0 : 0); } } return beat;
     }
-    const SIZE = .92; // of the asteroid, in cells
     const fall = T => { const u = 1 - clamp((T - AT.full) / (AT.hit - AT.full), 0, 1); return [M.x + 9.5 * u, M.y + 5.5 * u, 26 * u + .3]; };
     // the camera: close behind the falling asteroid, then down to where the biome begins
     function camera(T, s) {
-      const W = s.w / s.px, H = s.h / s.px, g = hers(T), close = soft(AT.hit + .7, AT.grow + .6, T), back = soft(.26, .97, g), zoom = lerp(lerp(lerp(3.1, 1.9, soft(AT.out, AT.hit, T)), .56, close), 1, back), pitch = lerp(lerp(64, 38, soft(AT.hit + .5, AT.grow + .4, T)), 35, back) * Math.PI / 180, /* it goes near to see her sprout, and slowly back while she grows */ cp = Math.cos(pitch), sp = Math.sin(pitch), p = fall(T), q = Math.max(0, T - AT.hit), shake = T < AT.hit ? .05 * soft(AT.out, AT.hit, T) : .55 * Math.exp(-4.5 * q) + .06 * heart(T) * (1 - soft(0, .1, g)), at = [p[0] + shake * Math.sin(T * 61), p[1] + cp / sp * p[2] + lerp(-.6 * soft(AT.out, AT.crack, T), -.6, back) + 1.1 * soft(.12, .4, g) * (1 - soft(.5, .97, g)) + shake * Math.cos(T * 53), 0];
+      const W = s.w / s.px, H = s.h / s.px, g = hers(T), close = soft(AT.hit + .7, AT.grow + .6, T), back = soft(.26, .97, g), zoom = lerp(lerp(lerp(HIGH, 1.9, soft(AT.out, AT.hit, T)), .56, close), 1, back), pitch = lerp(lerp(64, 38, soft(AT.hit + .5, AT.grow + .4, T)), 35, back) * Math.PI / 180, /* it goes near to see her sprout, and slowly back while she grows */ cp = Math.cos(pitch), sp = Math.sin(pitch), p = fall(T), q = Math.max(0, T - AT.hit), shake = T < AT.hit ? .05 * soft(AT.out, AT.hit, T) : .55 * Math.exp(-4.5 * q) + .06 * heart(T) * (1 - soft(0, .1, g)), at = [p[0] + shake * Math.sin(T * 61), p[1] + cp / sp * p[2] + lerp(-.6 * soft(AT.out, AT.crack, T), -.6, back) + 1.1 * soft(.12, .4, g) * (1 - soft(.5, .97, g)) + shake * Math.cos(T * 53), 0];
       const asp = W / H, base = Math.min(W, H) / (W < H ? W / WIDE : H / TALL) / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp; return { at, pitch, cp, sp, base, dist, hx, hy, u: s.w / 2 / hx, far: Math.hypot(hx, hy / sp), spot: (x, y, z = 0) => [s.w / 2 + (x - at[0]) * s.w / 2 / hx, s.h / 2 + ((y - at[1]) * sp + (z - at[2]) * cp) * s.w / 2 / hx] };
     }
     function pose(o, T) { // the things that move. Returns how large it is, 0 if it is not there
@@ -245,7 +245,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     // How fine it is drawn, as a part of 2 dots for each point of the page. During the fall there is far more to draw, and everything moves fast, so it may be coarser than what follows. It changes in the flash of the crash, where nobody can see it
     const fine = { fall: .75, grow: .85 }, ROOM = { fall: 17, grow: 22 } /* ms that one picture may take, of the 33 there are */, now2 = T => T < AT.hit ? 'fall' : 'grow', cost = {};
     return {
-      camera, fall, SIZE, fine, gl: R.gl, size: () => [R.W, R.H], rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
+      camera, fall, fine, gl: R.gl, size: () => [R.W, R.H], rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
       coarser(T, by) { const k = now2(T); if (cost[k] && cost[k][1] * fine[k] ** 2 < 4) return; /* its dots are not what takes so long */ fine[k] = Math.max(.5, fine[k] * by); if (k === 'fall') fine.grow = Math.min(fine.grow, Math.max(.5, fine[k] * 1.2)); },
       get trial() { return Object.entries(cost).map(([k, [a, b]]) => `${k} ${Math.round(a)}+${Math.round(b)}`).join(', '); },
       async gauge() { // tries how fast this device is, before anything can be seen: the slowest moment of each part, up to three times, because a phone needs a moment to get going. Once at full size and once at half of it, because a part of the time (a) stays the same however fine it is, and to draw coarser only helps with the rest (b)
@@ -290,14 +290,17 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     const L = Title.letters; let best = 9; for (let i = 0; i <= 60; i++) { const T = lerp(AT.rock, AT.sky, i / 60), p = path(T, s), x = (p.at[0] - s.cx) / s.S, y = (p.at[1] - s.cy) / s.S; for (const l of L) { const d = Math.hypot(l.x - x, l.y - y); if (l.y > 0 && d < best) { best = d; b.knock = { T, x, y }; } } }
     const r = dice(5); b.fly = new Map(L.map(l => { const d = [l.x - b.knock.x, l.y - b.knock.y], k = Math.hypot(...d) || 1; return [l, { late: b.knock.T + .05 * k, v: [d[0] / k * 1.1 + l.x * .35, d[1] / k * .5 + Math.sign(l.y) * 1.7], spin: [3 * (r() - .5), 3 * (r() - .5), 2.4 * (r() - .5)] }]; }));
   }
-  function path(T, s) { // the way through space: from behind the eye, past the letters, down to the planet
-    const b = on, m = Math.min(s.w, s.h), k = clamp((T - AT.rock) / (AT.sky - AT.rock), 0, 1), u = 1 - (1 - k) ** 1.7, a = [s.w * b.start[0], Math.min(s.h, s.cy + 2.2 * s.R) * b.start[1]], c = [s.cx + b.at[0] * s.R, s.cy + b.at[1] * s.R], q = [lerp(a[0], c[0], .42), lerp(a[1], c[1], .2)]; return { at: bez(a, q, c, u), r: m * lerp(.085, .011, Math.pow(u, .75)), end: c };
+  function goal(T, s) { // where on the screen the spot is that it falls to. It moves to the middle while the view comes nearer
+    const to = soft(AT.dive + .3, AT.full - .2, T); return [lerp(s.cx + on.at[0] * s.R, s.w / 2, to), lerp(s.cy + on.at[1] * s.R, s.h / 2, to)];
+  }
+  function path(T, s) { // the way through space: from behind the eye, past the letters, down to the planet. It bends along with the spot it flies to, so that it arrives there without a jump. back: where it comes from, which is where its tail points
+    const b = on, m = Math.min(s.w, s.h), k = clamp((T - AT.rock) / (AT.sky - AT.rock), 0, 1), u = 1 - (1 - k) ** 1.7, a = [s.w * b.start[0], Math.min(s.h, s.cy + 2.2 * s.R) * b.start[1]], c = [s.cx + b.at[0] * s.R, s.cy + b.at[1] * s.R], q = [lerp(a[0], c[0], .42), lerp(a[1], c[1], .2)]; const g = goal(T, s), back = a.map((v, i) => (1 - u) * (v - q[i]) + u * (q[i] - c[i])); return { at: bez(a, q, c, u).map((v, i) => v + u * u * (g[i] - c[i])), r: m * lerp(.085, .011, Math.pow(u, .75)), back };
   }
   function letter(l, m, T) { // knocked away by the asteroid, and then past the eye
     const f = on.fly.get(l), t = T - f.late; if (t <= 0) return m; const z = .5 * t + 3.4 * t * t, at = [m[12] + f.v[0] * t * (1 + t), m[13] + f.v[1] * t * (1 + t), m[14] + z], k = z > Title.FAR * .86 ? 0 : 1, o = m.slice(); o[12] = o[13] = o[14] = 0; const q = Title.mul(Title.turn(f.spin[0] * t, f.spin[1] * t, f.spin[2] * t), o); for (let i = 0; i < 11; i++) q[i] *= k; [q[12], q[13], q[14]] = at; return q;
   }
   function space(T, s) { // the planet with the letters, larger and larger
-    const e = clamp((T - AT.dive) / (AT.full - AT.dive), 0, 1), zoom = Math.exp(Math.log(17) * Math.pow(e, 1.65)), r = s.R * zoom, to = soft(AT.dive + .3, AT.full - .2, T), p = path(T, s), x = [lerp(p.end[0], s.w / 2, to), lerp(p.end[1], s.h / 2, to)], late = Math.max(...[...on.fly.values()].map(f => f.late)) + 1.4, tau = Math.min(T, 1.5);
+    const e = clamp((T - AT.dive) / (AT.full - AT.dive), 0, 1), zoom = Math.exp(Math.log(17) * Math.pow(e, 1.65)), r = s.R * zoom, p = path(T, s), x = goal(T, s), late = Math.max(...[...on.fly.values()].map(f => f.late)) + 1.4, tau = Math.min(T, 1.5);
     if (T >= AT.full) { const { gl } = Title; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(.60, .59, .74, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); } // the clouds are closed
     else Title.draw(on.t0 + T, true, { r, x: x[0] - on.at[0] * r, y: x[1] - on.at[1] * r, clock: on.t0 + tau - tau * tau / 3, fly: T > late ? null : (l, m) => letter(l, m, T) }); return { p, x };
   }
@@ -309,8 +312,9 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     if (!under) a = space(T, s); else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
     // the asteroid on the screen
     const m = Math.min(s.w, s.h), dir = [.48, .877]; let k = null; if (T > AT.rock && T < AT.hit) {
-      if (T < AT.sky) { const q = path(T - .03, s), d = [q.at[0] - a.p.at[0], q.at[1] - a.p.at[1]], l = Math.hypot(...d) || 1; k = { at: a.p.at, r: a.p.r, dir: d.map(v => v / l), heat: 0, long: 7 * soft(AT.rock, AT.rock + .5, T) }; } // out in space
-      else { const h = soft(AT.sky - .1, AT.sky + .95, T) /* it does not catch fire at once, but glows more and more */, e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T); let to = [s.w / 2, s.h / 2], r = m * .036; if (under) { const p = F.fall(T); to = c.spot(...p); r = F.SIZE * c.u; } else if (F) r = lerp(r, F.SIZE * F.camera(AT.full, s).u, e); k = { at: under ? to : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
+      const h = soft(AT.sky - .1, AT.sky + .95, T) /* it does not catch fire at once, but glows more and more */;
+      if (T < AT.sky) { const near = soft(AT.sky - .9, AT.sky, T), w = lerp(Math.atan2(a.p.back[1], a.p.back[0]), Math.atan2(dir[1], dir[0]), near); k = { at: a.p.at, r: a.p.r, dir: [Math.cos(w), Math.sin(w)], heat: h, long: 7 * soft(AT.rock, AT.rock + .5, T) - 2 * near }; } // out in space. At the end its tail turns to where it points during the fall
+      else { const e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T), r = under ? SIZE * c.u : SIZE * m / (HIGH * (s.w < s.h ? WIDE : TALL)); /* as large as it is when the clouds open, whether the forest is ready by now or not */ k = { at: under ? c.spot(...F.fall(T)) : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
     }
     const fire = k ? [k.at[0] + dir[0] * m * .06, k.at[1] + dir[1] * m * .06, m * .27, k.heat * soft(AT.sky, AT.full, T)] : [0, 0, 1, 0]; over(true); clouds(s, [0, 4], T, air, fire);
     if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
