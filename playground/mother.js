@@ -14,7 +14,7 @@ const Mother = (() => {
   const OWN = {
     free: () => false, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
     learned(a, r) { a.c.mind = () => !!a.pile; /* it stays where it eats */ const eats = m => Roam.table(m, a.body, a.k, a.c.size); if (r === a.r) { a.c.moves = r.moves; a.eats = eats(r.eat); return; } if (r) { a.c.moves = Roam.gaits(r); a.c.fly = Roam.wings(r); a.c.quiet = Roam.quiet(r); } a.eats = eats(r && r.moves.find(m => m.kind === 'eat')); },
-    out(a) { X.w.wild = a ? [a.c] : []; X.order = {}; if (!a) return; a.c.lead = true; Roam.pack(a.c, a.f.belly, W.grown.belly); }, menu: a => a.c.sack ? Food.KEYS.map(k => Food.SORTS[k].name) : [], state: () => ({}), page: a => a.set,
+    out(a) { X.w.wild = a ? [a.c] : []; X.order = {}; if (!a) return; a.c.lead = true; Roam.pack(a.c, a.f.belly, W.grown.belly); }, menu: () => Food.KEYS.map(k => Food.SORTS[k].name), state: () => ({}), page: a => a.set,
     shown: () => 1
   };
   let at = OWN; const price = r => Womb.price(Womb.read(r.text), W.rules), costs = r => at.free(r) ? 'Free' : `Costs ${whole(price(r).total)}`; // price: what it would cost, also where it is free
@@ -201,19 +201,19 @@ const Mother = (() => {
     M.hit = calm ? 0 : hit(.12, .004) + .6 * hit(.34, .005); return { time: x.time, shut: M.shut.x + (grows ? .05 * M.hit : 0), fold: M.fold.x, beat: M.hit * (grows ? .07 : .02) + (calm ? 0 : .1 * x.flash), stir: calm ? 0 : Math.min(1, app.base().motion), drink: M.drink.x, flow: M.flow, reach: [M.rx.x, M.ry.x] };
   }
 
-  // ---- food on the map (food.js). Her creature eats whatever it comes across when it walks, piece after piece, the way it has learned to. A run stops for nothing on the way. All of it is for her, and is carried by the same rules as in a biome (roam.js). It leaves everything alone once its belly is full, or if it has nothing to carry it in
+  // ---- food on the map (food.js). Her creature eats whatever it comes across when it walks, piece after piece, the way it has learned to. A run stops for nothing on the way. All of it is for her, and is carried by the same rules as in a biome (roam.js). It leaves everything alone once its belly is full
   const learnt = k => { if (!P.seen.includes(k)) P.seen += k + ' '; }, FULL = 'Its belly is full. Bring the food to Mother.';
   const nearest = (a, p) => { const { c } = a, d = b => Math.hypot(b.x - c.x, b.y - c.y); return p.bits.reduce((m, b) => d(b) < d(m) ? b : m); }; // the piece of a pile that is nearest to it
   const room = ({ c }) => c.bag.length < c.room;
   function visit(p, run) { // a tap on food leads there, whatever it is. Eating is up to the creature
-    const x = X, a = x.one, c = a.c, far = a.eats ? Math.max(0, a.eats.at[0]) : .5 * c.size, d = Math.hypot(p.x - c.x, p.y - c.y) || 1; if (a.pile === p) return null; if (!room(a)) note(c.room ? FULL : `${a.r.name} has no second stomach to carry food in.`);
+    const x = X, a = x.one, c = a.c, far = a.eats ? Math.max(0, a.eats.at[0]) : .5 * c.size, d = Math.hypot(p.x - c.x, p.y - c.y) || 1; if (a.pile === p) return null; if (!room(a)) note(FULL);
     a.shy = null; return { go: Math.abs(d - far) < Math.max(.4, .25 * c.size) ? null : [p.x - (p.x - c.x) / d * far, p.y - (p.y - c.y) / d * far], run, to: p };
   }
   const meets = a => { const { c, eats: { at } } = a, h = Roam.head(c), m = Math.max(0, at[0]), x = c.x + Math.cos(h) * m, y = c.y + Math.sin(h) * m, { to, go } = X.order; return X.food.piles.find(p => p !== a.shy && p.age > .8 && (p === to && !go && c.v < .3 || p.bits.some(b => Math.hypot(b.x - x, b.y - y) < .3 + Food.SORTS[p.sort].r + .08 * c.size))); }; // the food at its mouth that it could eat
   function graze(dt) { // a.pile: what it eats from, a.told: the order it had when it came there, a.shy: the pile it was sent away from, a.fed: seconds that the apple still shows
     const x = X, a = x.one; Food.step(x.food, dt, a && a.c); if (!a) return; const { c } = a, o = x.order, e = a.eats; a.fed = Math.max(0, (a.fed || 0) - dt);
     if (a.pile && o !== a.told) { Roam.rise(a.c); a.shy = a.pile; a.pile = null; a.fed = 0; } const s = a.shy; if (s && (!x.food.piles.includes(s) || Math.hypot(s.x - c.x, s.y - c.y) > 1.5 + .8 * c.size)) a.shy = null;
-    if (!a.pile && a.knows && !c.flight && !c.hop) { const p = o.run && (o.go || c.v > .3) ? null : meets(a); if (p && room(a)) { a.pile = p; a.told = o; } else if (p && c.room) a.fed = Math.max(a.fed, .5); /* full: the apple says why it goes on */ else if (o.to && o.go && c.v > .05) { const { to: p } = o, d = Math.hypot(p.x - c.x, p.y - c.y) || 1, s = Math.max(0, e.at[0]) - Math.max(.25, .2 * c.size) + c.v / 6; o.go[0] = p.x - (p.x - c.x) / d * s; o.go[1] = p.y - (p.y - c.y) / d * s; } } // the last: where it has to stop so that its mouth is over the food once it has come to rest (walk in roam.js)
+    if (!a.pile && a.knows && !c.flight && !c.hop) { const p = o.run && (o.go || c.v > .3) ? null : meets(a); if (p && room(a)) { a.pile = p; a.told = o; } else if (p) a.fed = Math.max(a.fed, .5); /* full: the apple says why it goes on */ else if (o.to && o.go && c.v > .05) { const { to: p } = o, d = Math.hypot(p.x - c.x, p.y - c.y) || 1, s = Math.max(0, e.at[0]) - Math.max(.25, .2 * c.size) + c.v / 6; o.go[0] = p.x - (p.x - c.x) / d * s; o.go[1] = p.y - (p.y - c.y) / d * s; } } // the last: where it has to stop so that its mouth is over the food once it has come to rest (walk in roam.js)
     const p = a.pile; if (p) {
       const { r } = Food.SORTS[p.sort], done = () => { a.pile = null; if (o.to === p) x.order = {}; }; c.v = 0; a.fed = 1.6; if (c.meal) {
         const { food: b } = c.meal; if (Roam.chew(c, e.clip, dt, () => { p.bits.splice(p.bits.indexOf(b), 1); c.bag.push(Womb.piece(W.rules, Food.SORTS[p.sort].mix)); save(); })) { if (!room(a)) { note(FULL); done(); } else if (!p.bits.length) done(); }

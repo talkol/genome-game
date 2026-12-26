@@ -123,9 +123,9 @@ const Roam = (() => {
   }
   function rise(c) { const m = c.meal; if (!m) return; if (!m.had) m.food.left = 1; c.meal = c.act = null; c.w = .3; c.clock = 0; c.dir = near(c.dir + m.off); } // it gets up, maybe before the end. What it has not swallowed stays there
 
-  // ---- carrying food to Mother, by the same rules on every map, whatever grows there. Only a second stomach takes it, in whole pieces. They need not be digested, only carried. The fuller it is, the slower the creature. Beside her, Mother takes one piece after another
-  // c.bag: the pieces in it, each as the four kinds of food it is made of (womb.js). c.sack: how many it holds, c.room: the same after what the level of difficulty makes of it (much), but never less than what is in it already. gap: how far the creature is from her body
-  const sack = (kg, mass) => kg ? clamp(Math.round(20 * kg / mass), 1, 6) : 0, full = c => c.bag.length / (c.room || 1); // kg: how much its second stomach holds, as it says in motor.js
+  // ---- carrying food to Mother, by the same rules on every map, whatever grows there. Every gut has room for one piece, and a second stomach for more. The pieces stay whole: they need not be digested, only carried. The fuller the belly, the slower the creature. Beside her, Mother takes one piece after another
+  // c.bag: the pieces in its belly, each as the four kinds of food it is made of (womb.js). c.sack: how many it holds, c.room: the same after what the level of difficulty makes of it (much), but never less than what is in it already. gap: how far the creature is from her body
+  const sack = (kg, mass) => kg ? clamp(Math.round(20 * kg / mass), 2, 6) : 1, full = c => c.bag.length / c.room; // kg: how much its second stomach holds, 0 without one, as it says in motor.js
   function fits(c, much = c.much) { c.much = much; c.room = Math.max(Math.round(c.sack * much), c.bag.length); }
   function pack(c, kg, bag) { Object.assign(c, { sack: sack(kg, c.mass), bag, usual: c.quick, giving: 0 }); fits(c, 1); } // for whoever is led from now on
   function haul(c, gap, dt) { // a moment of it. Returns the piece that she takes, if she takes one now

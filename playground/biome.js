@@ -168,9 +168,9 @@ const Biome = (() => {
     if (on && !c.act && c.guard) { c.act = c.guard; c.clock = 0; c.w = 0; } if (!c.act) return false; const mid = .5 * c.act.clip.seconds; c.v = 0; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.clock = on ? Math.min(mid, c.clock + dt) : c.clock; if (!on && c.w === 0) { c.act = null; c.clock = 0; } return true;
   };
   // eating. The led creature eats what its mouth touches, if it can use it. While it runs it stops for nothing but the food it was sent to. c.eat: how it learned to do that (motor.js), c.mouth: where the food lies then, ahead of its middle and to its left
-  // It has to have room for it and a gut that can digest it. What goes into a second stomach only has to be carried
-  const able = (c, f) => !!c.eat && (f.load && c.room > 0 || f.gut.some(g => (c.eat[g] || 0) >= 30)), wants = (w, f) => f.ripe >= 1 && able(w.me, f) && (f.load && w.me.room ? w.me.bag.length < w.me.room : !w.level.needs /* or it would never eat a berry */ || (f.load ? w.energy < .8 : w.energy < .9 || w.water < .6));
-  function swallowed(w, f) { if (f.load && w.me.room) w.me.bag.push(f.load); else { w.energy = Math.min(1, w.energy + (f.energy ? f.energy * w.me.uses : .15)); w.water = Math.min(1, w.water + (f.water || 0)); } f.ripe = 0; f.puff = 0; w.ate = { kind: f.kind, sack: !!f.load && w.me.room > 0, t: w.t }; }
+  // It has to have room for it and a gut that can digest it. What is for Mother only has to be carried
+  const able = (c, f) => !!c.eat && (!!f.load || f.gut.some(g => (c.eat[g] || 0) >= 30)), wants = (w, f) => f.ripe >= 1 && able(w.me, f) && (f.load ? w.me.bag.length < w.me.room : !w.level.needs /* or it would never eat a berry */ || w.energy < .9 || w.water < .6);
+  function swallowed(w, f) { if (f.load) w.me.bag.push(f.load); else { w.energy = Math.min(1, w.energy + (f.energy || 0) * w.me.uses); w.water = Math.min(1, w.water + (f.water || 0)); } f.ripe = 0; f.puff = 0; w.ate = { kind: f.kind, sack: !!f.load, t: w.t }; }
   const MINDS = {
     feed(w, c, dt, order) {
       const m = c.meal; if (m) {

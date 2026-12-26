@@ -131,7 +131,7 @@ const Trek = (() => {
   }
   // what the creature needs, over its back (signs in walk.js). Each shows only while that matters, and while it drinks or eats
   function needs(g, dt) {
-    const { w } = B, c = w.me, m = c.meal && c.meal.food, late = w.ate && w.t - w.ate.t < 2.5, as = m ? m.load && c.room ? 'sack' : 'self' : late ? w.ate.sack ? 'sack' : 'self' : w.energy < .5 ? 'self' : null; // the apple tells how fed it is, or how full of food for Mother while it eats that
+    const { w } = B, c = w.me, m = c.meal && c.meal.food, late = w.ate && w.t - w.ate.t < 2.5, as = m ? m.load ? 'sack' : 'self' : late ? w.ate.sack ? 'sack' : 'self' : w.energy < .5 ? 'self' : null; // the apple tells how fed it is, or how full of food for Mother while it eats that
     Walk.signs(g, dt, { water: { as: !w.over && (w.water < .55 || w.wet && w.water < .97) && 'water', full: () => w.water, low: () => w.water < .25 && !w.wet }, food: { as: !w.over && as, full: k => k === 'sack' ? Roam.full(c) : w.energy, low: k => k === 'self' && w.energy < .15 } });
   }
 
