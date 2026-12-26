@@ -347,29 +347,31 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
 uniform sampler2D uLand;uniform float uHalf;uniform vec3 uSunCol,uShade,uLampCol;uniform vec4 uLamp,uMum;uniform int uRings;uniform vec4 uRip[8];
 vec4 field(vec2 g){return texture(uLand,g/(2.*uHalf)+.5);}
 // how much sun reaches a place, from 0 to 1. The light falls at a slant, and the leaves above let its edge tremble
-float sunAt(vec3 P){vec2 g=P.xy-uL.xy/max(uL.z,.3)*max(P.z,0.);float b=field(g).b,f=vn2(g*1.3+vec2(uTime*.16,-uTime*.11))*.6+vn2(g*3.7+vec2(-uTime*.21,uTime*.13))*.4-.5;return smoothstep(.36,.62,b+f*.6*smoothstep(0.,.3,b)*smoothstep(1.25,.7,b));}
+float sunAt(vec3 P){vec2 g=P.xy-uL.xy/max(uL.z,.3)*max(P.z,0.);float b=field(g).b;if(b<.06)return 0.;if(b>.92)return 1.; /* too far from an edge for the trembling to matter */float f=vn2(g*1.3+vec2(uTime*.16,-uTime*.11))*.6+vn2(g*3.7+vec2(-uTime*.21,uTime*.13))*.4-.5;return smoothstep(.36,.62,b+f*.6*smoothstep(0.,.3,b)*smoothstep(1.25,.7,b));}
 vec3 lampAt(vec3 P){float d=length(P-uLamp.xyz)/uLamp.w;return uLampCol*exp(-d*d*2.5);}
 float cellPx(){return 2.*uTan.x*uCam/uRes.x*uDpx;} // the length of one point of the screen, in cells
 // moss on the ground: domes of all sizes that stand on the earth, close together in some places and with bare earth between them in others. The eye looks along v and meets the highest of them first, so they hide each other like real ones.
 // Returns colour and cover. dark: how much of the light they keep from the earth beside them
+// Whatever cannot be seen is left out before it is worked out: this is the most costly part of a biome's picture
 vec4 mossy(vec2 g,float has,float px,out float dark){dark=0.;if(has<.1)return vec4(0);vec3 v=uInvV[2].xyz,n=vec3(0,0,1e-3);vec2 w=g+.42*(vec2(vn2(g*1.7+4.),vn2(g*1.7+31.))-.5)+.13*(vec2(vn2(g*6.5+4.),vn2(g*6.5+31.))-.5),e=v.xy/max(v.z,.3),l=uL.xy/max(uL.z,.3);
-  float fine=smoothstep(.085,.025,px),leaf=vn2(g*19.)*.55+vn2(g*41.)*.45,top=0.,on=0.,own=0.,sum=1e-3,high=1.,near=0.;
+  float fine=smoothstep(.085,.025,px),leaf=vn2(g*19.)*.55+vn2(g*41.)*.45,top=0.,on=0.,own=0.,sum=1e-3,high=1.,near=0.,reach=max(1.6,1.01+.57*sqrt(max(dot(e,e),dot(l,l)))); /* as far as a dome can be from here, in its own radius, and still be seen, throw its shadow here or have young moss around it: it is at most .56 as high as it is wide */reach*=reach;
   for(int o=0;o<2;o++){float f=o==0?.95:2.4,off=float(o)*7.3;vec2 id=floor((w+e*.1)*f+off);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=id+vec2(i,j);vec3 h=h3(c+77.+float(o)*50.);vec2 at=(c+.5+(h.xy-.5)*.8-off)/f;
-    float much=field(at).r*(.30+.80*smoothstep(.36,.66,vn2(at*.55+20.)));if(much<(o==0?.16:.36)+.72*fract(h.x*7.7+h.y*3.3+h.z*5.1))continue;
-    float r=(o==0?.46+.32*h.z:.36+.36*h.z)/f*(1.+.14*(leaf-.5)),H=r*(.36+.2*h.x);vec2 d=(w-at)/r,E=e/r,S=l/r;float C=dot(d,d)-1.,q=1./(H*H),A=dot(E,E)+q,B=dot(d,E),D=B*B-A*C;
+    float r=(o==0?.46+.32*h.z:.36+.36*h.z)/f*(1.+.14*(leaf-.5)),H=r*(.36+.2*h.x);vec2 d=(w-at)/r;if(dot(d,d)>reach)continue;
+    float least=(o==0?.16:.36)+.72*fract(h.x*7.7+h.y*3.3+h.z*5.1),much=field(at).r;if(much*1.1<least)continue;much*=.30+.80*smoothstep(.36,.66,vn2(at*.55+20.));if(much<least)continue;
+    vec2 E=e/r,S=l/r;float C=dot(d,d)-1.,q=1./(H*H),A=dot(E,E)+q,B=dot(d,E),D=B*B-A*C;
     if(D>0.){float z=(sqrt(D)-B)/A;float s=exp(z*26.);n+=normalize(vec3((d+E*z)/r,z*q))*s;own+=h.y*s;sum+=s;if(z>top){top=z;high=H;}on=max(on,clamp(sqrt(D)/A/(H*sqrt(2.*px/r)),0.,1.));} // where two meet they grow into each other
     near=max(near,smoothstep(1.5,-.2,C));
     float As=dot(S,S)+q,Bs=dot(d,S),Ds=Bs*Bs-As*C;if(Ds>0.&&(C<0.||Bs<0.))dark=max(dark,smoothstep(0.,.35,sqrt(Ds)/As/H));dark=max(dark,.55*smoothstep(.45,.0,C));}}own/=sum;
   // around them the youngest moss, low and thin, that lets the earth look through and fades out over it
-  float t=vn2(w*9.+3.)*.5+vn2(w*22.)*.5,young=smoothstep(.0,.09,.30*near+.2*(vn2(g*1.7+70.)-.5)+t-.64)*min(1.,has*2.);
+  float t=vn2(w*9.+3.)*.5+vn2(w*22.)*.5,young=smoothstep(.0,.09,.30*near+.2*(vn2(g*1.7+70.)-.5)+t-.64)*min(1.,has*2.);vec3 thin=mix(vec3(.13,.165,.06),vec3(.29,.34,.14),leaf)*(1.-.5*dark);if(on<=0.)return vec4(thin,.92*young);
   // tufts: small knobs on every dome that catch the light on one side
   float k=vn2(w*8.+9.)*.62+vn2(w*17.)*.38,k2=vn2((w+l*.05)*8.+9.)*.62+vn2((w+l*.05)*17.)*.38,up=top/max(high,.1),lit=clamp(.12+.88*dot(normalize(n),uL)+.85*(k-k2)*fine,0.,1.15);
   vec3 c=mix(vec3(.075,.10,.04),mix(vec3(.325,.39,.155),vec3(.44,.49,.21),smoothstep(.3,.7,vn2(g*.5+60.)*.6+.4*own)),lit)*(.45+.55*smoothstep(0.,.8,up));c*=1.+(leaf-.5)*.7*fine;c=mix(c,c*vec3(1.26,1.22,1.15)+vec3(.02,.02,.005),.55*smoothstep(.55,.72,leaf)*lit*fine);
-  return vec4(mix(mix(vec3(.13,.165,.06),vec3(.29,.34,.14),leaf)*(1.-.5*dark),c,on),max(on,.92*young));}
-vec3 floorAt(vec2 g,float s){float px=cellPx();vec4 f=field(g);float a=fb2(g*.8+3.),b=fb2(g*3.9+11.),home=length(g-uMum.xy);
-  vec3 c=mix(vec3(.25,.185,.14),vec3(.37,.28,.205),smoothstep(.3,.7,a))*(.72+.56*b);vec2 k=g*6.,id=floor(k),q=fract(k)-.5;float h=h2(id+5.),d=length(q-(vec2(h2(id+1.),h2(id+8.))-.5)*.6)-.06-.16*h2(id+3.);c=mix(c,mix(vec3(.16,.12,.1),vec3(.55,.44,.32),h2(id+17.)),step(h,.42)*smoothstep(.06,-.02,d)*.8); // crumbs of earth and wood
-  float w=(f.g-.5)*8.+(fb2(g*2.1+7.)-.5)*.5,dark;
-  vec4 moss=mossy(g,f.r+(b-.5)*.12,px,dark);float m=moss.a;c=mix(c*(1.-.62*dark),moss.rgb,m);
+  return vec4(mix(thin,c,on),max(on,.92*young));}
+vec3 floorAt(vec2 g,float s){float px=cellPx(),b=fb2(g*3.9+11.),home=length(g-uMum.xy),dark;vec4 f=field(g),moss=mossy(g,f.r+(b-.5)*.12,px,dark);float m=moss.a;vec3 c=moss.rgb;
+  if(m<1.){float a=fb2(g*.8+3.);c=mix(vec3(.25,.185,.14),vec3(.37,.28,.205),smoothstep(.3,.7,a))*(.72+.56*b);vec2 k=g*6.,id=floor(k),q=fract(k)-.5;float h=h2(id+5.),d=length(q-(vec2(h2(id+1.),h2(id+8.))-.5)*.6)-.06-.16*h2(id+3.);c=mix(c,mix(vec3(.16,.12,.1),vec3(.55,.44,.32),h2(id+17.)),step(h,.42)*smoothstep(.06,-.02,d)*.8); // crumbs of earth and wood
+    c=mix(c*(1.-.62*dark),moss.rgb,m);}
+  float w=(f.g-.5)*8.;if(w>-1.25-2.*px)w+=(fb2(g*2.1+7.)-.5)*.5; // far from the water it does not matter how its edge runs
   if(home<uMum.z+1.){float an=atan(g.y-uMum.y,g.x-uMum.x),th=abs(fb2(vec2(an*7.+.6*sin(home*1.3),home*.5)+90.)-.5);c=mix(c,vec3(.52,.47,.54),.34*smoothstep(.016,.004,th)*smoothstep(uMum.z+.3,uMum.z-.8,home)*(1.-.5*m));c=mix(c,vec3(.93,.70,.36),.35*smoothstep(.13,.02,abs(home-uMum.z+.18*(vn2(g*2.)-.5)))*smoothstep(.35,.6,vn2(g*3.3)));} // Mother's finest roots, and where they end
   float shore=smoothstep(-.75,-.02,w);c*=mix(vec3(1),vec3(.56,.54,.52),shore); // wet earth
   float sn=sunAt(vec3(g,0));vec3 light=mix(uShade*(1.-.34*s),uSunCol,sn*(1.-.85*s));float dim=f.a*(.62-.3*sn);
@@ -383,13 +385,13 @@ vec3 floorAt(vec2 g,float s){float px=cellPx();vec4 f=field(g);float a=fb2(g*.8+
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
   vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*(uFlat>.5?uCam:z),-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=uFlat>.5?vec3(0,0,1):normalize(-vp);
   float nl=dot(n,uL);bool web=kind==3.;if(web)nl=abs(nl)*.75+.25;
-  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;bool box=c1.w>8000.&&c1.w<9990.;if(box)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */float ww=fb(P/uR*6.)-.5;
+  float sh=mix(1.,shad(P+n*uR*.018+uL*uR*.006),uShadowAmt);if(kind>4.5)sh=1.;bool box=c1.w>8000.&&c1.w<9990.;if(box)sh=mix(1.,sh,smoothstep(.02,.2,nl)); /* the side of a cube that is turned away from the light is dark already */
 
 #ifdef LAND
   bool moss=kind==2.&&c1.w>9999.;if(moss)a=c0.rgb; // as bright and as green as the moss on the ground
   float sn=sunAt(P);sh=mix(1.-.45*(1.-sh),sh,sn);
 #endif
-  float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);t+=(ww*.1+(fb(P/uR*17.)-.5)*.05)*step(.5,uBands);
+  float t=(nl*.5+.5);t*=mix(1.,.42+.58*sh,1.);t*=mix(1.,ao,uAoAmt);bool rough=uBands>=.5&&t>.16&&t<.82;float ww=rough||uBands>=.5&&uGloss>.01&&c2.x>.12?fb(P/uR*6.)-.5:0.;if(rough)t+=ww*.1+(fb(P/uR*17.)-.5)*.05; /* further into the dark or the light the edge between them cannot come */
   float tone;if(uBands<.5)tone=smoothstep(.12,.92,t);else{float x=clamp((t-.24)/.5,0.,.9999)*uBands,f=floor(x),g=smoothstep(1.-uSoft*1.6-.02,1.,fract(x));tone=clamp((f+g)/uBands,0.,1.);}
   if(box)tone=mix(tone,1.,.42); /* and their dark sides are paler than those of a body */float drawn=tone;if(uDeferTone>.01)tone=mix(tone,1.,uDeferTone);
   vec3 lit=a*uLight,dk=a*uShTint*(uNight>.5?vec3(1):mix(vec3(1),a*.6+.55,.35));
@@ -462,7 +464,7 @@ void main(){
     if(uBg==1||uBg==4){rim=rim0(g,r);float q=r*(.5+.5*dot(g,normalize(rd.xy+1e-5))/max(r,1e-4)),w=fwidth(q)+1e-4;land=smoothstep(w,-w,q-rim) /* the edge lies on the far side only, whichever way one looks */*clamp(max(uGround,uMarksGround)*1.5,0.,1.);up=1.;c=uBg==1?desert():uGroundCol;c*=mix(1.,1.07,smoothstep(rim-.9,rim,q));q0=q;}
 
 #ifdef LAND
-    {float s=1.-shad(G+vec3(0,0,.03));c=floorAt(G.xy,s<.15?0.:smoothstep(.3,.62,s+(fb2(g*vec2(9.,9.))-.5)*.3));}
+    if(!under){float s=1.-shad(G+vec3(0,0,.03));c=floorAt(G.xy,s<.15?0.:smoothstep(.3,.62,s+(fb2(g*vec2(9.,9.))-.5)*.3));}
 #else
     float s=1.-shad(G+vec3(0,0,uR*.004));float m=uBands<.5?s:s<.24?0.:smoothstep(.42,.6,s+(fb2(g*vec2(9.,9.))-.5)*.35);m*=up*uGround;float con=uBands<.5||m<=0.?1.:.86+.14*smoothstep(.5,.56,fb2(g*5.));
     c=mix(c,c*mix(vec3(1),uShTint*vec3(1.0,1.02,1.08),.62*con),m);tone=mix(1.,.34,m*uDeferTone);if(uDeferTone>.5)c=mix(beyond,c,1.-uDeferTone);

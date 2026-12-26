@@ -55,12 +55,10 @@ class Renderer {
     let rb; if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
     return { fb, t, w, h, rb };
   }
-  size(w, h) {
-    if (this.W === w && this.H === h) return; const gl = this.gl;
-    if (this.T) for (const t of Object.values(this.T)) { gl.deleteFramebuffer(t.fb); t.t.forEach(x => gl.deleteTexture(x)); if (t.rb) gl.deleteRenderbuffer(t.rb); }
-    this.W = w; this.H = h; const g = [[0, 0], [1, 0], [0, 0]], q = Math.max(1, w >> 2), r = Math.max(1, h >> 2);
-    this.T = { a: this.target(w, h, g, 1), b: this.target(w, h, g, 1), ao: this.target(w >> 1 || 1, h >> 1 || 1, [[0, 1]]), s: this.target(w, h, [[1, 1]]), s2: this.target(w, h, [[1, 1]]), acc: this.target(w, h, [[1, 1]]), q1: this.target(q, r, [[1, 1]]), q2: this.target(q, r, [[1, 1]]), q3: this.target(q, r, [[1, 1]]), mist: this.target(q, r, [[1, 1], [1, 1]]), haze: this.target(q, r, [[1, 1], [1, 1]]), near: this.target(Math.ceil(w / 16), Math.ceil(h / 16), [[0, 0, 1]]), wide: this.target(Math.ceil(w / 16), Math.ceil(h / 16), [[0, 0, 1]]) };
-  }
+  // the pictures that are needed on the way to one of w by h points: how large, what is in them, and which have a depth
+  rooms(w, h) { const g = [[0, 0], [1, 0], [0, 0]], q = Math.max(1, w >> 2), r = Math.max(1, h >> 2); return { a: [w, h, g, 1], b: [w, h, g, 1], ao: [w >> 1 || 1, h >> 1 || 1, [[0, 1]]], s: [w, h, [[1, 1]]], s2: [w, h, [[1, 1]]], acc: [w, h, [[1, 1]]], q1: [q, r, [[1, 1]]], q2: [q, r, [[1, 1]]], q3: [q, r, [[1, 1]]], mist: [q, r, [[1, 1], [1, 1]]], haze: [q, r, [[1, 1], [1, 1]]], near: [Math.ceil(w / 16), Math.ceil(h / 16), [[0, 0, 1]]], wide: [Math.ceil(w / 16), Math.ceil(h / 16), [[0, 0, 1]]] }; }
+  free(T) { const gl = this.gl; for (const t of Object.values(T)) { gl.deleteFramebuffer(t.fb); t.t.forEach(x => gl.deleteTexture(x)); if (t.rb) gl.deleteRenderbuffer(t.rb); } }
+  size(w, h) { if (this.W === w && this.H === h) return; if (this.T) this.free(this.T); this.W = w; this.H = h; this.T = {}; for (const [k, v] of Object.entries(this.rooms(w, h))) this.T[k] = this.target(...v); }
   // room on the graphics card for one body. The viewer has one; a battle makes two more and hands them to draw as opt.cast
   slot() { const gl = this.gl; return { vao: gl.createVertexArray(), vbo: gl.createBuffer(), ibo: gl.createBuffer(), bones: this.tex(960, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST), marks: gl.createTexture() }; }
   drop(s) { const gl = this.gl; gl.deleteVertexArray(s.vao); gl.deleteBuffer(s.vbo); gl.deleteBuffer(s.ibo); gl.deleteTexture(s.bones); gl.deleteTexture(s.marks); }
