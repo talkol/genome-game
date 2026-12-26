@@ -1,4 +1,4 @@
-// What grows and lies on the ground of a biome: ferns, moss, mushrooms, stones, a fallen log. Each shape is worked out here from a few curves, once, and then drawn many times, every time turned, sized and coloured a little differently.
+// What grows and lies on the ground of a biome: moss, mossy stones and pebbles, ferns, mushrooms, a fallen log. Each shape is worked out here from a few curves, once, and then drawn many times, every time turned, sized and coloured a little differently.
 // It only makes the shapes. Where they stand is in biome.js, how they are drawn in renderer.js (flora) and in floraVS and floraFS of shaders.js. No interface, also runs in Node.
 // A shape stands on the origin with z up. Lengths are in cells for a thing of the size 1.
 const Flora = (() => {
@@ -84,14 +84,23 @@ const Flora = (() => {
   function broad(seed) {
     const m = mesh(), R = dice(seed), n = 5 + Math.floor(R() * 3); for (let f = 0; f < n; f++) { const a = (f + .5 * R()) / n * TAU, L = 1.25 * (.75 + .5 * R()), D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0], H = .5 + .5 * R(), c = mix([.3, .5, .28], [.48, .63, .3], R()); blade(m, u => add(mul(D, L * u + .04), [0, 0, 1], H * (1.7 * u - 1.75 * u * u) + .03), () => S, u => L * .3 * Math.pow(Math.sin(Math.PI * Math.pow(u, .72)), .85) + .012, v => mix(mix([.62, .5, .4], c, soft(0, .3, v)), mul(c, 1.1), v), { rows: 9, cols: 3, fold: .22, wave: .1, bend: t => .4 * t, gloss: .35 }); } return m.done('broad');
   }
-  // sedge: thin blades of grass in a tuft
-  function tuft(seed) {
-    const m = mesh(), R = dice(seed); for (let f = 0; f < 17; f++) { const a = R() * TAU, r = .1 * R(), L = .55 + .85 * R(), D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0], lean = .25 + .5 * R(), c = mix([.4, .5, .22], [.7, .7, .38], R()); blade(m, u => [D[0] * (r + L * lean * u * u), D[1] * (r + L * lean * u * u), L * (u - .3 * lean * u * u)], () => S, u => .03 * (1 - u * u) + .001, v => mix(mul(c, .7), c, v), { rows: 5, cols: 1, fold: .3, bend: t => t * t * .9 }); } return m.done('tuft');
+  // moss: plump cushions that grew into each other, like pillows. lobes: [x, y, how wide, how high] each. It is one skin over all of them, so that only a soft crease shows where two meet
+  function pillow(m, lobes, colour, { around = 26, rows = 9, z0 = 0, sink = .16, scale = 1, knobs = .22 } = {}) {
+    m.next(); const up = (x, y) => { let s = 0; for (const [a, b, r, h] of lobes) { const d = ((x - a) ** 2 + (y - b) ** 2) / (r * r); if (d < 1) s += (h * Math.pow(1 - d * d, .5)) ** 7; } return s ** (1 / 7) * (1 + knobs * (noise(x * 3.4 + 7, y * 3.4) - .5) + .5 * knobs * (noise(x * 8.2, y * 8.2 + 3) - .5)); }, X = lobes.reduce((a, l) => a + l[0] * l[2], 0) / lobes.reduce((a, l) => a + l[2], 0), Y = lobes.reduce((a, l) => a + l[1] * l[2], 0) / lobes.reduce((a, l) => a + l[2], 0), high = Math.max(...lobes.map(l => l[3]));
+    const reach = a => { const C = Math.cos(a), S = Math.sin(a); let far = .02; for (const [p, q, r] of lobes) { const u = (p - X) * C + (q - Y) * S, v = (p - X) * S - (q - Y) * C, k = r * r - v * v; if (k > 0) far = Math.max(far, u + Math.sqrt(k)); } return far; }, G = [];
+    for (let i = 0; i <= rows + 1; i++) { const t = Math.min(1, i / rows), row = []; for (let k = 0; k <= around; k++) { const a = k % around / around * TAU, R = [-.5, 0, .5].reduce((s, d) => s + reach(a + d * TAU / around), 0) / 3, r = Math.sin(t * Math.PI / 2) * R, x = X + Math.cos(a) * r, y = Y + Math.sin(a) * r, z = i > rows ? -sink : up(x, y), e = .03; let n = [up(x - e, y) - up(x + e, y), up(x, y - e) - up(x, y + e), 2 * e]; if (i >= rows) n = [Math.cos(a), Math.sin(a), .12]; row.push(m.put([x, y, z0 + z], unit(n), cols(colour, clamp(z / high, 0, 1)), MOSS, i / (rows + 1), k / around, scale, .03)); } G.push(row); }
+    for (let i = 0; i <= rows; i++) for (let k = 0; k < around; k++) m.quad(G[i][k], G[i + 1][k], G[i][k + 1], G[i + 1][k + 1]); return up;
   }
-  // moss: a cushion, with the thin stalks it sends up
-  function cushion(seed) {
-    const m = mesh(), R = dice(seed), k = 3 + Math.floor(R() * 3); for (let i = 0; i < k; i++) { const a = R() * TAU, r = i ? .3 + .35 * R() : 0, s = i ? .24 + .24 * R() : .5; lump(m, [Math.cos(a) * r, Math.sin(a) * r, 0], [s, s * (.85 + .3 * R()), s * .62], mix([.32, .45, .16], [.46, .56, .2], R()), MOSS, { rough: .14, seed: seed + i * 7, rows: 9, around: 14, low: -.1 }); }
-    for (let i = 0; i < 9; i++) { const a = R() * TAU, r = .4 * Math.sqrt(R()), h = .28 + .3 * R(), b = [Math.cos(a) * r, Math.sin(a) * r, .22 - .18 * r], t = [b[0] + (R() - .5) * .16, b[1] + (R() - .5) * .16, b[2] + h]; bar(m, [b, add(mix(b, t, .55), [0, 0, 1], .03), t], .009, [.62, .32, .16], STEM, { around: 4, bend: u => .5 * u, ends: false }); lump(m, t, [.026, .026, .05], [.66, .44, .2], FRUIT, { rough: 0, rows: 5, around: 6, low: -1 }); } return m.done('cushion');
+  const DEEP = [.14, .185, .07], BRIGHT = [.43, .49, .20], furry = (R, k = 0) => { const a = mix(DEEP, BRIGHT, .1 * R() + k), b = mix(DEEP, BRIGHT, .75 + .3 * R()); return t => mix(a, b, soft(0, .85, t)); };
+  // the thin red stalks that moss sends up, on some cushions only
+  function stalks(m, R, up, x, y, r, many) { for (let i = 0; i < many; i++) { const a = R() * TAU, d = r * Math.sqrt(R()), p = [x + Math.cos(a) * d, y + Math.sin(a) * d, 0], h = .1 + .1 * R(); p[2] = up(p[0], p[1]) - .02; const t = [p[0] + (R() - .5) * .07, p[1] + (R() - .5) * .07, p[2] + h]; bar(m, [p, add(mix(p, t, .55), [0, 0, 1], .01), t], .008, [.70, .30, .13], STEM, { around: 4, bend: u => .3 * u, ends: false }); lump(m, t, [.02, .02, .034], [.80, .42, .16], FRUIT, { rough: 0, rows: 4, around: 5, low: -1 }); } }
+  function cushion(seed) { const m = mesh(), R = dice(seed), n = 1 + Math.floor(R() * 3), L = [[0, 0, .5, .3]]; for (let i = 0; i < n; i++) { const a = R() * TAU, r = .24 + .16 * R(); L.push([Math.cos(a) * .48, Math.sin(a) * .48, r, r * .62]); } pillow(m, L, furry(R)); return m.done('cushion'); }
+  // a mound: a hump of old earth and stone with cushions of many sizes on it. They touch here and there, and between them the hump looks out
+  function mound(seed, red = 0) {
+    const m = mesh(), R = dice(seed), S = [.86, .78 + .14 * R(), .46 + .1 * R()], EARTH = [.34, .27, .20]; lump(m, [0, 0, 0], S, EARTH, STONE + .12 /* earth: hardly any lichen */, { rough: .22, seed, rows: 14, around: 24, low: -.3 }); const skin = (x, y) => S[2] * .94 * Math.sqrt(Math.max(0, 1 - (x / S[0]) ** 2 - (y / S[1]) ** 2)), put = []; let best = null;
+    for (let i = 0, k = 0; i < 11 && k < 90; k++) { const big = i < 4, r = big ? .3 + .14 * R() : .11 + .12 * R(), a = R() * TAU, d = big ? .12 + .62 * R() : 1.02 * Math.sqrt(R()), x = Math.cos(a) * d * S[0], y = Math.sin(a) * d * S[1]; if (put.some(p => Math.hypot(p[0] - x, p[1] - y) < (p[2] + r) * (big ? .74 : .92))) continue; put.push([x, y, r]); i++;
+      const b = R() * TAU, q = r * (.55 + .3 * R()), u = x + Math.cos(b) * r * .75, v = y + Math.sin(b) * r * .75, z0 = Math.max(0, Math.min(skin(x, y), skin(u, v) + .12) - .05), up = pillow(m, [[x, y, r, r * .62], [u, v, q, q * .6]], furry(R), { around: big ? 24 : 14, rows: big ? 8 : 5, z0, sink: .3 }); if (big && (!best || r > best.r)) best = { x, y, r, up: (p, q) => z0 + up(p, q) }; }
+    if (red) stalks(m, R, best.up, best.x, best.y, best.r * .8, 14); return m.done('mound');
   }
 
   // ---- mushrooms. A cap on a stem, with gills under it
@@ -117,7 +126,15 @@ const Flora = (() => {
   function twig(seed) {
     const m = mesh(), R = dice(seed), P = []; let a = 0, p = [-.9, 0, .05]; for (let i = 0; i <= 9; i++) { P.push(p); a += (R() - .5) * .5; p = [p[0] + .2 * Math.cos(a), p[1] + .2 * Math.sin(a), .05 + .05 * R()]; } bar(m, P, t => .05 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 6 }); for (let k = 0; k < 2; k++) { const o = P[3 + 3 * k], g = (k ? -1 : 1) * (.6 + .4 * R()); bar(m, [0, .5, 1].map(t => [o[0] + .45 * t * Math.cos(g), o[1] + .45 * t * Math.sin(g), o[2] + .16 * t]), t => .028 * (1 - .6 * t), [.46, .36, .28], WOOD, { around: 5 }); } return m.done('twig');
   }
-  function stone(seed, sharp = .8) { const m = mesh(), R = dice(seed); lump(m, [0, 0, 0], [1, .74 + .2 * R(), .62 + .2 * R()], [1, 1, 1], STONE, { rough: .2, seed, rows: 16, around: 24, sharp, low: -.3 }); return m.done('stone'); }
+  // a stone with cushions of moss on it. Its colour is multiplied with that of the place, so the moss is made as much brighter
+  function stone(seed, sharp = .8) {
+    const m = mesh(), R = dice(seed), S = [1, .74 + .2 * R(), .62 + .2 * R()], GREY = .55; lump(m, [0, 0, 0], S, [1, 1, 1], STONE, { rough: .2, seed, rows: 16, around: 24, sharp, low: -.3 }); const skin = (x, y) => S[2] * .9 * Math.sqrt(Math.max(0, 1 - (x / S[0]) ** 2 - (y / S[1]) ** 2));
+    for (let i = 0; i < 2 + seed % 2; i++) { const a = R() * TAU, d = .3 + .25 * R(), x = Math.cos(a) * d, y = Math.sin(a) * d * S[1], c = furry(R), r = .4 + .16 * R(), b = a + 1 + R(), u = x + Math.cos(b) * r * .8, v = y + Math.sin(b) * r * .7, q = r * (.6 + .25 * R()), w = x - Math.cos(b + .7) * r * .8, k = y - Math.sin(b + .7) * r * .7; pillow(m, [[x, y, r, r * .42], [u, v, q, q * .42], [w, k, q * .8, q * .32]], t => mul(c(t), 1 / GREY), { around: 22, rows: 7, z0: Math.min(skin(x, y), skin(u, v) + .1) - .04, sink: .3 }); } return m.done('stone');
+  }
+  // pebbles: a few smooth ones that lie together on bare earth, washed grey and brown
+  function pebbles(seed) {
+    const m = mesh(), R = dice(seed), L = [], n = 5 + Math.floor(R() * 4); for (let i = 0, k = 0; i < n && k < 60; k++) { const r = i < 2 ? .16 + .08 * R() : .05 + .08 * R(), a = R() * TAU, d = .75 * Math.sqrt(R()), x = Math.cos(a) * d, y = Math.sin(a) * d; if (L.some(q => Math.hypot(q[0] - x, q[1] - y) < (q[2] + r) * .95)) continue; L.push([x, y, r]); const c = R(), b = R(); lump(m, [x, y, r * .2], [r, r * (.7 + .25 * R()), r * (.5 + .15 * R())], mul(c < .7 ? [.38, .39, .41] : c < .93 ? [.38, .33, .29] : [.47, .46, .44], .75 + .4 * b), STONE + .5, { rough: .12, seed: seed + i * 5, rows: 8, around: 14, low: -.6, gloss: .25 }); i++; } return m.done('pebbles');
+  }
   function fruit(seed) { // a small wild plum, with the dimple where it hung
     const m = mesh(), r = .3; turned(m, [0, 0, r * .92], [[0, -r * .95], [r * .5, -r * .84], [r * .87, -r * .45], [r, 0], [r * .9, r * .48], [r * .58, r * .82], [r * .22, r * .88], [0, r * .76]], [1, 1, 1], FRUIT, { around: 20, gloss: .8, rough: .03, seed }); bar(m, [[0, 0, r * 1.7], [.02, 0, r * 2], [.08, .02, r * 2.35]], .014, [.4, .3, .2], WOOD, { around: 5 }); return m.done('fruit');
   }
@@ -154,7 +171,7 @@ const Flora = (() => {
 
   // the shapes that are the same everywhere, several of each kind. Whatever is made for one place (log, root, threads) comes from biome.js
   const SHAPES = {
-    fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), tuft: [1, 2].map(s => () => tuft(s * 13)), cushion: [1, 2].map(s => () => cushion(s * 3)),
+    fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), cushion: [1, 2, 3, 4].map(s => () => cushion(s * 3)), mound: [1, 2, 3, 4, 5].map(s => () => mound(s * 41, s === 2 || s === 5)), pebbles: [1, 2, 3, 4].map(s => () => pebbles(s * 59)),
     boletes: [1, 2].map(s => () => mushrooms(s * 19, [.66, .4, .22], { many: 3 + s, size: .85, flat: .62 })), russet: [1, 2].map(s => () => mushrooms(s * 23, [.8, .42, .2], { many: 5, size: .5, flat: .38 })), bonnets: [1, 2].map(s => () => bonnets(s * 29)), brackets: [1, 2].map(s => () => brackets(s * 37)),
     twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], nut: [() => nut(3)], egg: [() => egg(5)], bone: [() => bone(7)], bud: [1, 2].map(s => () => bud(s * 53))
   }, made = new Map();
