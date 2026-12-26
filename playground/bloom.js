@@ -27,20 +27,45 @@ const Bloom = (() => {
   ].join('\n') + '\n';
   // ---- how she moves. She is a fixture, so none of this comes from joints, muscles or anything learned: every part simply does what looks right. In place, that is: her stem never moves, and her roots stay in the ground
   // mood: { time, shut: her leaves, 1 closed over the chamber, 0 at rest, below 0 thrown open or drooping, fold: the same for the petals, beat: how much larger the chamber is than at rest, stir: how much the leaves sway,
-  //         drink: how strongly something runs up her roots, flow: how far that has come, reach: [x, y], the way her roots stretch }
+  //         drink: how strongly something runs up her roots, flow: how far that has come, reach: [x, y], the way her roots stretch,
+  //         grown: how far she has grown out of the earth, 1 if it is left out }
   const wave = (x, w) => Math.exp(-((x - Math.round(x)) ** 2) / (2 * w * w)), { mul } = Gn, flip = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
   const SHUT = { b: 30, c: 26, d: 74, e: 58 }, HOOD = { b: 14, c: 16, d: 24, e: 20 }, OPEN = { b: 34, c: 14, d: 10, e: 8 }; // degrees, for each piece of a leaf
+  // ---- how she grows out of the earth, from 0, where all of her is still below the land, to 1. This is made by hand for her alone and has nothing to do with how creatures grow
+  // It goes in beats of her heart. Roots creep out from under her, tip first. A slender bud, wound up tightly, turns up out of the ground and swells. Then her leaves part, those in front first, and each uncurls from its foot to its tip. The petals follow, and the chamber fills
+  const GROWING = 10 /* seconds, if nobody is in a hurry */, BEATS = [.02, .13, .24, .35, .46, .57, .69, .81], SURGE = [0, .08, .15, .21, .22, .18, .11, .05]; // how much of her comes with each beat
+  const BUDDED = { leaf: { a: 33, b: -6, c: 19, d: 71, e: 74 }, hood: { a: 31, b: -14, c: 8, d: -5, e: -26 }, pet: { a: 36, b: -9, c: 24 } }, ROUND = { leaf: 1.2, hood: 2.07, pet: 1.76 }; // while she is a bud: how far the pieces of a leaf lean in, in degrees, and how much further around her the leaves stand, so that they close in front too
+  const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, soft = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, lerp = (a, b, t) => a + (b - a) * t;
+  const surge = g => { let v = .4 * soft(.08, .86, g); BEATS.forEach((b, i) => { const x = clamp((g - b) / .13); v += .6 * SURGE[i] * (1 - (1 - x ** 1.7) ** 3); }); return v; }, uncurl = x => x <= 0 ? 0 : x >= 1 ? 1 : soft(0, .8, x) + .09 * Math.sin(Math.PI * clamp((x - .4) / .6)) ** 2; // a little too far, and back
+  const spin = a => { const c = Math.cos(a), s = Math.sin(a); return [c, s, 0, -s, c, 0, 0, 0, 1]; }, tilt = (x, y) => { const a = Math.hypot(x, y); if (a < 1e-6) return [1, 0, 0, 0, 1, 0, 0, 0, 1]; const c = Math.cos(a), s = Math.sin(a), u = -y / a, v = x / a, d = 1 - c; return [c + u * u * d, u * v * d, -v * s, u * v * d, c + v * v * d, u * s, v * s, -u * s, c]; }; // turned about the upright, and leaning over towards x, y
   function rig(body, chamber) {
     const { els } = body, out = new Float32Array(3840), R = [], at = [], size = els.map(() => [1, 1, 1]), kin = e => e.prev || e.host, first = e => { while (e.prev) e = e.prev; return e; }, mod = els.map(e => e.mod.split('~')), way = els.map(e => { const f = first(e), d = [f.F[0], f.F[1]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; }); // way: where the leaf or root it belongs to points, seen from above
     const own = els.map(e => (first(e).id * 2.399) % (2 * Math.PI)), stretch = (e, v) => { const z = size[e.id], F = e.F, k = [0, 1, 2].map(i => (F[3 * i] * v[0] + F[3 * i + 1] * v[1] + F[3 * i + 2] * v[2]) * z[i]); return [0, 1, 2].map(i => F[i] * k[0] + F[3 + i] * k[1] + F[6 + i] * k[2]); };
-    function pose({ time = 0, shut = 0, fold = 0, beat = 0, stir = 0, drink = 0, flow = 0, reach = [0, 0] }) {
+    const stem = els.find(e => e.mod === 'stem'), around = els.map(e => { const [x, y] = way[first(e).id]; return Math.atan2(y, x); }), turn = els.map(e => ((first(e).id * .618) % 1)); // where around her it stands, and a number of its own from 0 to 1
+    // how one part differs from what it will be. Returns [bend, to the side], and shrinks z
+    function sprout(g, i, e, part, q, z, f, s, up) {
+      const own1 = turn[i], k = e.k;
+      if (BUDDED[part]) { // front: 0 for the leaves in front, 1 for those behind
+        const front = 1 - Math.abs(around[i]) / Math.PI, from = part === 'leaf' ? .44 + .20 * front + .015 * own1 : part === 'hood' ? .56 + .05 * own1 : .70 + .04 * own1, c = 1 - uncurl((g - from - .022 * k) / (part === 'leaf' ? .25 : part === 'hood' ? .28 : .20));
+        z[0] *= up * lerp(1, part === 'hood' ? .86 : 1.06, c); z[1] *= up * lerp(1, part === 'pet' ? .7 : .62, c); z[2] *= up; return [lerp(f, BUDDED[part][q], c), lerp(s, part === 'pet' ? 0 : 1.5, c), c];
+      }
+      if (part === 'root' || part === 'fine' || part === 'twig') { // it creeps out: every piece grows long before the next one starts, and thick while the others go on
+        const run = part === 'root' ? (g - .01 - .05 * own1) / .50 * 4.6 : part === 'fine' ? (g - .14 - .08 * own1) / .46 * 3.6 : (g - .44) / .3 * 2.6, a = run - k, long = Math.max(.015, soft(-.1, 1.1, a)), thick = Math.max(.02, soft(-.2, 2.6, a)) * lerp(.16, 1, up); z[0] *= long; z[1] *= thick; z[2] *= thick; return [f, s + 13 * Math.sin(g * 30 + own[i]) * (1 - soft(.2, 1.8, a)), 0]; // its end feels its way
+      }
+      if (e === chamber) { const w = up * soft(.22, .44, g) * lerp(.55, 1, .2 * soft(.4, .7, g) + .8 * uncurl((g - .75) / .24)); for (const j of [0, 1, 2]) z[j] *= w; } else { z[0] *= lerp(.57, 1, soft(.2, .56, g)); z[1] *= lerp(.22, 1, up); z[2] *= lerp(.22, 1, up); }
+      return [f, s, 0];
+    }
+    function pose({ time = 0, shut = 0, fold = 0, beat = 0, stir = 0, drink = 0, flow = 0, reach = [0, 0], grown = 1 }) {
+      const young = grown < 1, g = clamp(grown), up = young ? lerp(.09, 1, surge(g)) : 1, sway = .13 * soft(.1, .3, g) * (1 - soft(.45, .95, g)), lean = young && tilt(sway * Math.cos(g * 17), sway * Math.sin(g * 17)), wound = -1.9 * (1 - soft(.05, .78, g)), sunk = .28 * (1 - soft(.03, .33, g)); // a bud sways in circles as it comes up, and turns
       for (const e of els) {
         const i = e.id, P = kin(e), [part, q] = mod[i], z = size[i]; let f = 0, s = 0; z[0] = z[1] = z[2] = 1;
         if ((part === 'leaf' || part === 'hood') && q !== 'a') { const T = part === 'hood' ? HOOD : SHUT; f = shut > 0 ? T[q] * shut : OPEN[q] * shut * (part === 'hood' ? .55 : 1); f += stir * (2.2 * Math.sin(time * .9 + own[i] + e.k * .5) + 1.4 * Math.sin(time * 1.7 + 2 * own[i])); s = stir * 1.3 * Math.sin(time * .7 + 3 * own[i]); }
         else if (part === 'pet' && q !== 'a') f = 22 * fold + stir * 1.6 * Math.sin(time * 1.1 + own[i]);
         else if (part === 'root' || part === 'fine' || part === 'twig') { const h = part === 'twig' ? kin(e) : e, far = (h.k + (part === 'twig' ? .9 : .5)) / 4, w = 1 + .55 * drink * wave(flow + far + own[h.id] / 6.283, .13), to = Math.max(0, way[h.id][0] * reach[0] + way[h.id][1] * reach[1]); z[1] = z[2] = w; if (part === 'root') { s = to * [0, -5, -2, 0][e.k]; z[0] = 1 + .2 * to * (e.k === 1 || e.k === 2 ? 1 : 0); } }
         else if (e === chamber) { z[0] = 1 + .8 * beat; z[1] = z[2] = 1 + beat; }
-        if (!P) { R[i] = [1, 0, 0, 0, 1, 0, 0, 0, 1]; at[i] = e.p; } else { const d = Gn.app(R[P.id], stretch(P, e.p.map((v, j) => v - P.p[j]))); at[i] = at[P.id].map((v, j) => v + d[j]); R[i] = f || s ? mul(R[P.id], mul(mul(e.F, Gn.rot(f, s, 0)), flip(e.F))) : R[P.id]; }
+        let c = 0; if (young) [f, s, c] = sprout(g, i, e, part, q, z, f, s, up);
+        if (!P) { R[i] = [1, 0, 0, 0, 1, 0, 0, 0, 1]; at[i] = e.p; } else { const d = Gn.app(R[P.id], stretch(P, e.p.map((v, j) => v - P.p[j]))); at[i] = at[P.id].map((v, j) => v + d[j]); R[i] = f || s ? mul(R[P.id], mul(mul(e.F, Gn.rot(f, s, 0)), flip(e.F))) : R[P.id];
+          if (young && P === stem && (BUDDED[part] || e === chamber)) { const W = mul(lean, spin(wound + (BUDDED[part] ? around[i] * (ROUND[part] - 1) * c : 0))), o = stretch(P, P.q.map((v, j) => v - P.p[j])), r = Gn.app(W, d.map((v, j) => v - o[j])); at[i] = at[P.id].map((v, j) => v + o[j] + r[j] - (j === 2 ? sunk : 0)); R[i] = mul(W, R[i]); } else if (young && P === stem) at[i][2] -= .06 * (1 - soft(0, .12, g)); } // about the top of her stem. The roots come up a little
         const F = e.F, G = mul(R[i], mul([F[0] * z[0], F[1] * z[0], F[2] * z[0], F[3] * z[1], F[4] * z[1], F[5] * z[1], F[6] * z[2], F[7] * z[2], F[8] * z[2]], flip(F))), h = Gn.app(G, e.p), o = 12 * i; out.set([G[0], G[3], G[6], at[i][0] - h[0], G[1], G[4], G[7], at[i][1] - h[1], G[2], G[5], G[8], at[i][2] - h[2]], o);
       } return out;
     }
@@ -51,6 +76,6 @@ const Bloom = (() => {
   const SOIL = .285; function build(L) {
     const body = Bo.build(Gn.develop(Gn.parse(plan())), L), of = m => body.els.filter(e => e.mod === m), chamber = of('orb')[0], over = (e, f) => e.p[2] + (e.q[2] - e.p[2]) * f + e.w[f < .5 ? 0 : 3] - SOIL, tips = body.els.filter(e => /^(root|fine|twig)/.test(e.mod) && over(e, 0) > 0 && over(e, 1) < 0).map(e => [e.id, over(e, 0) / (over(e, 0) - over(e, 1))]); return { body, rig: rig(body, chamber), chamber, stem: of('stem')[0], soil: SOIL, tips };
   }
-  return { plan, build };
+  return { plan, build, GROWING, BEATS };
 })();
 if (typeof module !== 'undefined') module.exports = Bloom;
