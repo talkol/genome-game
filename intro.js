@@ -153,15 +153,20 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   function target(clock) { let best = [0, 0], most = -9; for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const x = i * .055 - .04, y = j * .055 + .02, r = Math.hypot(x, y); if (r > .46) continue; const g = GROUND(x, y, clock), green = g.h > .03 ? Math.min(.1, g.h) * 4 + clamp((g.wet + g.h * .4) * 5, -.6, .4) - Math.max(0, g.h + g.wet * .1 - .085) * 9 : g.h * 6 - .8, v = green - r * .7 - Math.max(0, Math.abs(g.y) - .6) * 4; if (v > most) { most = v; best = [x, y]; } } return best; }
 
   // ---- the forest
-  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
+  // The files of the playground that the film needs: here, and in the two workers (land and mother). stamp.js in playground/tools reads these lists too, and says so if the film would no longer find what it needs
+  const NEED = {
+    page: ['kit', 'genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], land: ['kit', 'roam', 'senses', 'flora', 'biome'], mother: ['kit', 'genome', 'body', 'bloom'],
+    never: ['genetics', 'dna', 'change', 'picker', 'breeding', 'motor', 'player', 'powers', 'sheet', 'learning', 'fight', 'limp', 'arena', 'battle', 'detail', 'walk', 'prowl', 'womb', 'status', 'food', 'mother', 'settings', 'app']
+  }; // What stands in none of them is new in the playground. It is loaded as well, because the others may rest on it by now
+  const BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
   const place = new URL('playground/', document.baseURI).href; let list = null, getting = null, F = null;
-  // the playground's own page says which version of its files is the newest
-  const files = () => list ||= fetch(place).then(r => { if (!r.ok) throw Error('The playground did not answer.'); return r.text(); }).then(t => { const at = {}; for (const [, k, v = ''] of t.matchAll(/<script src="([\w-]+)\.js(\?v=\w+)?"/g)) at[k] = `${place}${k}.js${v}`; for (const k of NEED) at[k] ||= `${place}${k}.js`; return at; }).catch(e => { list = null; throw e; });
+  // the playground's own page says which files there are, in which order they have to come, and which version of them is the newest. files gives a function that tells the addresses for one of the lists above
+  const files = () => list ||= fetch(place).then(r => { if (!r.ok) throw Error('The playground did not answer.'); return r.text(); }).then(t => { const at = {}; for (const [, k, v = ''] of t.matchAll(/<script src="([\w-]+)\.js(\?v=\w+)?"/g)) at[k] = `${place}${k}.js${v}`; const all = Object.keys(at), known = Object.values(NEED).flat(); return what => { const last = Math.max(...NEED[what].map(k => all.indexOf(k))); return all.filter((k, i) => NEED[what].includes(k) || i < last && !known.includes(k)).map(k => at[k]); }; }).catch(e => { list = null; throw e; });
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = ok; s.onerror = () => no(Error(src + ' did not load')); document.head.append(s); });
   // the slow work, away from the page, so that the film does not stutter: the land as it is, the land as it was before anything fell there, and Mother's skin
   const WORK = () => {
     onmessage = e => {
-      const { what, files, look } = e.data; importScripts(...files); if (what === 'mother') { const b = { ...Bloom.build(look).body }; delete b.rig; for (const k in b) if (typeof b[k] === 'function') delete b[k]; return postMessage(b); }
+      const { what, files, look } = e.data; for (const f of files) try { importScripts(f); } catch (e) { console.warn(f, e); } /* a new one may not be made for a worker. If it was needed, what follows fails */ if (what === 'mother') { const b = { ...Bloom.build(look).body }; delete b.rig; for (const k in b) if (typeof b[k] === 'function') delete b[k]; return postMessage(b); }
       const plan = Biome.FOREST, M = plan.mother, both = new Map(), full = s => { if (!both.has(s)) both.set(s, { ...s, thin: Flora.light && s.name !== 'threads' ? Flora.light(s) : undefined }); return both.get(s); } /* thin: with fewer triangles, for shadows and for the view from high above */, food = land => plan.food.map((f, i) => { const [x, y] = Biome.closest(land, [f.x, f.y], .35), tree = f.kind === 'berry'; return { kind: f.kind, x, y, shape: full(Flora.get(tree ? 'fruit' : 'edible')), s: Biome.FOOD[f.kind].r / (tree ? .27 : .43), yaw: 1.7 * i, seed: i, tint: tree ? [.86, .17, .27] : [1, 1, 1] }; }) /* as in foods in trek.js */, give = ({ n, half, moss, water, sun, cover, things }) => ({ n, half, moss, water, sun, cover, things: things.map(t => ({ ...t, shape: full(t.shape || Flora.get(t.kind, t.i)) })) });
       const land = Biome.ground(plan); postMessage({ M, food: food(land), now: give(land), once: give(Biome.ground({ ...plan, mother: { ...M, foot: .01, circle: 0 }, thick: [...plan.thick, [M.x, M.y, M.circle + 1]] })) });
     };
@@ -186,11 +191,11 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     only(...keys) { for (const [k, T] of this.kept) if (!keys.includes(k)) { this.free(T); this.kept.delete(k); if (T === this.T) { this.T = null; this.W = this.H = 0; } } if (!keys.length) this.round++; }
   };
   async function prepare() {
-    const at = await files(); for (const k of NEED) { await script(at[k]); await rest(20); }
+    const at = await files(); for (const f of at('page')) { await script(f); await rest(20); }
     try { Trek.init({ calm: () => false }); } catch { } // the panel that it looks for does not exist here. Only how the forest looks is wanted (LOOK, AIR)
     const L = Trek.LOOK(), look = { ...L, bg: 0, bgA: L.groundCol.map(v => lerp(v, 1, .42)), ao: 0, dof: 0, vignette: Math.min(L.vignette, .12) }, url = URL.createObjectURL(new Blob([`(${WORK})()`], { type: 'text/javascript' }));
-    const ask = (what, names) => new Promise((ok, no) => { const w = new Worker(url); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = e => { w.terminate(); no(Error(what + ': ' + e.message)); }; w.postMessage({ what, files: names.map(k => at[k]), look }); });
-    const land = ask('land', ['roam', 'senses', 'flora', 'biome']), body = ask('mother', ['genome', 'body', 'bloom']); land.catch(() => { }); body.catch(() => { });
+    const ask = what => new Promise((ok, no) => { const w = new Worker(url); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = e => { w.terminate(); no(Error(what + ': ' + e.message)); }; w.postMessage({ what, files: at(what), look }); });
+    const land = ask('land'), body = ask('mother'); land.catch(() => { }); body.catch(() => { });
     const cv = $('land'); cv.width = cv.height = 8; const R = new (patient())(cv); await R.ready(); await R.more(); while (!tools(true)) await rest(60); if (!on) Title.early = tryOut;
     const { M, now, once, food } = await land; await rest(60); const skin = await body; await rest(60);
     const build = Body.build; let mum; Body.build = () => skin; try { mum = Bloom.build(look); } finally { Body.build = build; } // the skin comes from the worker, so what is left to do is quick
