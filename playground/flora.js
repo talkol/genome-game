@@ -121,6 +121,14 @@ const Flora = (() => {
   function fruit(seed) { // a small wild plum, with the dimple where it hung
     const m = mesh(), r = .3; turned(m, [0, 0, r * .92], [[0, -r * .95], [r * .5, -r * .84], [r * .87, -r * .45], [r, 0], [r * .9, r * .48], [r * .58, r * .82], [r * .22, r * .88], [0, r * .76]], [1, 1, 1], FRUIT, { around: 20, gloss: .8, rough: .03, seed }); bar(m, [[0, 0, r * 1.7], [.02, 0, r * 2], [.08, .02, r * 2.35]], .014, [.4, .3, .2], WOOD, { around: 5 }); return m.done('fruit');
   }
+  function nut(seed) { // an acorn that lies on its side, with its cup
+    const m = mesh(), r = .2; turned(m, [0, 0, 0], [[0, -r * 1.75], [r * .16, -r * 1.6], [r * .3, -r * 1.42], [r * .72, -r * 1.05], [r * .96, -r * .45], [r, .1 * r], [r * .94, r * .5]], t => mix([.52, .34, .18], [.8, .58, .32], t), FRUIT, { around: 16, gloss: .7, rough: .02, seed }); turned(m, [0, 0, 0], [[r * .9, r * .28], [r * 1.16, r * .34], [r * 1.14, r * .66], [r * .8, r * 1.02], [r * .3, r * 1.2], [r * .1, r * 1.24], [r * .08, r * 1.6], [0, r * 1.62]], [.44, .34, .22], WOOD, { around: 16, wide: .3, seed });
+    const { v } = m; for (let i = 0; i < v.length; i += STRIDE) { const [y, z, b, c] = [v[i + 1], v[i + 2], v[i + 5], v[i + 6]]; v[i + 1] = -z; v[i + 2] = y + r * 1.02; v[i + 5] = -c; v[i + 6] = b; } return m.done('nut');
+  }
+  function egg(seed) { const m = mesh(), r = .24; turned(m, [0, 0, r * .98], [[0, -r], [r * .42, -r * .92], [r * .8, -r * .62], [r, -r * .08], [r * .95, r * .4], [r * .74, r * .88], [r * .42, r * 1.24], [r * .16, r * 1.4], [0, r * 1.44]], [1, 1, 1], FRUIT, { around: 20, gloss: .45, rough: .015, seed }); return m.done('egg'); }
+  function bone(seed) { // long, thin in the middle, with two knobs at each end
+    const m = mesh(), long = .5, thick = t => .055 + .05 * Math.pow(Math.abs(2 * t - 1), 3), c = [.93, .89, .78], z = .1; bar(m, [0, .12, .3, .5, .7, .88, 1].map(t => [(2 * t - 1) * long, .05 * Math.sin(t * Math.PI), z]), thick, c, STEM, { around: 9, gloss: .2, ends: false }); for (const s of [-1, 1]) for (const e of [-1, 1]) lump(m, [s * (long + .02), e * .085, z], [.12, .1, .1], c, STEM, { rough: .06, seed: seed + s + 2 * e, rows: 8, around: 12, gloss: .2, low: -1 }); return m.done('bone');
+  }
   // a fallen log, from one end to the other along x. long and r in cells, so it is made for its place. Its ends are broken, moss grows on its back
   function log(seed, long, r) {
     const m = mesh(), R = dice(seed), N = Math.ceil(long * 2.2), A = 30, bow = .5 * (R() - .5), at = t => [(t - .5) * long, bow * Math.sin(t * Math.PI), r * .8], girth = (a, t) => 1 + .09 * (noise(Math.cos(a) * 2 + seed, Math.sin(a) * 2, t * long * .5) - .5) * 2 + .035 * Math.sin(a * 9 + 4 * noise(t * long * .6, a)) ;
@@ -148,7 +156,7 @@ const Flora = (() => {
   const SHAPES = {
     fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), tuft: [1, 2].map(s => () => tuft(s * 13)), cushion: [1, 2].map(s => () => cushion(s * 3)),
     boletes: [1, 2].map(s => () => mushrooms(s * 19, [.66, .4, .22], { many: 3 + s, size: .85, flat: .62 })), russet: [1, 2].map(s => () => mushrooms(s * 23, [.8, .42, .2], { many: 5, size: .5, flat: .38 })), bonnets: [1, 2].map(s => () => bonnets(s * 29)), brackets: [1, 2].map(s => () => brackets(s * 37)),
-    twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], bud: [1, 2].map(s => () => bud(s * 53))
+    twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], nut: [() => nut(3)], egg: [() => egg(5)], bone: [() => bone(7)], bud: [1, 2].map(s => () => bud(s * 53))
   }, made = new Map();
   function get(kind, i = 0) { const L = SHAPES[kind], k = kind + i % L.length; if (!made.has(k)) made.set(k, L[i % L.length]()); return made.get(k); } // worked out when it is first asked for
   return { STRIDE, SHAPES, get, log, root, threads, noise, dice };

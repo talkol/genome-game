@@ -11,8 +11,8 @@ class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
     this.shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shTex, 0); gl.drawBuffers([gl.NONE]);
   }
-  // the programs that only a biome needs. They are made when one is entered for the first time
-  async more(tell) { if (this.wild) return; const S = Shaders, f = S.fullVS, list = Object.entries({ flora: [S.floraVS, S.floraFS], floraShadow: [S.floraVS, S.floraShadowFS], shadeLand: [f, S.shadeLandFS], veil: [f, S.veilFS] }).filter(([k]) => !this.p[k]).map(([k, v]) => [k, this.prog(...v)]); this.jobs = list; await this.ready(tell); this.wild = true; }
+  // the programs that only a biome needs. They are made when one is entered for the first time. only: the names of a few of them, for a map that has no land of its own
+  async more(tell, only) { if (this.wild) return; const S = Shaders, f = S.fullVS, list = Object.entries({ flora: [S.floraVS, S.floraFS], floraShadow: [S.floraVS, S.floraShadowFS], shadeLand: [f, S.shadeLandFS], veil: [f, S.veilFS] }).filter(([k]) => !this.p[k] && (!only || only.includes(k))).map(([k, v]) => [k, this.prog(...v)]); this.jobs = list; await this.ready(tell); if (!only) this.wild = true; }
   // the fields of a biome's land as a picture: data holds n x n points with 4 values each, or 2 if pair is set
   field(t, data, n, pair) {
     const gl = this.gl, [int, fmt] = pair ? [gl.RG8, gl.RG] : [gl.RGBA8, gl.RGBA]; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); if (!t) { t = this.tex(n, n, int, fmt, gl.UNSIGNED_BYTE, gl.LINEAR); } gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, fmt, gl.UNSIGNED_BYTE, data); return t;
