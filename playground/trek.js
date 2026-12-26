@@ -52,7 +52,7 @@ const Trek = (() => {
       learned(a, k) { a.me = k === a.r ? free : self(a.r, k, a.f); if (B.me === a) { const { x, y, dir } = a.c; led(a, [x, y, dir]); } },
       out(a, born) { Promise.resolve().then(sync); if (a) return led(a, born ? null : [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, all: B.folk, order: {}, tapped: null }); Biome.nobody(B.w); },
       carries() { const { me: c, belly } = B.w; return { room: c.room, load: mix.map(v => v * belly), menu: Object.values(Biome.FOOD).filter(f => Biome.able(c, f)).map(f => f.name) }; }, state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,
-      host: () => host(B), say: t => say(t, 6), shown(a, dt) { const to = B.mode === 'world' || a.t < 3.4 ? 1 : Biome.spied(B.w, a.c); return a.clear = dt && a.clear !== undefined ? a.clear + (to - a.clear) * (1 - Math.exp(-dt * 3)) : to; }
+      host: () => host(B), say: t => say(t, 6), shown(a, dt) { const to = B.mode === 'world' || a.rich /* Mother has it */ || a.t < 3.4 ? 1 : Biome.spied(B.w, a.c); return a.clear = dt && a.clear !== undefined ? a.clear + (to - a.clear) * (1 - Math.exp(-dt * 3)) : to; }
     };
   }
   const tune = b => { Biome.level(b.w, Settings.level); b.mode = Settings.view; Womb.change(Mother.store, 'back', b.w.level.back ?? Womb.plain().back); }; // what is chosen in the settings
@@ -103,8 +103,8 @@ const Trek = (() => {
     const b = B, w = b.w, M = plan.mother, me = $('pw-me'), whose = `Status of ${b.me ? 'your creature' : 'Mother'}`, dead = !!(w.over && b.me); if (me.hidden !== dead) me.hidden = dead; if (me.getAttribute('aria-label') !== whose) me.setAttribute('aria-label', whose); if (b.words && b.time > b.words.till) say(null);
     if (!b.me) { const [who, t] = Mother.waits(); if (!b.hushed && (!b.words && t || b.words && b.words.waits && b.words.t !== t)) { say(t, 0, who); if (b.words) b.words.waits = true; } return; } if (b.words && b.words.waits) say(null); // nobody is out: how the next one is growing, or how to get one
     if (dead) {
-      const { first } = b.home, same = b.r === first, { why } = w.over; if (!b.end) { b.end = b.time + (w.over.by ? 2.4 : 3); b.order.go = null; say(`${why === 'dry' ? 'The sun has dried it out.' : why === 'hungry' ? 'It has starved.' : `A ${why} has eaten it.`} Mother grows ${same ? 'another one' : `a ${first.name.toLowerCase()}`}.`, 6.5); return; } if (b.time <= b.end) return;
-      b.end = 0; app.veil(900, () => paint(0)); if (same) { Biome.again(w); b.born = BORN; b.dry = 0; b.me.lost = 0; } else { Mother.bear(first.id); Biome.calm(w); } b.at = [M.x, M.y - .6]; for (const a of b.all) a.seen = +(a === b.me); return;
+      const { why } = w.over; if (!b.end) { b.end = b.time + (w.over.by ? 2.4 : 3); b.order.go = null; say(why === 'dry' ? 'The sun has dried it out.' : why === 'hungry' ? 'It has starved.' : `A ${why} has eaten it.`, 4.5); return; } if (b.time <= b.end) return;
+      b.end = 0; app.veil(900, () => paint(0)); Mother.perish(); Biome.calm(w); b.at = [M.x, M.y - .6]; for (const a of b.all) a.seen = 0; return; // the view goes to Mother, and the player chooses what she grows next
     }
     const home = Math.hypot(w.me.x - M.x, w.me.y - M.y); if (!w.said.out && b.mode === 'senses' && home > M.circle + .8) { w.said.out = true; say(w.senses.eye ? 'Mother sees as far as her roots reach. Out here you have only the senses of your creature.' : 'Mother sees as far as her roots reach. Out here you have only smell and touch.', 8); } if (!w.said.dry && w.water < .72 && w.sun > .5) { w.said.dry = true; say('The sun dries it out.', 6); }
   }

@@ -158,9 +158,8 @@ const Biome = (() => {
   const birth = w => { const M = w.plan.mother; return closest(w.land, [M.x + 1.7, M.y - M.foot - 2], .4); }; // where the free creature starts: in front of Mother
   const facing = w => Math.atan2(w.plan.food[0].y - w.me.y, w.plan.food[0].x - w.me.x) - .35; // it looks towards the first berry
   const fresh = w => { w.water = 1; w.energy = w.fasts || !w.level.needs ? 1 : w.plan.young; w.belly = 0; w.me.room = fits(w); w.me.meal = w.me.full = w.me.sent = null; Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry */ w.over = null; w.puffs = w.puffs.filter(p => !p.by.lead); }; // a life begins
-  // nobody is out: the last one has been absorbed or abandoned, and the next one is not grown yet. Mother still sees what is around her
+  // nobody is out: the last one has died, or has been absorbed or abandoned, and the next one is not grown yet. Mother still sees what is around her
   const NONE = 'nobody', nobody = w => { w.over = { why: NONE, t: w.t }; w.senses = {}; w.belly = 0; w.me.v = 0; w.me.goal = w.me.path = w.me.meal = w.me.act = null; w.puffs = w.puffs.filter(p => !p.by.lead); return w; }, empty = w => !!w.over && w.over.why === NONE;
-  function again(w) { const c = w.me; Object.assign(c, { v: 0, w: 0, goal: null, path: null, act: null, alt: 0, still: 0 }); [c.x, c.y] = birth(w); c.dir = facing(w); fresh(w); calm(w); } // the same creature once more
   function calm(w) { for (const o of w.wild) { o.shown = 0; o.alert = 0; o.leap = null; o.air = false; o.act = null; o.alt = 0; [o.x, o.y] = o.home; o.goal = null; o.path = null; } } // everyone is back home
 
   // ---- what the creatures of the place do. Each returns true if it saw to its own movement in this moment
@@ -232,6 +231,6 @@ const Biome = (() => {
   function bodies(a, b) { let best = 1e9; const A = Ro.head(a), B = Ro.head(b); for (const s of [-.4, -.2, 0, .2, .4]) for (const t of [-.4, -.2, 0, .2, .4]) best = Math.min(best, far(a.x + Math.cos(A) * s * a.size - b.x - Math.cos(B) * t * b.size, a.y + Math.sin(A) * s * a.size - b.y - Math.sin(B) * t * b.size)); return best - .1 * (a.size + b.size); }
   const how = w => w.water > .5 ? 0 : 1 - w.water * 2, thin = w => clamp(1 - w.energy / .5, 0, 1); // how dry its skin looks, and how thin it has become, 0 to 1
 
-  return { ALL, LEVELS, level, able, FOREST, FINE, KNOW, ground, start, being, lead, nobody, empty, birth, again, calm, step, seen, sight, at, lit, deep, leak, how, thin, wants, spied, FOOD, way, clear, closest, wide, bodies, rim, LAND };
+  return { ALL, LEVELS, level, able, FOREST, FINE, KNOW, ground, start, being, lead, nobody, empty, birth, calm, step, seen, sight, at, lit, deep, leak, how, thin, wants, spied, FOOD, way, clear, closest, wide, bodies, rim, LAND };
 })();
 if (typeof module !== 'undefined') module.exports = Biome;
