@@ -1,7 +1,7 @@
 // Mother's body, designed by hand. She is not a creature: she has no DNA, is in no library, and cannot be bred, hurt or fought. She is rooted in one place, half sunk into the ground, and never leaves it.
 // The words below only borrow the notation that creatures are written in, because the same builder can then make her skin, and every drawing style fits her too. No interface; also runs in Node.
 const Bloom = (() => {
-  const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js'), Bo = typeof Body !== 'undefined' ? Body : require('./body.js');
+  const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js'), Bo = typeof Body !== 'undefined' ? Body : require('./body.js'), { moved } = typeof Kit !== 'undefined' ? Kit : require('./kit.js');
   const seg = (id, long, wide, high, rest, skin, tissue, joint) => `seg ${id}\n  shape len ${long} w ${wide}${high ? ' h ' + high : ''}\n  tissue ${tissue}\n  joint ${joint}${rest ? ' rest ' + rest : ''}\n  skin ${skin}`;
   const blade = skin => (id, long, wide, high, bend) => seg(id, long, wide, high, bend ? `${bend} 0 0` : '', skin, 'muscle 0.3 cavity 0.05 wall 0.65 turgor 0.2', 'flex -20..20 swing -10..10'), leaf = blade('leaf'), petal = blade('inner'); // a flat piece. bend: over towards the middle, or away from it if negative
   const root = (id, long, wide, bend = 0, side = 0) => seg(id, long, wide, '', bend || side ? `${side} ${bend} 0` : '', 'bark', 'muscle 0.3 cavity 0.2 wall 0.5', 'flex -6..6 swing -6..6'); // bend: down, or up if negative. side: to one side
@@ -69,7 +69,7 @@ const Bloom = (() => {
         const F = e.F, G = mul(R[i], mul([F[0] * z[0], F[1] * z[0], F[2] * z[0], F[3] * z[1], F[4] * z[1], F[5] * z[1], F[6] * z[2], F[7] * z[2], F[8] * z[2]], flip(F))), h = Gn.app(G, e.p), o = 12 * i; out.set([G[0], G[3], G[6], at[i][0] - h[0], G[1], G[4], G[7], at[i][1] - h[1], G[2], G[5], G[8], at[i][2] - h[2]], o);
       } return out;
     }
-    const tip = (i, f) => { const e = els[i], o = 12 * i, x = [0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * f); return [0, 1, 2].map(k => out[o + 4 * k] * x[0] + out[o + 4 * k + 1] * x[1] + out[o + 4 * k + 2] * x[2] + out[o + 4 * k + 3]); }; // where a point of a part is in the last pose
+    const tip = (i, f) => { const e = els[i], o = 12 * i, x = [0, 1, 2].map(k => e.p[k] + (e.q[k] - e.p[k]) * f); return moved(out, o, x); }; // where a point of a part is in the last pose
     return { pose, tip, count: els.length };
   }
   // her body for a drawing style. chamber: the segment that is her chamber, stem: the one she rises from, soil: how high the land lies there, tips: where her roots go into it, as [segment, how far along]

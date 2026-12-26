@@ -1,6 +1,6 @@
 // Interface: library, genome text, camera, styles and settings.
 (() => {
-  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+  const { $, el, radios, tabs, add, dot, cross, unit } = Kit;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 820px)');
   const S = { id: 'c-reedwalker', look: 'plate', over: {}, custom: null, quality: 'auto', left: false, breed: false, learn: false, battle: false, senses: false, mother: false, right: false, dna: false };
   let DATA = [], R = null, cur = null, dev = null, builtFor = '', cam = { yaw: -.5, pitch: .14, zoom: 1, px: 0, py: 0 }, fit = null, dirty = true, busy = false, floor = 1, still = calm.matches, tone = { land: 0, water: 0, air: 0 }, loose = null;
@@ -41,15 +41,11 @@
     const s = el('select', { id: 's-q' }, ...[['auto', 'Automatic'], ['fine', 'Finest'], ['mid', 'Balanced'], ['fast', 'Fastest']].map(([v, t]) => el('option', { value: v, textContent: t }))); s.onchange = () => { S.quality = s.value; auto = 1; touch(); }; rows.push(() => { s.value = S.quality; });
     $('groups').append(el('details', {}, el('summary', { textContent: 'Speed' }), el('div', { className: 'row' }, el('label', { htmlFor: 's-q', textContent: 'Resolution' }), s)));
   }
-  function buildChips() {
-    const box = $('chips'); Looks.list.forEach(l => { const b = el('button', { textContent: l.name }); b.setAttribute('role', 'radio'); b.dataset.k = l.id; b.onclick = () => setLook(l.id); box.append(b); });
-    box.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = Looks.list.length, i = (Looks.list.findIndex(l => l.id === S.look) + d + n) % n; setLook(Looks.list[i].id); box.children[i].focus(); };
-  }
   function setLook(id) { S.look = id; S.over = {}; if (cur) rebuildSoon(); touch(); syncLook(true); }
   function syncLook(scroll) {
     const l = look(), n = Object.keys(S.over).length; $('look-name').textContent = l.name + (n ? ', adjusted' : ''); $('look-note').textContent = l.note; $('reset').disabled = !n; $('look-json').hidden = true;
     const bg = val('bg'); $('stage').dataset.ui = bg === 2 ? 'dark' : l.v.ui === 'dark' && (bg === 2 || bg === 3 || S.look !== 'xray') ? 'dark' : 'light'; sea();
-    for (const b of $('chips').children) { const on = b.dataset.k === S.look; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && scroll) { const c = $('chips'); c.scrollTo({ left: b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); } }
+    const c = $('chips'); radios(c, Looks.list.map(l => [l.id, l.name]), S.look, setLook); if (scroll) { const b = c.querySelector('[aria-checked=true]'); c.scrollTo({ left: b.offsetLeft - c.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); }
     rows.forEach(f => f());
   }
   const copy = async (text, btn, fail) => { const t = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = t; }, 1600); } catch { fail(); } };
@@ -58,14 +54,14 @@
   const find = id => id === 'custom' ? S.custom : DATA.find(d => d.id === id) || Breeding.find(id);
   const MARK = (document.querySelector('script[src^="app.js?"]')?.getAttribute('src') || '').slice(6), fresh = f => f + MARK; // a published copy asks for its files with a mark that changes with every version (tools/stamp.js)
   const thumb = r => { if (r.img) return `background-image:url(${r.img});background-size:cover`; const i = DATA.indexOf(r), c = i % 8, n = Math.ceil(DATA.length / 8); return i < 0 ? '' : `background-image:url(${fresh('thumbs.jpg')});background-position:${c / 7 * 100}% ${n > 1 ? (i >> 3) / (n - 1) * 100 : 0}%`; };
-  function fill(box, q, now, pick, note, own) { // note: a word on each, if there is one. own: another library than this one, without headings (mother.js)
-    const g = new Map(); q = q.trim().toLowerCase(); box.textContent = '';
+  function fill(box, find, now, pick, note, own) { // find: where one can type a part of a name. note: a word on each, if there is one. own: another library than this one, without headings, and without the search as long as it is small (mother.js)
+    if (own) find.hidden = own.length < 9; const g = new Map(), q = find.hidden ? '' : find.value.trim().toLowerCase(); box.textContent = '';
     for (const d of own || [...Breeding.shelf, ...DATA, ...Breeding.list.filter(d => !d.gen)]) { // what was bred and saved comes first, then the library, then what was pasted. All that was bred is in the family tree
       const t = own ? '' : d.group || (d.gen ? 'Bred by you' : 'Pasted by you'); if (q && !(d.name + ' ' + t + ' ' + d.blurb).toLowerCase().includes(q)) continue; if (!g.has(t)) g.set(t, []); g.get(t).push(d); }
     for (const [t, items] of g) box.append(...(t ? [el('h3', { textContent: t })] : []), el('ul', {}, ...items.map(d => { const im = el('i', { className: 'th' }); im.style.cssText = thumb(d); const b = el('button', {}, im, el('span', { textContent: d.name })); if (note) b.append(el('small', {}, ...[note(d)].flat())); b.dataset.id = d.id; if (d.id === now) b.setAttribute('aria-current', 'true'); b.onclick = () => pick(d.id); return el('li', {}, b); })));
     if (!g.size) box.append(el('p', { textContent: 'No creature matches that.' }));
   }
-  const buildList = () => fill($('list'), $('find').value, S.id, id => show(id));
+  const buildList = () => fill($('list'), $('find'), S.id, id => show(id));
   const wait = () => new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
   const say = t => { $('load').textContent = t; $('load').hidden = !t; };
   const msg = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
@@ -119,7 +115,7 @@
   const sea = () => { const s = $('stage').dataset, v = tone.water < .5 ? val('bg') === 4 ? 'grass' : '' : val('bg') === 0 ? 'pale' : 'deep'; if (s.sea !== v) s.sea = v; }; // the caption has to be read on dark water and on grass too
   function rested() { act = null; bud = null; eye = null; tone = { land: 0, water: 0, air: 0 }; sea(); wall = 0; gone = [0, 0]; floor = cur && cur.float ? 0 : 1; const g = $('fx').getContext('2d'); g.clearRect(0, 0, $('fx').width, $('fx').height); }
   function tilt(f) { // climbing is walking on a floor that has been turned upright, with its back away from the camera
-    if (f < .002) return null; const y = defView()[0], a0 = Math.atan2(-Math.cos(y), Math.sin(y)), a = [a0 + .95, a0 - .95].sort((p, q) => Math.cos(q) - Math.cos(p))[0], n = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, X = n([1 - f, 0, -f]), z = [Math.cos(a) * f, Math.sin(a) * f, 1 - f], d = X[0] * z[0] + X[1] * z[1] + X[2] * z[2], Z = n(z.map((v, i) => v - d * X[i])), Y = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]]; return [0, 1, 2].map(i => [X[i], Y[i], Z[i]]);
+    if (f < .002) return null; const y = defView()[0], a0 = Math.atan2(-Math.cos(y), Math.sin(y)), a = [a0 + .95, a0 - .95].sort((p, q) => Math.cos(q) - Math.cos(p))[0], X = unit([1 - f, 0, -f]), z = [Math.cos(a) * f, Math.sin(a) * f, 1 - f], Z = unit(add(z, X, -dot(X, z))), Y = cross(Z, X); return [0, 1, 2].map(i => [X[i], Y[i], Z[i]]);
   }
   const posed = (c, s, w, loose) => ({ ...s, w, size: c.size, shell: c.tuck, loose });
   function frameMove() { // look through the whole move once to see how much room it takes
@@ -263,7 +259,6 @@
     document.addEventListener('pointerdown', e => { if (!$('menu').hidden && !e.target.closest('#menu,#b-menu')) menu(false); });
   }
   function describe(text) { const G = Genome.parse(text), d = Genome.develop(G, {}); return { name: String(G.name || 'Unnamed').replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase()), blurb: `${d.els.length} segments, ${d.panels.length} membranes, ${d.orgs.length} organs.`, text, float: d.chains.some(c => c.host && c.side !== 'mid') ? 0 : 1, notes: d.notes, size: d.els.length }; }
-  function tab(which) { for (const k of ['lib', 'paste']) { const on = k === which; $('tab-' + k).setAttribute('aria-selected', on); $('tab-' + k).tabIndex = on ? 0 : -1; $('pane-' + k).hidden = !on; } }
   function growText(watch) {
     const text = $('text').value; if (!text.trim()) { msg('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); return; }
     try {
@@ -271,16 +266,17 @@
       show(hit ? hit.id : 'custom', true, watch === true); msg(['Grown: ' + size + ' segments.', ...notes].join(' '));
     } catch (e) { msg(e.message, true); }
   }
+  let tab = () => { }; // Library or Paste in the panel with the creatures, see wire
   function wire() {
     for (const [k] of MENU) Sheet.attach(pane(k), [...pane(k).querySelectorAll('.head,.picker>.sub,.picker>.tabs')], { when: () => phone.matches, top: () => $('top').getBoundingClientRect().bottom + 8 }); new ResizeObserver(Sheet.resized).observe($('app'));
     document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { panel(b.dataset.close, false); $('b-menu').focus(); }; });
     $('b-prev').onclick = () => step(-1); $('b-next').onclick = () => step(1); $('b-cmp').onclick = compare; $('b-dna').onclick = () => { if (cur && fit) showDna(!S.dna); }; $('cmp-x').onclick = () => { closeCmp(); $('b-cmp').focus(); };
-    $('tab-lib').onclick = () => tab('lib'); $('tab-paste').onclick = () => tab('paste'); $('tab-lib').parentNode.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const k = $('pane-lib').hidden ? 'lib' : 'paste'; tab(k); $('tab-' + k).focus(); } };
+    tab = tabs(['lib', 'paste'].map(k => [k, $('tab-' + k), $('pane-' + k)]), k => tab(k));
     $('find').oninput = buildList; $('grow').onclick = () => growText(true); $('clear').onclick = () => { $('text').value = ''; msg(''); $('text').focus(); }; $('text').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) growText(true); };
     $('text').addEventListener('paste', () => setTimeout(growText, 0));
     $('copy-genome').onclick = e => copy($('text').value, e.currentTarget, () => { $('text').select(); msg('Copying is blocked here. The text is selected, so you can copy it yourself.'); });
     $('reset').onclick = () => setLook(S.look); $('copy-look').onclick = e => { const j = JSON.stringify({ style: look().name, changes: S.over }, null, 1); copy(j, e.currentTarget, () => { const t = $('look-json'); t.hidden = false; t.value = j; t.select(); }); };
-    Change.listen($('app')); $('app').addEventListener('click', e => { const box = film() ? dna.seen > 1.2 && e.target !== $('fm-next') && $('fm-row') : e.target.closest('#born-sum'); if (box && Change.tap(box, e)) return; /* an icon says what it is, and the picture stays */ next(); }); addEventListener('keydown', e => { if (film()) { if (dna.seen && /^(Escape|Enter| )$/.test(e.key)) { e.preventDefault(); next(); } return; } if (e.key === 'Escape' && !(guest && !guest.name) && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (S.breed && Breeding.back()); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
+    Change.listen($('app')); $('app').addEventListener('click', e => { const box = film() ? dna.seen > 1.2 && e.target !== $('fm-next') && $('fm-row') : e.target.closest('[data-says]'); if (box && Change.tap(box, e)) return; /* an icon says what it is, and the picture stays */ next(); }); addEventListener('keydown', e => { if (film()) { if (dna.seen && /^(Escape|Enter| )$/.test(e.key)) { e.preventDefault(); next(); } return; } if (e.key === 'Escape' && !(guest && !guest.name) && !document.querySelector('dialog[open]')) { if (!$('menu').hidden) { menu(false); $('b-menu').focus(); } else if (!$('cmp').hidden) closeCmp(); else if (!$('fam-full').hidden) Breeding.full(false); else if (S.breed && Breeding.back()); else if (phone.matches) MENU.forEach(m => panel(m[0], false)); } });
     addEventListener('hashchange', () => { const id = location.hash.slice(1); if (!guest && !film() && id !== S.id && DATA.some(d => d.id === id)) show(id); });
     calm.addEventListener('change', () => { still = calm.matches; touch(); syncLook(); }); new ResizeObserver(() => { if ($('cmp').hidden) { size(); touch(); } }).observe($('stage')); input();
   }
@@ -294,22 +290,19 @@
     if (s) { for (const k of ['id', 'look', 'custom', 'quality']) if (s[k]) S[k] = s[k]; if (s.over && typeof s.over === 'object') S.over = Object.fromEntries(Object.entries(s.over).filter(([k, v]) => k in Looks.base && typeof v === 'number')); S.look = look().id; }
     try { const r = await fetch(fresh('genomes.json')); if (!r.ok) throw 0; DATA = await r.json(); } catch { say('The creature library did not load. Reload the page to try again.'); return; }
     const h = location.hash.slice(1); if (h && DATA.some(d => d.id === h)) S.id = h; buildMenu();
-    Picker.init({ thumb, fill, all: () => [...DATA, ...Breeding.list], adopt });
-    Breeding.init({ library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, show, snap, thumb, plain, touch, wait, birth, refresh: buildList, calm: () => still }, s && s.kin);
+    // what the panels and the maps get from here. leave: each of them back to its own panel
+    const hub = { library: id => DATA.find(d => d.id === id), all: () => DATA, current: () => S.id, record: () => cur, find: id => find(id), adopt, show, snap, thumb, plain, fill, fresh, refresh: buildList, copy, play, stop, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), birth, cut: () => { if (film()) cut(); }, enter, leave, host, room, layer, draw: drawCast, veil, touch, wait, calm: () => still, get pinched() { return pts.size > 1; },
+      ready: () => !!(R && R.body && fit && !$('stage').hasAttribute('aria-busy')), dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } }, from = k => Object.defineProperty(Object.create(hub), 'leave', { value: () => leave(k) });
+    Picker.init(hub); Breeding.init(hub, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker'; const roomy = !phone.matches, before = ['breed', 'learn', 'battle', 'senses', 'mother', 'right'].filter(k => s && s[k] && roomy); if (before.some(k => USES.includes(k))) own();
-    Learning.init({ current: () => cur, show, fresh, play, stop, copy, pause: on => { if (act) { act.paused = on; touch(); } }, paused: () => !!(act && act.paused), calm: () => still });
-    Battle.init({ current: () => S.id, find: id => find(id), plain, enter, leave, layer, draw: drawCast, touch, wait, calm: () => still, base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } });
-    Prowl.init({ get pinched() { return pts.size > 1; }, record: () => cur, show, find: id => find(id), plain, enter, leave: () => leave('senses'), layer, draw: drawCast, veil, touch, wait, fresh, calm: () => still, dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8 }), get cam() { return cam; }, get renderer() { return R; } });
-    Trek.init({ get pinched() { return pts.size > 1; }, find: id => find(id), snap, plain, enter, leave: () => leave('biomes'), layer, draw: drawCast, veil, touch, wait, fresh, calm: () => still, dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8 }), get cam() { return cam; }, get renderer() { return R; } });
-    Status.init({ veil, enter, calm: () => still, get cam() { return cam; }, get renderer() { return R; } });
-    Mother.init({ get pinched() { return pts.size > 1; }, dots: () => ratio() * Math.min(1, fineness(-1)), find: id => find(id), fill, thumb, plain, snap, fresh, birth, cut: () => { if (film()) cut(); }, enter, host, room, leave: () => leave('mother'), layer, draw: drawCast, veil, wait, calm: () => still, ready: () => !!(R && R.body && fit && !$('stage').hasAttribute('aria-busy')), base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } }, s && s.mom); Breeding.tidy();
-    buildSettings(); buildChips(); buildList(); wire(); if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); for (const k of before) panel(k, true); syncLook(true);
+    Learning.init(hub); Battle.init(hub); Walk.init(hub); Status.init(hub); Prowl.init(from('senses')); Trek.init(from('biomes')); Mother.init(from('mother'), s && s.mom); Breeding.tidy();
+    buildSettings(); buildList(); wire(); if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); for (const k of before) panel(k, true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); if (film() && !dna.seen) dna.end(); say('The graphics driver paused. Restoring'); }); $('view').addEventListener('webglcontextrestored', async () => { try { await boot(); grow(); if (guest) guest.restore(); say(''); } catch (e) { say(e.message.slice(0, 300)); } });
     size(); const back = kept && kept.cam && kept.id === S.id ? kept.cam : null; await show(S.id); if (back) { Object.assign(cam, back); touch(); } if (kept && typeof kept.draft === 'string' && kept.draft) $('text').value = kept.draft; requestAnimationFrame(frame); redraw();
   }
-  window.viewer = { S, show, setLook, state, snap, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy') && !film()); }, get dna() { return dna; }, birth, get q() { return auto; }, touch, play, stop, get act() { return act; }, get bud() { return bud; } };
+  window.viewer = { S, show, setLook, state, snap, get cam() { return cam; }, get ready() { return !!(R && R.body && $('load').hidden && !$('stage').hasAttribute('aria-busy') && !film()); }, get dna() { return dna; }, birth, get q() { return auto; }, touch, play, stop, spot: p => R.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen */, get act() { return act; }, get bud() { return bud; } };
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ ...state(), kin: Breeding.state(), mom: Mother.state(), draft: $('text').value }));
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 })();

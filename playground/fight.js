@@ -1,7 +1,7 @@
 // The rules of a battle: who strikes first, whether an attack lands, what it does, what it costs, and how the computer chooses.
 // It works from what the learning engine found out (see motor.js) and draws nothing. Also runs in Node. All chances come from the function handed in as rnd.
 const Fight = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lg = Math.log10;
+  const { clamp } = typeof module !== 'undefined' ? require('./kit.js') : Kit, lg = Math.log10;
   // Points grow with the body: one of 1 kg has 150 health, and one 16 times as heavy has twice that. Everything below is worked out in hundredths of what is normal for a body of that size, and turned into points at the end
   const size = b => 1.5 * Math.pow(b.mass, .25), full = b => ({ health: Math.round(100 * size(b)), energy: Math.round(100 * size(b) * (b.stamina || 1)) });
   const REST = 34, IDLE = 10, REFILL = 20, GLAND = 40, SILK = 100; // energy back after every turn, more for a creature that did nothing, gland back after every turn, gland spent by one use, and by a snare: it takes all the silk there is, so nobody is tied up for good

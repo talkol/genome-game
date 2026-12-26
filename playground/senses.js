@@ -3,7 +3,7 @@
 // Every sense organ has the same three values in its genome. range: how far it works. acuity: how exact it is. field: how much of the circle around the head it covers.
 // Distances are in cells of the map. Angles are in radians, seen from above, with 0 where the head points.
 const Senses = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+  const { TAU, clamp, lerp, soft, near } = typeof module !== 'undefined' ? require('./kit.js') : Kit;
   const KINDS = ['eye', 'ear', 'chemo', 'vibro', 'electro', 'touch'], NAME = { eye: 'Sight', ear: 'Hearing', chemo: 'Smell', vibro: 'Vibration', electro: 'Electric sense', touch: 'Touch' };
   // how far a range reaches. Electric fields fade quickly, and touch begins at the skin
   const cells = (kind, range) => kind === 'touch' ? .4 + 3 * range : (2 + 38 * Math.pow(range, 1.5)) * (kind === 'electro' ? .4 : 1);

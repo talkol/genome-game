@@ -4,7 +4,7 @@
 // Everyone lives on the ground. Who can fly crosses from one place to another and lands there, nobody stays in the air.
 // No drawing here, that is prowl.js. Also runs in Node. x is to the right, y away from the camera, lengths are in cells, angles in radians.
 const Roam = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI * 2, near = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; }, HALF = 50; // the map is twice as wide
+  const { TAU, clamp, near } = typeof module !== 'undefined' ? require('./kit.js') : Kit, HALF = 50; // the map is twice as wide
   // Sizes and speeds are pressed together: a Tyrannosaurus is 200 times as long as a frog, and here only 8 times. The senses still work with the true weights and loudness
   const drawn = metres => 1.9 * Math.pow(metres, .4), pace = speed => 1.1 * Math.pow(Math.max(speed, 1e-3), .35);
   const wave = (t, s) => Math.sin(t * .53 + s * 7.3) * .6 + Math.sin(t * .31 + s * 3.1) * .4; // a slow wander between -1 and 1
@@ -112,6 +112,16 @@ const Roam = (() => {
     const on = c.v > .08 || m && m.clip.place === 'water'; c.w = clamp(c.w + (on ? dt : -dt) / .3, 0, 1); c.alt += ((c.low || 0) + (m && m.clip.place === 'water' ? .3 * c.size : 0) - c.alt) * (1 - Math.exp(-dt * 3));
     if (!m) return; const turns = clamp(c.v / stride(c, m), m.clip.place === 'water' ? .7 : 0, 2.6); c.rate = turns * m.clip.seconds; c.clock += c.rate * dt; c.beat += turns * dt; // rounds of the clip, and its own time
   }
+  // eating. How a creature goes about it is what it has learned (dine in motor.js), and c.meal is what goes on at the moment: { food: the piece, with left: how much there still is of it, t: seconds, off: how far it has turned its head for it, had: it has swallowed it }
+  const PLAIN = { seconds: 1.4, fx: { grab: .4, gone: .6, stay: 1, r: 0 } }; // for who has learned nothing
+  // what it needs to know for that on a map. m: the move, or nothing, body: its body (body.js), drawn k times as large. at: where the food lies then, ahead of its middle and to its left, up: how high its mouth stays above the ground, as a swimmer's does
+  function table(m, { center: o, ground }, k, size) { const clip = m ? m.clip : PLAIN, f = clip.fx.at; return { m: m && { clip }, clip, at: f ? [(o[0] - f[0]) * k, (o[1] - f[1]) * k] : [.5 * size, 0], up: f ? Math.max(0, f[2] - ground - clip.fx.r) * k : 0 }; }
+  const stand = ([ahead, left], { x, y }, r, h) => { const d = ahead + .7 * r; return [x - Math.cos(h) * d + Math.sin(h) * left, y - Math.sin(h) * d - Math.cos(h) * left]; }; // where it has to be, facing h, so that food of the radius r lies at its mouth
+  function chew(c, clip, dt, swallow) { // a moment of a meal. swallow(): the last of it has gone down. Says whether it is over
+    const m = c.meal, { fx } = clip, u = Math.min(1, (m.t += dt) / clip.seconds); c.v = 0; c.w = clamp(c.w + dt / .25, 0, 1); c.clock = .999 * u * clip.seconds; c.alt += ((c.low || 0) - c.alt) * (1 - Math.exp(-dt * 3));
+    if (!m.had) { m.food.left = fx.eaten ? 1 - fx.eaten.filter(t => u >= t).length / fx.eaten.length : 1 - clamp((u - fx.grab) / (fx.gone - fx.grab), 0, 1); if (u >= fx.gone) { m.had = true; m.food.left = 0; swallow(); } } if (u >= 1) rise(c); return u >= 1;
+  }
+  function rise(c) { const m = c.meal; if (!m) return; if (!m.had) m.food.left = 1; c.meal = c.act = null; c.w = .3; c.clock = 0; c.dir = near(c.dir + m.off); } // it gets up, maybe before the end. What it has not swallowed stays there
   function towards(w, c, goal) { // one of the others flies as far as it can on its way, and rests there
     const d = Math.hypot(goal[0] - c.x, goal[1] - c.y), k = Math.min(1, .95 * far(c) / d), p = reach(w, c, [c.x + (goal[0] - c.x) * k, c.y + (goal[1] - c.y) * k]); return crossing(w, c, p) && p;
   }
@@ -145,6 +155,6 @@ const Roam = (() => {
     w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : sneaks(w.me) ? .8 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, going quietly takes a fifth of it, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, table, stand, chew, rise, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;

@@ -2,12 +2,12 @@
 // It only makes the shapes. Where they stand is in biome.js, how they are drawn in renderer.js (flora) and in floraVS and floraFS of shaders.js. No interface, also runs in Node.
 // A shape stands on the origin with z up. Lengths are in cells for a thing of the size 1.
 const Flora = (() => {
-  const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => mul(a, 1 / (Math.hypot(...a) || 1)), mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
-  function dice(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const { TAU, clamp, lerp, soft, ease, curve: cat, random, add, sub, times: mul, dot, cross, unit } = typeof module !== 'undefined' ? require('./kit.js') : Kit;
+  const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
+  const dice = seed => random(seed >>> 0 || 1);
   // a smooth random value in space, from 0 to 1
   const hash = (x, y, z) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
-  function noise(x, y, z = 0) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), s = t => t * t * (3 - 2 * t), u = s(x - X), v = s(y - Y), w = s(z - Z), f = (i, j, k) => hash(X + i, Y + j, Z + k); return lerp(lerp(lerp(f(0, 0, 0), f(1, 0, 0), u), lerp(f(0, 1, 0), f(1, 1, 0), u), v), lerp(lerp(f(0, 0, 1), f(1, 0, 1), u), lerp(f(0, 1, 1), f(1, 1, 1), u), v), w); }
+  function noise(x, y, z = 0) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), u = ease(x - X), v = ease(y - Y), w = ease(z - Z), f = (i, j, k) => hash(X + i, Y + j, Z + k); return lerp(lerp(lerp(f(0, 0, 0), f(1, 0, 0), u), lerp(f(0, 1, 0), f(1, 1, 0), u), v), lerp(lerp(f(0, 0, 1), f(1, 0, 1), u), lerp(f(0, 1, 1), f(1, 1, 1), u), v), w); }
 
   // what a surface is, so that the shader can draw its veins, bark, gills or grain
   const LEAF = 0, WOOD = 1, CAP = 2, STONE = 3, MOSS = 4, FRUIT = 5, STEM = 6, BUD = 7, CUT = 8, EARTH = 9;
@@ -156,7 +156,7 @@ const Flora = (() => {
   }
   // the root of a great tree, that runs through the ground along points [x, y, thickness]. It is made for its place as well
   function root(pts, seed) {
-    const m = mesh(), n = pts.length - 1, N = n * 9, P = [], W = [], cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i <= N; i++) { const f = i / N * n, k = Math.min(n - 1, Math.floor(f)), t = f - k, q = j => pts[clamp(k + j, 0, n)], v = c => cat(q(-1)[c], q(0)[c], q(1)[c], q(2)[c], t), r = Math.max(.05, v(2)); P.push([v(0), v(1), r * .22 - .3 * r * noise(i * .3, seed)]); W.push(r); }
+    const m = mesh(), n = pts.length - 1, N = n * 9, P = [], W = []; for (let i = 0; i <= N; i++) { const f = i / N * n, k = Math.min(n - 1, Math.floor(f)), t = f - k, q = j => pts[clamp(k + j, 0, n)], v = c => cat(q(-1)[c], q(0)[c], q(1)[c], q(2)[c], t), r = Math.max(.05, v(2)); P.push([v(0), v(1), r * .22 - .3 * r * noise(i * .3, seed)]); W.push(r); }
     bar(m, P, t => W[Math.round(t * N)], t => mix([.42, .33, .26], [.5, .4, .3], noise(t * 9, seed)), WOOD, { around: 18, shape: (a, t) => 1 + .1 * Math.sin(a * 5 + 5 * noise(t * 8, seed)) + .12 * (noise(Math.cos(a) * 2 + t * 14, Math.sin(a) * 2, seed) - .5) }); return m.done('root');
   }
   // ---- Mother's own: long roots that run from her feet to the edge of what she senses, and the amber buds that come up there.

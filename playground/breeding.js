@@ -1,8 +1,8 @@
 // The Breeding panel: two parents, a level of variation, and the family tree. What was bred or pasted is kept in the browser's local storage. Of what was bred, the library shows only what the player has saved.
 const Breeding = (() => {
-  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+  const { $, el, teller, radios, sure } = Kit;
   const LEVEL = { low: ['Low', 'Small differences in the same structures. The number of segments never changes.'], moderate: ['Moderate', 'Clear differences in related structures: proportions, counts, patterns.'], high: ['High', 'New structures and patterns. The body plan itself can change.'] };
-  let app, B /* the family of the panel */; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], loose: [] /* bred, but no longer in the tree: they were saved, so the library still has them */, tries: {}, turned: {}, last: null, count: 0, seq: {} });
+  const LEVELS = Object.entries(LEVEL).map(([k, [t]]) => [k, t]); let app, B /* the family of the panel */; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], loose: [] /* bred, but no longer in the tree: they were saved, so the library still has them */, tries: {}, turned: {}, last: null, count: 0, seq: {} });
 
   // ---- a family: what was bred from what, and what of it is saved into the library. The panel has one, and Mother another one of her own (mother.js). library: id => a creature that was there before anything was bred, keep: called after each change
   function family(library, keep = () => { }) {
@@ -57,7 +57,7 @@ const Breeding = (() => {
 
     return { get B() { return B; }, set B(b) { B = b; }, get list() { return all(); }, get shelf() { return shelf(); }, find, any, tree, weigh, embryo, join, shelve, gone, tidy, drop };
   }
-  const own = family(id => app.library(id), () => keep()), { find, any, tree, weigh, embryo, join, gone } = own, all = () => own.list, use = b => { own.B = B = b; }, shelve = (id, on) => { own.shelve(id, on); app.refresh(); sync(); };
+  const own = family(id => app.library(id), () => keep()), { find, any, tree, weigh, gone } = own, all = () => own.list, use = b => { own.B = B = b; }, shelve = (id, on) => { own.shelve(id, on); app.refresh(); sync(); };
 
   // ---- kept in the browser, so that a refresh does not lose it: the family under one name, each picture under its own. Genomes come first; pictures take the room that is left, and a missing one is drawn again (redraw in app.js)
   const KEY = 'genome-viewer-family', PIC = KEY + '-', put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
@@ -93,9 +93,9 @@ const Breeding = (() => {
 
   function sync(now = app.current()) {
     if (look) { if (now === look.id) look.up = true; else if (look.up) shut(); /* the arrows have led on to another one */ } if (any(now) && !look) B.base = now; keep(); // the base is always the creature on the stage, however it came there
-    const b = any(B.base), d = any(B.donor), solo = !b || !d || d.text === b.text; Picker.face($('p-base'), b); Picker.face($('p-donor'), d, 'None', 'Mutate on its own');
+    const b = any(B.base), d = any(B.donor), solo = !b || !d || d.text === b.text; parents(['p-base', 'p-donor', 'vars', 'go'], b, d, B.level, k => { B.level = k; sync(); });
     $('br-how').textContent = solo ? d ? 'Base and donor are the same, so the base is copied with one spontaneous change.' : 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
-    for (const c of $('vars').children) { const on = c.dataset.k === B.level; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; } $('var-note').textContent = LEVEL[B.level][1]; $('go').textContent = solo ? 'Mutate' : 'Breed'; $('p-donor').querySelector('small').textContent = d ? 'Donor' : 'Donor, optional';
+    $('var-note').textContent = LEVEL[B.level][1];
     const k = any(look ? look.id : now); $('born').hidden = !k || !k.gen && !look; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = [k.how || k.blurb, B.base === k.id && 'It is the base now.', gone(k)].filter(Boolean).join(' '); signs(k); $('as-base').hidden = B.base === k.id; $('as-donor').disabled = B.donor === k.id; $('shelve').hidden = !k.gen; $('shelve').textContent = k.saved ? 'Unsave' : 'Save'; $('drop').hidden = !B.kids.includes(k); }
     $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104, k && k.id, peek); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204, k && k.id, peek);
   }
@@ -106,16 +106,26 @@ const Breeding = (() => {
   let shown = '';
   async function signs(k) {
     if (!k.gen) { shown = ''; $('born-sum').hidden = true; return; } if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-sum'), b = any(k.base), old = !k.sum || k.sum.v !== Change.V; box.hidden = true; if (old) { if (!b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
-    box.replaceChildren(Change.row(k.sum, true)); box.setAttribute('aria-label', 'What changed. ' + Change.words(k.sum)); box.hidden = false;
+    Change.box(box, k.sum).hidden = false;
   }
   async function catchUp() { const L = B.kids.filter(k => !k.sum || k.sum.v !== Change.V); for (const k of L) { await Change.rest(); if ($('fam-full').hidden) break; weigh(k); const n = $('tree-big').querySelector(`[data-id="${k.id}"]`); if (n && !n.querySelector('.chg')) n.append(Change.row(k.sum)); } if (L.length) keep(); }
 
-  let busy = false; const tell = (t, bad) => { $('br-msg').textContent = t; $('br-msg').classList.toggle('bad', !!bad); };
+  // ---- what the panel shares with the dialog of Mother (mother.js), which breeds in her own family
+  // the boxes of the two parents, how much may vary, and the button that breeds. at: what these are called, pick: is told another level
+  function parents([base, donor, vars, go], b, d, level, pick) {
+    Picker.face($(base), b); Picker.face($(donor), d, 'None', 'Mutate on its own'); $(donor).querySelector('small').textContent = d ? 'Donor' : 'Donor, optional'; radios($(vars), LEVELS, level, pick); $(go).textContent = !b || !d || d.text === b.text ? 'Mutate' : 'Breed';
+  }
+  // an offspring of b and d for the family F, with the film of how it came about. joined(k): it is in the family now, and the film begins. still(): whether anyone still waits for it. If not, it is dropped
+  async function mate(F, b, d, level, joined, still = () => true) {
+    const { k, spontaneous } = F.embryo(b, d, level); k.img = await app.snap(k); if (!still()) return null; F.join(k); joined(k); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous, names: [b.name, k.donor ? d.name : '', k.name], sum: k.sum, view: k.view }); return k;
+  }
+  function see(main, go, born) { const m = $(main), y = e => e.getBoundingClientRect(); if (y($(born)).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($(go)).top - y(m).top - 12, behavior: app.calm() ? 'auto' : 'smooth' }); } // the panel scrolls to the offspring, from the button on. Only the panel: it may still be on its way back up
+
+  let busy = false; const tell = teller('#br-msg');
   async function go() {
     if (busy) return; busy = true; $('go').disabled = true; tell('Growing an embryo'); await app.wait();
     try {
-      const b = any(B.base), d = any(B.donor), { k, spontaneous } = embryo(b, d, B.level); k.img = await app.snap(k); join(k);
-      app.refresh(); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous, names: [b.name, k.donor ? d.name : '', k.name], sum: k.sum, view: k.view }); await app.show(k.id); tell(''); const m = $('br-main'), y = e => e.getBoundingClientRect(); if (y($('born')).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($('go')).top - y(m).top, behavior: app.calm() ? 'auto' : 'smooth' }); // only the panel scrolls: it may still be on its way back up
+      const k = await mate(own, any(B.base), any(B.donor), B.level, app.refresh); await app.show(k.id); tell(''); see('br-main', 'go', 'born');
     } catch (e) { tell(e.message, true); }
     busy = false; $('go').disabled = false;
   }
@@ -124,22 +134,17 @@ const Breeding = (() => {
   let menu = null;
   function pick(base) { menu.open({ on: $(base ? 'p-base' : 'p-donor'), title: base ? 'Choose the base' : 'Choose the donor', r: any(base ? B.base : B.donor), text: any(B.base).text, none: !base && B.donor ? 'No donor' : '', stage: base, done: id => { tell(''); if (base) return app.show(id); B.donor = id; sync(); } }); }
 
-  let sure = 0;
-  function over() { // the first press asks, the second clears
-    const b = $('over'); if (!sure) { b.textContent = [...B.kids, ...B.loose].some(k => k.saved) ? 'Clear the tree? Saved ones stay' : `Clear ${B.kids.length} bred creature${B.kids.length > 1 ? 's' : ''}?`; b.classList.add('bad'); sure = setTimeout(calm, 5000); return; } calm();
+  function over() {
     let id = B.base; while (B.kids.some(k => k.id === id)) id = B.kids.find(k => k.id === id).base; const keep = B.pasted.filter(p => p.id === id), loose = [...B.loose, ...B.kids].filter(k => k.saved || k.id === id), level = B.level; shut(); use({ ...blank(), base: id, level, pasted: keep, loose, count: B.count }); tell(''); app.refresh(); app.show(id); sync();
   }
-  function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, any, LEVEL, get list() { return all(); }, get shelf() { return own.shelf; }, shelve, tidy: own.tidy, close: shut, back() { if (!look) return false; back(); return true; }, sync, full: open, state: () => B, family,
+    find, any, LEVEL, parents, mate, see, get list() { return all(); }, get shelf() { return own.shelf; }, shelve, tidy: own.tidy, close: shut, back() { if (!look) return false; back(); return true; }, sync, full: open, state: () => B, family,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {
       app = a; use({ ...blank(), ...(from && Array.isArray(from.kids) ? wordless(from) : load() || {}) }); addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-      for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
-      $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
       menu = Picker.make('pick', 'br-main', 'breeding'); $('p-base').onclick = () => pick(true); $('p-donor').onclick = () => pick(false); $('go').onclick = go;
-      $('born-back').onclick = () => back(); $('as-base').onclick = () => { B.base = look.id; back(0, 'p-base'); }; $('as-donor').onclick = () => { if (look) { B.donor = look.id; return back(0, 'p-donor'); } B.donor = app.current(); sync(); $('go').focus(); }; $('shelve').onclick = () => { const k = any(look ? look.id : app.current()); shelve(k.id, !k.saved); }; $('drop').onclick = () => own.drop(look ? look.id : app.current(), (up, said) => { app.refresh(); shut(); tell(said); app.show(B.base); $('go').focus({ preventScroll: true }); }); $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
+      $('born-back').onclick = () => back(); $('as-base').onclick = () => { B.base = look.id; back(0, 'p-base'); }; $('as-donor').onclick = () => { if (look) { B.donor = look.id; return back(0, 'p-donor'); } B.donor = app.current(); sync(); $('go').focus(); }; $('shelve').onclick = () => { const k = any(look ? look.id : app.current()); shelve(k.id, !k.saved); }; $('drop').onclick = () => own.drop(look ? look.id : app.current(), (up, said) => { app.refresh(); shut(); tell(said); app.show(B.base); $('go').focus({ preventScroll: true }); }); $('drop-no').onclick = () => $('drop-ask').close(); sure($('over'), () => [...B.kids, ...B.loose].some(k => k.saved) ? 'Clear the tree? Saved ones stay' : `Clear ${B.kids.length} bred creature${B.kids.length > 1 ? 's' : ''}?`, over); $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
     }
   };
 })();

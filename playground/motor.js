@@ -13,13 +13,11 @@
 // thousands of them affordable in a browser. Joint angles are only ever kept for the picture.
 //
 // Conventions follow genome.js: x runs head to tail (so forward is -x), y to the right, z up. SI units, radians.
-if (typeof importScripts === 'function') importScripts('genome.js' + location.search, 'genetics.js' + location.search); // the mark of a published copy
+if (typeof importScripts === 'function') importScripts(...['kit.js', 'genome.js', 'genetics.js'].map(f => f + location.search)); // the mark of a published copy
 const Motor = (() => {
   const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js'), Gt = typeof Genetics !== 'undefined' ? Genetics : require('./genetics.js');
-  const G0 = 9.81, AIR = 6, WATER = 1000, K = 16, TAU = Math.PI * 2, DEG = 180 / Math.PI;
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sum = a => a.reduce((x, y) => x + y, 0), sq = x => x * x, frac = x => x - Math.floor(x), ease = t => t * t * (3 - 2 * t);
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], len = a => Math.hypot(a[0], a[1], a[2]), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const G0 = 9.81, AIR = 6, WATER = 1000, K = 16, DEG = 180 / Math.PI;
+  const { TAU, clamp, lerp, frac, ease, dot, sub, add, len, unit, cross, spin: about, tilt, random, flip: tr, turned: app } = typeof Kit !== 'undefined' ? Kit : require('./kit.js'), sum = a => a.reduce((x, y) => x + y, 0), sq = x => x * x;
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
   const normal = r => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(TAU * r());
 
@@ -251,8 +249,8 @@ const Motor = (() => {
     // no net turning over a cycle, and turning measured around the average
     const mean = [0, 1, 2].map(a => sum(rec.map(r => r[a])) / K), a0 = [0, 1, 2].map(a => rec[K - 1][a] * K / (K - 1)); const X = [];
     for (let k = 0; k < K; k++) {
-      const r = rec[k], [x, y, z] = [0, 1, 2].map(a => clamp(r[a] - mean[a] - a0[a] * (k / K - (K - 1) / 2 / K), -.9, .9)), cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
-      const m = [cz * cy, sz * cy, -sy, cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx, cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx]; X.push({ m, c: [r[3], r[4], r[5]] });
+      const r = rec[k], [x, y, z] = [0, 1, 2].map(a => clamp(r[a] - mean[a] - a0[a] * (k / K - (K - 1) / 2 / K), -.9, .9));
+      const m = tilt(x, y, z); X.push({ m, c: [r[3], r[4], r[5]] });
       for (let i = 0; i < n; i++) { const a = 9 * (n * k + i), b = 3 * (n * k + i), px = PP[b] - r[3], py = PP[b + 1] - r[4], pz = PP[b + 2] - r[5]; for (let q = 0; q < 3; q++) PP[b + q] = m[q] * px + m[3 + q] * py + m[6 + q] * pz; for (let c = 0; c < 9; c += 3) { const u = FF[a + c], v = FF[a + c + 1], w = FF[a + c + 2]; for (let q = 0; q < 3; q++) FF[a + c + q] = m[q] * u + m[3 + q] * v + m[6 + q] * w; } }
     }
     return { F: FF, P: PP, X };
@@ -385,7 +383,7 @@ const Motor = (() => {
   // ======================================================================================================
   // An action is a few poses with moments in time. The trunk may move; feet stay planted or take a step.
   const N1 = 24, rotY = a => [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)], rotX = a => [1, 0, 0, 0, Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a)], rotZ = a => [Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 1];
-  const mul3 = (a, b) => { const o = new Array(9); mulInto(o, 0, a, 0, b, 0); return o; }, tr = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]], app = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+  const mul3 = (a, b) => { const o = new Array(9); mulInto(o, 0, a, 0, b, 0); return o; };
   const turnOf = b => mul3(rotZ(b.yaw || 0), mul3(rotY(-(b.pitch || 0)), rotX(b.roll || 0))); // pitch is nose-down, yaw turns the head to its left
   const blank = B => new Float64Array(3 * B.n);
   // the part of the trunk that moves is held at the anchor, so a striking neck does not throw the hips about
@@ -518,7 +516,6 @@ const Motor = (() => {
   // Two sets of angles describe every turn. This picks the one closest to where the part was, or it would spin on its way to the next key
   const nearest = (a, was, also = was) => { let best, low = 1e9; for (const c of [a, [a[0] + Math.PI, Math.PI - a[1], a[2] + Math.PI]]) { let s = 0; const t = c.map((v, i) => { v -= TAU * Math.round((v - was[i]) / TAU); s += Math.abs(v - was[i]) + .5 * Math.abs(v - also[i]); return v; }); if (s < low - 1e-9) { low = s; best = t; } } return best; };
   const smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
-  function about(v, a) { const [x, y, z] = unit(v), c = Math.cos(a), s = Math.sin(a), k = 1 - c; return [c + x * x * k, y * x * k + z * s, z * x * k - y * s, x * y * k - z * s, c + y * y * k, z * y * k + x * s, x * z * k + y * s, y * z * k - x * s, c + z * z * k]; }
   const swingTo = (a, b) => { const v = cross(a, b), s = len(v), c = dot(a, b); return s < 1e-6 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : about(v, Math.atan2(s, c)); }; // the shortest turn from one direction to another
   function feetOf(B) {
     return B.feet ||= B.legs.map(l => {

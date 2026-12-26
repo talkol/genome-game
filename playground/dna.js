@@ -2,7 +2,7 @@
 // view: one helix to look at. film: two parents' helices come apart, and one half of each becomes the offspring's. Both only say what stands where at a time t; app.js draws it.
 // One unit is the distance from rung to rung. x: right, y: away from the eye, z: up
 const Dna = (() => {
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mix = (a, b, t) => a + (b - a) * t, mixV = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), soft = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const { hex, hsl, clamp, soft, lerp: mix } = typeof module !== 'undefined' ? require('./kit.js') : Kit, mixV = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
   const chance = a => () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
   // the kinds of instruction: what the page calls them, and their colour
   const KIND = { size: ['Size', '#4b4350'], bud: ['Growth', '#4f9a4a'], vary: ['Variant', '#e58a2c'], seg: ['Segment', '#2f6fb0'], mus: ['Muscle', '#c8372f'], org: ['Organ', '#8d4fa8'], web: ['Membrane', '#2aa79b'], skin: ['Skin', '#e3b93a'], mark: ['Marking', '#d9679a'] };
@@ -19,7 +19,6 @@ const Dna = (() => {
     const s = out.find(i => i.kind === 'seg'), t = ((s && of('skin').find(k => k.id === s.skin) || of('skin')[0] || {}).tone) || { hue: 30, sat: .2, lum: .5 }, r = { rungs: [{ kind: 'size', key: 'size', sig: String(G.size) }, ...out.map(i => ({ kind: i.kind, key: i.kind + ' ' + i.id, sig: JSON.stringify(i) }))], tone: hsl(t.hue, Math.max(t.sat, .12), clamp(t.lum, .3, .62)) };
     if (known.size > 300) known.clear(); known.set(text, r); return r;
   }
-  const hsl = (h, s, l) => { h = ((h % 360) + 360) % 360 / 30; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
   const count = text => { const n = {}; for (const r of read(text).rungs) n[r.kind] = (n[r.kind] || 0) + 1; return Object.entries(KIND).filter(([k]) => n[k]).map(([k, [name, colour]]) => ({ name, colour, n: n[k] })); };
 
   // ---- drawing with bars (tubeVS in shaders.js)

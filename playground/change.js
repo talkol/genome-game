@@ -2,8 +2,7 @@
 // blue for what is added or changed, red for what is gone, and one colour for each job an organ can have. Every colour has its icon below the picture, and the numbers a body lives by have a line of their own.
 // The same two genomes always give the same picture, so it is not stored: the breeding library makes it again from the two texts.
 const Change = (() => {
-  const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, median = L => { const s = [...L].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
-  const random = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = a => Math.hypot(a[0], a[1], a[2]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const { clamp, soft, random, sub, dot, len, facing } = typeof module !== 'undefined' ? require('./kit.js') : Kit, median = L => { const s = [...L].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
   // ---- icons. One colour for each job, one icon for each organ: lines in a field of 24 by 24. f: filled, t: thin
   const HUE = { grow: [36, 118, 214], gone: [218, 56, 40], heart: [226, 70, 140], air: [16, 150, 140], food: [236, 130, 24], sense: [146, 74, 186], gland: [84, 152, 58], light: [206, 160, 8], frame: [158, 92, 42], looks: [78, 66, 82] };
@@ -66,6 +65,7 @@ const Change = (() => {
   const tap = (box, e) => { let s = null, d = 18; for (const q of box.querySelectorAll(MARK)) { const r = q.getBoundingClientRect(), far = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)); if (far < d) { d = far; s = q; } } if (s) tell(s); else hush(); return !!s; };
   const listen = root => { const at = t => t && t.closest && t.closest(MARK); root.addEventListener('mousedown', e => { const s = at(e.target); if (s && s.hasAttribute('tabindex')) e.preventDefault(); }); /* the frame of the focus is for the keyboard, not for a tap */ root.addEventListener('pointerover', e => { const s = e.pointerType === 'mouse' && at(e.target); if (s) tell(s, true); }); root.addEventListener('pointerout', e => { const s = e.pointerType === 'mouse' && at(e.target); if (s && s === told && at(e.relatedTarget) !== s) hush(); }); root.addEventListener('focusin', e => { const s = at(e.target); if (s && s.matches(':focus-visible')) tell(s, true); }); root.addEventListener('focusout', e => { if (told && at(e.target) === told) hush(); }); root.addEventListener('scroll', hush, true); addEventListener('resize', hush); };
   // the two lines under a picture. keys: the icons can be reached with the keyboard. sum: { icons: [[kind, sign, what happened]], stats: [[name, chevrons]] }
+  const box = (b, sum) => { b.replaceChildren(row(sum, true)); b.dataset.says = ''; /* a tap on an icon in it says what it is (app.js) */ b.setAttribute('role', 'group'); b.setAttribute('aria-label', 'What changed. ' + words(sum)); return b; }; // all that changed, in an element of a panel
   const row = (sum, keys) => { const d = document.createElement('div'); d.className = 'chg'; d.innerHTML = `<div class="ci">${sum.icons.map(icon).join('')}</div><div class="cs">${sum.stats.map(stat(sum.icons.length)).join('')}</div>`; if (keys) for (const s of d.querySelectorAll('svg')) s.setAttribute('tabindex', 0); return d; }, words = sum => [...sum.icons.map(says), ...sum.stats.map(tells)].join('. ');
 
   // ---- comparing two bodies, segment by segment
@@ -147,7 +147,7 @@ const Change = (() => {
   // a picture of w by h points, with room for a line of text and icons: top and foot stay clear of the body. view: [yaw, pitch]
   function* paint(base, child, w, h, { top = 0, foot = 0, view, fine = 1 }) {
     grown(base); yield; grown(child); yield; const { A, B, off, areas } = pair(base, child), S = A.body.stride, AD = A.body.data; yield;
-    const [yaw, pitch] = view || [YAW, PITCH], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), back = [sy * cp, -cy * cp, sp], right = [cy, sy, 0], up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    const [yaw, pitch] = view || [YAW, PITCH], { right, up, back } = facing(yaw, pitch);
     const room = h - top - foot, K = clamp(Math.min(w / 390, room / 412), .55, 1.7), rim = Math.min(26 * K, w * .12, room * .14), rw = w - 2 * rim, rh = room - 2 * rim, tan = Math.tan(13 * Math.PI / 180), asp = rw / rh, tx = tan * Math.max(asp, 1), ty = tx / asp; // K: the size of dots and clouds goes with the size of the picture
     const pts = [...B.body.hull, ...A.body.hull.map(p => [p[0] + off[0], p[1] + off[1], p[2] + off[2]])], mid = [0, 1, 2].map(i => (Math.min(...pts.map(p => p[i])) + Math.max(...pts.map(p => p[i]))) / 2), seen = pts.map(p => { const d = sub(p, mid); return [dot(d, right), dot(d, up), dot(d, back)]; }), ox = (Math.min(...seen.map(q => q[0])) + Math.max(...seen.map(q => q[0]))) / 2, oy = (Math.min(...seen.map(q => q[1])) + Math.max(...seen.map(q => q[1]))) / 2; let dist = 0; for (const [x, y, z] of seen) dist = Math.max(dist, Math.abs(x - ox) / tx + z, Math.abs(y - oy) / ty + z);
     let px = w / 2, py = top + room / 2, zoom = rh / 2 / ty; const place = (x, y, z) => { const a = x - mid[0], b = y - mid[1], c = z - mid[2], d = dist - (a * back[0] + b * back[1] + c * back[2]); return [px + (a * right[0] + b * right[1] - ox) / d * zoom, py - (a * up[0] + b * up[1] + c * up[2] - oy) / d * zoom, d]; }; { const q = pts.map(p => place(p[0], p[1], p[2])), x = q.map(p => p[0]), y = q.map(p => p[1]), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), s = Math.min(rw / (x1 - x0), rh / (y1 - y0)); zoom *= s; [px, py] = [w / 2 - ((x0 + x1) / 2 - px) * s, top + room / 2 - ((y0 + y1) / 2 - py) * s]; } const unit = zoom / dist; // what is nearer looks larger, so the middle of the picture is found once it is drawn
@@ -212,6 +212,6 @@ const Change = (() => {
       clear() { turn++; ask = D = null; on = haste = false; now = ''; start = 0; cv.width = cv.height = 1; }
     };
   }
-  return { V, KIND, ICON, HUE, STAT, study, sum, words, row, tap, hush, listen, paint, drift, pane, rest };
+  return { V, KIND, ICON, HUE, STAT, study, sum, words, row, box, tap, hush, listen, paint, drift, pane, rest };
 })();
 if (typeof module !== 'undefined') module.exports = Change;

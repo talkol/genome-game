@@ -11,6 +11,12 @@ const Detail = (() => {
     const got = []; return { got, has: i => !!got[i], get: i => got[i] ||= build(LEVELS[i].share),
       near(i) { for (let d = 0; d <= LAST; d++) for (const j of [i + d, i - d]) if (got[j]) return j; return -1; } }; // the closest level that is ready
   }
-  return { LEVELS, LAST, pick, set };
+  const of = (text, look, curl) => set(share => Body.build(Genome.develop(Genome.parse(text), { curl }), { ...look, lod: share })); // the bodies of a genome in that drawing style. curl: in the pose that shows it best
+  // makes what is missing of these sets, a little between two pictures, so that whatever is on the screen goes on moving. The finest level is made only when someone comes so close. wait(): lets a picture pass, told(share): how far it is, still(): whether anyone still waits for it. Says whether all of it is there
+  async function make(sets, wait, told, still) {
+    const todo = [...new Set(sets)].flatMap(s => LEVELS.map((_, i) => [s, i])).filter(([s, i]) => i && !s.has(i)); let since = performance.now(), rest = 12;
+    for (const [i, [s, l]] of todo.entries()) { if (performance.now() - since > rest) { told(i / todo.length); const t = performance.now(); await wait(); if (!still()) return false; since = performance.now(); rest = Math.max(12, (since - t) / 2); } s.get(l); } told(1); return true;
+  }
+  return { LEVELS, LAST, pick, set, of, make };
 })();
 if (typeof module !== 'undefined') module.exports = Detail;

@@ -1,25 +1,21 @@
 // The Battle panel, and the battle on the stage: choosing two creatures, choosing their moves, the bars at the top, and playing out each turn.
 // The rules are in fight.js and the staging in arena.js. Nothing here is stored.
 const Battle = (() => {
-  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, soft = t => t * t * (3 - 2 * t);
-  const HOLD = ['Left', 'Right'], num = v => v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(2)), metre = v => v < .01 ? num(v * 1000) + ' mm' : v < 1 ? num(v * 100) + ' cm' : num(v) + ' m', kilo = v => v < .001 ? num(v * 1e6) + ' mg' : v < 1 ? num(v * 1000) + ' g' : v < 1000 ? num(v) + ' kg' : num(v / 1000) + ' t';
+  const { $, el, clamp, ease, metre, kilo, teller, bar, radios } = Kit;
+  const HOLD = ['Left', 'Right'];
   const cast = [{ id: null, who: 'computer', auto: true /* the left one follows the stage until another is chosen */ }, { id: null, who: 'computer' }], facts = new Map(); let app, menu = null, wish = null, job = null, B = null, speed = 1;
   const rec = i => cast[i].id ? app.find(cast[i].id) : null, fact = r => { if (!facts.has(r.text)) { let b = null; try { b = Motor.body(r.text); } catch { } facts.set(r.text, b); } return facts.get(r.text); };
 
   // ---- the panel
-  const tell = (t, bad) => { $('bt-msg').textContent = t; $('bt-msg').classList.toggle('bad', !!bad); };
-  function radios(box, items, now, pick, label) { // a row of buttons of which one is on. items: [key, text, disabled]
-    box.textContent = ''; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label); for (const [k, t, off] of items) { const b = el('button', { textContent: t, disabled: !!off }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === now); b.tabIndex = k === now ? 0 : -1; b.dataset.k = k; b.onclick = () => { pick(k); box.querySelector(`[data-k=${k}]`).focus(); }; box.append(b); }
-    box.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const L = items.filter(i => !i[2]), n = L[(L.findIndex(i => i[0] === now) + d + L.length) % L.length]; pick(n[0]); box.querySelector(`[data-k=${n[0]}]`).focus(); };
-  }
+  const tell = teller('#bt-msg');
   const places = () => { const F = [0, 1].map(i => rec(i) && fact(rec(i))).filter(Boolean); return { land: F.every(b => Fight.lives(b).land), wet: [0, 1].filter(i => rec(i) && fact(rec(i)) && !Fight.lives(fact(rec(i))).land).map(i => rec(i).name) }; };
   const arena = () => wish && (wish === 'water' || places().land) ? wish : places().land ? 'land' : 'water';
   function sync() {
     if (!app) return; if (cast[0].auto) { const c = app.current(); cast[0].id = app.find(c) ? c : null; }
     for (const i of [0, 1]) {
-      const r = rec(i), b = $('bt-' + i); if (!r) cast[i].id = null; Picker.face(b, r, 'Choose', 'Choose a creature'); b.disabled = !!job; const f = r && fact(r); $('bt-f' + i).textContent = f ? `${kilo(f.mass)}, ${metre(f.length)} long. Health ${Fight.full(f).health}, energy ${Fight.full(f).energy}${f.weak ? `. Weak spot: ${f.weak.organ}, ${f.weak.open}% exposed` : ''}` : ''; radios($('bt-w' + i), [['player', 'Player', job], ['computer', 'Computer', job]], cast[i].who, k => { cast[i].who = k; sync(); }, `Who plays the ${HOLD[i].toLowerCase()} creature`);
+      const r = rec(i), b = $('bt-' + i); if (!r) cast[i].id = null; Picker.face(b, r, 'Choose', 'Choose a creature'); b.disabled = !!job; const f = r && fact(r); $('bt-f' + i).textContent = f ? `${kilo(f.mass)}, ${metre(f.length)} long. Health ${Fight.full(f).health}, energy ${Fight.full(f).energy}${f.weak ? `. Weak spot: ${f.weak.organ}, ${f.weak.open}% exposed` : ''}` : ''; radios($('bt-w' + i), [['player', 'Player', { off: job }], ['computer', 'Computer', { off: job }]], cast[i].who, k => { cast[i].who = k; sync(); }, `Who plays the ${HOLD[i].toLowerCase()} creature`);
     }
-    const p = places(); radios($('bt-place'), [['land', 'Land', job || !p.land], ['water', 'Water', job]], arena(), k => { wish = k; sync(); }, 'Where they meet'); $('bt-where').textContent = p.wet.length ? `${p.wet.join(' and ')} can only breathe under water.` : '';
+    const p = places(); radios($('bt-place'), [['land', 'Land', { off: job || !p.land }], ['water', 'Water', { off: job }]], arena(), k => { wish = k; sync(); }, 'Where they meet'); $('bt-where').textContent = p.wet.length ? `${p.wet.join(' and ')} can only breathe under water.` : '';
     const ready = rec(0) && rec(1); $('bt-go').disabled = !ready; $('bt-go').textContent = job ? 'Stop' : 'Start battle'; $('bt-go').classList.toggle('main', !job); $('bt-run').hidden = !job; const n = ready ? [...new Set([0, 1].filter(i => !Learning.get(rec(i).text)).map(i => rec(i).name))] : []; $('bt-note').hidden = !!job; $('bt-note').textContent = !ready ? 'A battle needs two creatures.' : n.length ? `${n.join(' and ')} will first learn to use ${n.length > 1 ? 'their bodies' : 'its body'}. That takes a few seconds.` : 'Both know their moves.';
   }
   function pick(i) { menu.open({ on: $('bt-' + i), title: `Choose the ${HOLD[i].toLowerCase()} creature`, r: rec(i), done: id => { Object.assign(cast[i], { id, auto: false }); tell(''); sync(); } }); }
@@ -27,7 +23,7 @@ const Battle = (() => {
   // ---- learning first, then the battle
   async function go() {
     if (job) { job.stop(); job = null; tell('Stopped.'); sync(); return; } const R = [rec(0), rec(1)], my = job = { stop() { for (const t of my.tasks) t.stop(); }, tasks: [] }; Learning.halt(); tell(''); const texts = [...new Set(R.map(r => r.text))].filter(t => !Learning.get(t)), part = texts.map(() => 0);
-    sync(); const show = s => { const v = part.length ? part.reduce((a, b) => a + b, 0) / part.length : 1; $('bt-bar').style.setProperty('--v', (100 * v).toFixed(1) + '%'); $('bt-bar').setAttribute('aria-valuenow', Math.round(100 * v)); if (s) $('bt-doing').textContent = s; }; show('Learning to use their bodies'); $('bt-busy').textContent = texts.map(t => R.find(r => r.text === t).name).join(' and ');
+    sync(); const show = s => { const v = part.length ? part.reduce((a, b) => a + b, 0) / part.length : 1; bar('bt-bar', v); if (s) $('bt-doing').textContent = s; }; show('Learning to use their bodies'); $('bt-busy').textContent = texts.map(t => R.find(r => r.text === t).name).join(' and ');
     try {
       my.tasks = texts.map((t, i) => Learning.teach(t, s => { part[i] = s.done; show(); })); await Promise.all(my.tasks.map(t => t.done)); if (job !== my) return; show('Walking into the arena'); await app.wait(); if (job !== my) return;
       const known = R.map(r => Learning.get(r.text)), where = arena(), st = Fight.start(known[0], known[1], where); if (!st.side.some(f => f.attacks.length)) throw Error(`Neither of them learned an attack that works ${where === 'land' ? 'on land' : 'in water'}.`); job = null; enter(R, known, where);
@@ -117,7 +113,7 @@ const Battle = (() => {
   function frame(dt, dirty) {
     const b = B; if (!b || !b.shot || !b.st) return; const L = Looks.scene(app.base(), { [b.where]: 1 }), v = $('view'), W = v.clientWidth, H = v.clientHeight, quiet = app.calm(), d = dt * speed, alive = b.waits.length || b.words.length || b.tweens.length || b.dim || b.cut || b.moving || b.turn || b.actors.some((a, i) => a.tie !== +!!b.marks[i].tied || a.daze !== +!!b.marks[i].confused || a.daze > 0 && !quiet) || b.actors.some(a => a.fall !== null && (!a.limp || b.T - a.fall < a.limp.seconds)) || L.motion > 0 || L.boil > 0 || L.bg === 2 || L.blades > 0 && !quiet; if (!alive && !dirty) return;
     b.now += d; if (alive) b.clock += Math.min(dt, .06); const s = b.shot, stop = b.out && b.out.landed && b.T >= s.hit && b.T < s.hit + .02 + .04 * Math.min(1, b.out.part / 45) + (b.out.critical ? .04 : 0) && !quiet ? .22 : 1, step = d * stop; b.T += step; // a blow that lands holds the picture for a moment
-    if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * soft(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : soft(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
+    if (b.dim) { const m = b.dim; m.t += d; const f = Math.min(1, m.t / m.dur); b.dark = m.from + (m.to - m.from) * ease(f); if (f >= 1) b.dim = null; } for (const t of b.tweens) { t.t += d; const f = Math.min(1, t.t / t.dur); b.show[t.i][t.k] = t.from + (t.to - t.from) * (t.dur > 1 ? f : ease(f)); } b.tweens = b.tweens.filter(t => t.t < t.dur);
     glide(d); b.actors.forEach((a, i) => { a.tied = !!b.marks[i].tied; a.tie = quiet ? +a.tied : Math.min(1, Math.max(0, a.tie + (a.tied ? d / 1.1 : -d / .7))); const lost = !!b.marks[i].confused; a.daze = quiet ? +lost : Math.min(1, Math.max(0, a.daze + (lost ? d / .6 : -d / .6))); Arena.pose(a, b.T, b.clock, L.motion * (1 - .6 * a.tie), step); }); // silk winds itself round and leaves little room to move
     // keep the creatures clear of the bars, the buttons and the line of text
     const card = $('bc-0'), dk = $('bt-dock').hidden ? $('bt-end').hidden ? b.quiet ? 20 : 64 : $('bt-end').offsetHeight + 24 : Sheet.low($('bt-dock')) + 8, ch = Math.max(card.offsetHeight, $('bc-1').offsetHeight), want = [line().y + ch + 8, dk], k = b.cut || quiet ? 1 : 1 - Math.exp(-dt * 6); b.room = b.room ? b.room.map((x, i) => x + (want[i] - x) * k) : want; b.moving = b.room.some((x, i) => Math.abs(x - want[i]) > .5); const [top, foot] = b.room, free = Math.max(.1, (H - top - foot) / H), cam = app.cam;
@@ -141,7 +137,7 @@ const Battle = (() => {
     const set = []; for (const o of b.words) {
       const e = o.e, t = b.T - o.t0, p = P(o.at), em = parseFloat(getComputedStyle(e).fontSize), w = e.offsetWidth - SLANT[0] * em, h = e.offsetHeight - SLANT[1] * em, r = o.far * (34 * clamp(Math.min(W, H) / 640, .62, 1.25) + h / 2), low = H - foot - 8, u = quiet ? .3 : t / CRY, f = Math.min(1, t / .12), room = Math.max(0, low - top - h), rise = Math.min(room, em * 3.4, Math.max(em * 2, p[1] - r - top - h / 2)), y0 = clamp(p[1] - r, top + h / 2 + rise, low - h / 2), over = o.far * clamp((y0 + h / 2 - p[1]) / h + .2, 0, 1);
       const x = clamp(p[0] + (o.far ? s.dir * (.5 * em * u + over * (w / 2 + r)) : 0), w / 2 + 12, W - w / 2 - 12); let y = y0 - rise * (.6 * u + .4 * u * u); for (const q of set) if (Math.abs(q.x - x) < (q.w + w) / 2 && y < q.y + (q.h + h) / 2) y = q.y + (q.h + h) / 2 + 4; set.push({ x, y, w, h });
-      e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - e.offsetWidth / 2).toFixed(1)}px,${(y - e.offsetHeight / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * soft(f)).toFixed(3)})`;
+      e.style.opacity = (f * clamp((CRY - t) / (.6 * CRY), 0, 1)).toFixed(3); e.style.transform = `translate(${(x - e.offsetWidth / 2).toFixed(1)}px,${(y - e.offsetHeight / 2).toFixed(1)}px) scale(${quiet ? 1 : (.8 + .2 * ease(f)).toFixed(3)})`;
     }
   }
 

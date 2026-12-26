@@ -1,7 +1,7 @@
 // Mother's rules: what a body costs her to grow, what she gets back for it, and how her store of biomass drains and fills.
 // Nothing here knows the page or a picture. Also runs in Node. All amounts are in points of biomass, and biomass is four kinds of food (KINDS): as many points of each as a list of four says.
 const Womb = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, node = typeof module !== 'undefined', Gn = node ? require('./genome.js') : Genome, Mo = node ? require('./motor.js') : Motor;
+  const node = typeof module !== 'undefined', { clamp } = node ? require('./kit.js') : Kit, Gn = node ? require('./genome.js') : Genome, Mo = node ? require('./motor.js') : Motor;
   // Breeding and mutating cost nothing, as long as Mother knows the genomes: the film of it takes the player's time instead (birth in app.js). Only bodies cost biomass.
   // what the player can change. key: [name, least, most, step, at first, what follows the number]
   const RULES = {

@@ -1,8 +1,7 @@
 // The status: a page over a map with one body on it, as large as there is room, and its numbers beside it. The map waits meanwhile. A double tap on the led creature opens it, or the button with a paw, on the Senses map (prowl.js), in the biomes (trek.js) and on Mother's map (mother.js), which has one for herself too. The settings (settings.js) are a page like that, only without a body.
 // Here the player also chooses how the creature goes, if it has learned a quiet way: normally, or so that few notice. The choice holds until it is changed, and a double tap on the ground still makes it run. The body on the page only stands there.
 const Status = (() => {
-  const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, map = () => Prowl.map;
-  const whole = v => Math.round(v).toLocaleString('en');
+  const { $, el, clamp, whole, radios } = Kit, map = () => Prowl.map;
   let app, P = null;
 
   // ---- the numbers: [name, words, 0 to 1 for a bar, its colour, a small line, more below it]
@@ -32,7 +31,7 @@ const Status = (() => {
     map().portrait(s, here, dt, L => s.body.rig.pose(s.time, L.motion, c && c.bulk ? { w: 0, bulk: c.bulk } : null), { item: P.item }); // it stands there, with a round belly if it has eaten
   }
   // the switch, for a creature that knows a quiet way
-  function dock() { const { c } = P, box = $('ms-ways'); map().radios(box, [['walk', 'Normal'], ['quiet', 'Quiet']], c.soft ? 'quiet' : 'walk', k => { c.soft = k === 'quiet'; dock(); box.querySelector('[aria-checked=true]').focus({ preventScroll: true }); }, 'How it goes'); [c.moves[0], c.quiet].forEach((m, i) => box.children[i].append(el('small', { textContent: m.name }))); }
+  function dock() { const { c } = P; radios($('ms-ways'), [['walk', 'Normal', { note: c.moves[0].name }], ['quiet', 'Quiet', { note: c.quiet.name }]], c.soft ? 'quiet' : 'walk', k => { c.soft = k === 'quiet'; dock(); }, 'How it goes'); }
 
-  return { open, creature, blend, bag, list: L => $('ms-rows').replaceChildren(...rows(L)) /* other numbers on the open page */, end, shut, get on() { return !!P; }, get now() { return P; }, init(a) { app = a; $('ms-x').onclick = shut; $('ms-rows').onclick = e => Change.tap($('ms-rows'), e); } };
+  return { open, creature, blend, bag, list: L => $('ms-rows').replaceChildren(...rows(L)) /* other numbers on the open page */, end, shut, get on() { return !!P; }, get now() { return P; }, init(a) { app = a; $('ms-x').onclick = shut; $('ms-rows').dataset.says = ''; } };
 })();

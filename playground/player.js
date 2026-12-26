@@ -2,7 +2,7 @@
 // It only reads clips, so a game can use this file without the learning engine. loose() lets tails and other idle parts trail behind the body.
 // The drawing half paints effects on a flat canvas over the 3D view, with lines like those of a pen.
 const Player = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, frac = x => x - Math.floor(x), TAU = Math.PI * 2, REST = .9;
+  const { TAU, clamp, ease, frac, dot, cross } = typeof module !== 'undefined' ? require('./kit.js') : Kit, REST = .9;
   const SPRAY = 1; // body lengths of a spray that are drawn: some go much further
   const rnd = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -72,7 +72,7 @@ const Player = (() => {
         }
         // no further than the joint can give, with a soft stop
         const J = rig.joints[i], most = d => Math.sin(clamp(1.1 * d, 3, 40) * Math.PI / 180), y = U[o] * W[3] + U[o + 1] * W[4] + U[o + 2] * W[5], z = U[o] * W[6] + U[o + 1] * W[7] + U[o + 2] * W[8], a = most(J[0]), b = most(J[1]), Y = a * Math.tanh(y / a) * w, Z = b * Math.tanh(z / b) * w, X = Math.sqrt(Math.max(.05, 1 - Y * Y - Z * Z));
-        const u = [0, 1, 2].map(k => X * W[k] + Y * W[3 + k] + Z * W[6 + k]), ax = [W[1] * u[2] - W[2] * u[1], W[2] * u[0] - W[0] * u[2], W[0] * u[1] - W[1] * u[0]], co = W[0] * u[0] + W[1] * u[1] + W[2] * u[2], k = 1 / (1 + Math.max(co, -.9)); return [ax[0] * ax[0] * k + co, ax[0] * ax[1] * k + ax[2], ax[0] * ax[2] * k - ax[1], ax[0] * ax[1] * k - ax[2], ax[1] * ax[1] * k + co, ax[1] * ax[2] * k + ax[0], ax[0] * ax[2] * k + ax[1], ax[1] * ax[2] * k - ax[0], ax[2] * ax[2] * k + co];
+        const u = [0, 1, 2].map(k => X * W[k] + Y * W[3 + k] + Z * W[6 + k]), ax = cross(W, u), co = dot(W, u), k = 1 / (1 + Math.max(co, -.9)); return [ax[0] * ax[0] * k + co, ax[0] * ax[1] * k + ax[2], ax[0] * ax[2] * k - ax[1], ax[0] * ax[1] * k - ax[2], ax[1] * ax[1] * k + co, ax[1] * ax[2] * k + ax[0], ax[0] * ax[2] * k + ax[1], ax[1] * ax[2] * k - ax[0], ax[2] * ax[2] * k + co];
       },
       done() { dt = 0; } // a frame may be drawn more than once
     };

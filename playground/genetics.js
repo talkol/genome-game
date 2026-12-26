@@ -1,7 +1,7 @@
 // Breeding, after sections 5.5 to 7.7 of the genetic language v3.
 // read and write keep every field of a genome; study measures the body it grows; breed changes one thing about it.
 const Genetics = (() => {
-  const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js');
+  const Gn = typeof Genome !== 'undefined' ? Genome : require('./genome.js'), { clamp, random, hsl: rgb } = typeof Kit !== 'undefined' ? Kit : require('./kit.js');
   const KIND = ['skin', 'seg', 'bud', 'vary', 'mus', 'org', 'web', 'mark'], TIS = ['bone', 'muscle', 'cavity', 'fat', 'wall', 'shell'];
   // fields: name, type, default, low, high. l: log scale, w: four log values, n: plain, 3 and 2: vectors, r: range, a: hue, c: choice, p: leading choice, s: number or end cap
   const u = (...k) => k.map(([n, d]) => [n, 'n', d, 0, 1]);
@@ -17,7 +17,7 @@ const Genetics = (() => {
   };
   const LEN = { w: 4, 3: 3, 2: 2 }, ARGS = { skin: 0, seg: 0, bud: 1, vary: 1, mus: 2, org: 2, web: 1, mark: 1 };
   const VITAL = ['brain', 'mouth', 'gut'], SENSE = ['eye', 'ear', 'chemo', 'touch', 'vibro', 'electro'], AIR = ['skinx', 'gill', 'lung'];
-  const clamp = (v, a, b) => Math.min(Math.max(v, a), b), r3 = x => { const y = Math.round(x * 1000) / 1000; return y === 0 ? 0 : y; }, sum = a => a.reduce((x, y) => x + y, 0), mean = a => a.length ? sum(a) / a.length : 0, uniq = a => [...new Set(a)];
+  const r3 = x => { const y = Math.round(x * 1000) / 1000; return y === 0 ? 0 : y; }, sum = a => a.reduce((x, y) => x + y, 0), mean = a => a.length ? sum(a) / a.length : 0, uniq = a => [...new Set(a)];
   const isNum = s => /^-?(\d+\.?\d*|\.\d+)$/.test(s);
 
   // ---- text
@@ -85,11 +85,9 @@ const Genetics = (() => {
     return L.join('\n') + '\n';
   }
   const canon = G => read(write(G)), get = (G, kind, id) => G.ins.find(i => i.kind === kind && i.id === id), hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
-  const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
   // ---- the body a genome grows: what is expressed, whether it could live, and what it measures
   const DENSE = { bone: 1.7, muscle: 1.06, cavity: .95, fat: .92, wall: 1.05, shell: 1.4 };
-  const rgb = (h, s, l) => [0, 8, 4].map(n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); });
   function study(G) {
     const text = write(G), d = Gn.develop(Gn.parse(text)), E = d.els, used = new Set(), use = (k, id) => used.add(k + ' ' + id), has = (k, id) => used.has(k + ' ' + id), ix = {}; for (const i of G.ins) ix[i.kind + ' ' + i.id] = i;
     const seg = id => ix['seg ' + id], ins = k => G.ins.filter(i => i.kind === k && !i.off), bad = new Map(), flag = (k, v = 1) => bad.set(k, Math.max(v, bad.get(k) || 0));

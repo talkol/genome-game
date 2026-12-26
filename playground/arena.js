@@ -2,7 +2,7 @@
 // so that the part that strikes meets the other body at the moment of the hit. Poses come from clips (see player.js). No interface; also runs in Node.
 // The world has x to the right, z up and the ground at 0. Side 0 stands on the left and side 1 on the right.
 const Arena = (() => {
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, FULL = 45, /* the damage, in hundredths of the other's health, at which a shove is at its hardest */ ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t, D = Math.PI / 180;
+  const { clamp, lerp, ease, dot, facing } = typeof module !== 'undefined' ? require('./kit.js') : Kit, FULL = 45 /* the damage, in hundredths of the other's health, at which a shove is at its hardest */, D = Math.PI / 180;
   // a turn and a shift in three rows of four
   const mul = (a, b) => { const o = Array(12); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) o[4 * i + j] = a[4 * i] * b[j] + a[4 * i + 1] * b[4 + j] + a[4 * i + 2] * b[8 + j] + (j === 3 ? a[4 * i + 3] : 0); return o; }, app = (m, p) => [0, 4, 8].map(i => m[i] * p[0] + m[i + 1] * p[1] + m[i + 2] * p[2] + m[i + 3]);
   const back = m => { const t = [m[3], m[7], m[11]], o = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0]; for (let i = 0; i < 3; i++) o[4 * i + 3] = -(o[4 * i] * t[0] + o[4 * i + 1] * t[1] + o[4 * i + 2] * t[2]); return o; };
@@ -152,7 +152,7 @@ const Arena = (() => {
 
   // ---- the camera: where to look and from how far to hold the given points
   function frame(P, yaw, pitch, asp, free = 1, pad = 1.1) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), bk = [sy * cp, -cy * cp, sp], rt = [cy, sy, 0], up = [bk[1] * rt[2] - bk[2] * rt[1], bk[2] * rt[0] - bk[0] * rt[2], bk[0] * rt[1] - bk[1] * rt[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ty = Math.tan(13 * D) * Math.max(asp, 1) / asp, tx = ty * asp, q = P.map(p => [dot(rt, p), dot(up, p), dot(bk, p)]), m = [0, 1, 2].map(i => { const [a, b] = span(q, i); return (a + b) / 2; }); let dist = 0;
+    const { right: rt, up, back: bk } = facing(yaw, pitch), ty = Math.tan(13 * D) * Math.max(asp, 1) / asp, tx = ty * asp, q = P.map(p => [dot(rt, p), dot(up, p), dot(bk, p)]), m = [0, 1, 2].map(i => { const [a, b] = span(q, i); return (a + b) / 2; }); let dist = 0;
     for (const p of q) dist = Math.max(dist, Math.abs(p[0] - m[0]) * pad / tx + p[2] - m[2], Math.abs(p[1] - m[1]) * pad / ty / free + p[2] - m[2]); return { at: [0, 1, 2].map(i => rt[i] * m[0] + up[i] * m[1] + bk[i] * m[2]), dist, rt, up, bk, ty };
   }
   // of many points only the outermost, which are all that a frame depends on

@@ -1,6 +1,7 @@
 // Genome language v3: parser and development (text -> elements in space).
 // Conventions: x runs head to tail, z is up, units are metres.
 const Genome = (() => {
+  const { clamp, add, cross, times: sc, mul, turned: app } = typeof Kit !== 'undefined' ? Kit : require('./kit.js');
   const TIS = ['bone', 'muscle', 'cavity', 'fat', 'wall', 'shell'];
   const DEF = {
     seg: () => ({ len: 1, w: [.3, .3, .3, .3], h: null, sq: 2, arc: [0, 0, 0], tis: { bone: 0, muscle: .25, cavity: .45, fat: 0, wall: .3, shell: 0, dense: .2, turgor: .5 }, flex: [-20, 20], swing: [-20, 20], twist: [0, 0], rest: [0, 0, 0], skin: null }),
@@ -17,7 +18,6 @@ const Genome = (() => {
   // clamps used by the canonical form
   const LIM = { len: [.05, 8], w: [.01, 4], h: [.01, 4], sq: [1, 6], arc: [-45, 45], rest: [-90, 90], depth: [0, 1], lean: [-90, 90], cant: [-90, 90], roll: [-180, 180], onset: [0, .9], span: [0, 8], grow: [.05, .6], vol: [0, 1], eff: [0, 1], from: [0, 1], upto: [0, 1] };
   const num = s => /^-?(\d+\.?\d*|\.\d+)$/.test(s);
-  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
   const isSel = s => /^(all|-?\d+|-?\d+\.\.-?\d+(\/\d+)?|[\d.]+%\.\.[\d.]+%)$/.test(s);
 
   function readFields(o, t, kind) {
@@ -109,15 +109,10 @@ const Genome = (() => {
 
   // ---- small 3x3 helpers, column-major
   const D = Math.PI / 180;
-  const mul = (a, b) => { const o = Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 3 + r] = a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2]; return o; };
-  const app = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
   const rot = (f, s, t) => {
     const cf = Math.cos(f * D), sf = Math.sin(f * D), cs = Math.cos(s * D), ss = Math.sin(s * D), ct = Math.cos(t * D), st = Math.sin(t * D);
     return mul(mul([cf, 0, -sf, 0, 1, 0, sf, 0, cf], [cs, ss, 0, -ss, cs, 0, 0, 0, 1]), [1, 0, 0, 0, ct, st, 0, -st, ct]);
   };
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-  const sc = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
   const stat = (v, x) => { const q = clamp(x, 0, 1) * 3, i = Math.min(2, Math.floor(q)); return v[i] + (v[i + 1] - v[i]) * (q - i); };
   const ell = (w, h, c, s) => 1 / Math.hypot(s / w, c / h);
 

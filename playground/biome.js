@@ -4,7 +4,7 @@
 // No drawing here, that is trek.js. Also runs in Node. Lengths are in cells, x to the right, y away from the camera as it first looks, angles in radians.
 const Biome = (() => {
   const need = (name, file) => typeof require !== 'undefined' && typeof module !== 'undefined' ? require(file) : name(), Ro = need(() => Roam, './roam.js'), Se = need(() => Senses, './senses.js'), Fl = need(() => Flora, './flora.js');
-  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, TAU = Math.PI * 2, near = Se.near, far = Math.hypot;
+  const { TAU, clamp, lerp, soft, near } = typeof module !== 'undefined' ? require('./kit.js') : Kit, far = Math.hypot;
 
   // ---- the first biome: a damp forest floor under tall ferns, seen from close by. The worm that Mother grows here for free dries out in the sun
   // half: cells from the middle to the edge of the land where anyone can be. more: the forest goes on that far behind it, only to be looked at, so that the view never meets an end
@@ -173,14 +173,12 @@ const Biome = (() => {
   const MINDS = {
     feed(w, c, dt, order) {
       const m = c.meal; if (m) {
-        const f = m.food, k = c.eat.clip, fx = k.fx, u = Math.min(1, (m.t += dt) / k.seconds), s = soft(0, m.long, m.t), way = order && order.way; if (!way) m.free = true; if (w.over || order && order.go && order.go !== m.go || way && (m.free || order.run || Math.abs(near(Math.atan2(way[1], way[0]) - m.way)) > .9)) { c.meal = c.act = null; c.w = .3; c.clock = 0; c.dir = near(c.dir + m.off); if (!m.had) { f.left = 1; c.full = f; } return false; } // it stops at once when it is sent somewhere else
-        c.x = lerp(m.from[0], m.to[0], s); c.y = lerp(m.from[1], m.to[1], s); c.dir = near(m.from[2] + near(m.to[2] - m.from[2]) * s); c.v = 0; c.clock = .999 * u * k.seconds; c.w = clamp(c.w + dt / .25, 0, 1); c.alt += ((c.low || 0) - c.alt) * (1 - Math.exp(-dt * 3));
-        if (!m.had) { f.left = fx.eaten ? 1 - fx.eaten.filter(t => u >= t).length / fx.eaten.length : 1 - clamp((u - fx.grab) / (fx.gone - fx.grab), 0, 1); if (u >= fx.gone) { m.had = true; f.left = 0; swallowed(w, f); } }
-        if (u >= 1) { c.meal = c.act = null; c.clock = 0; c.w = .3; c.dir = near(c.dir + m.off); } return true;
+        const f = m.food, way = order && order.way; if (!way) m.free = true; if (w.over || order && order.go && order.go !== m.go || way && (m.free || order.run || Math.abs(near(Math.atan2(way[1], way[0]) - m.way)) > .9)) { if (!m.had) c.full = f; Ro.rise(c); return false; } // it stops at once when it is sent somewhere else
+        const s = soft(0, m.long, m.t + dt); c.x = lerp(m.from[0], m.to[0], s); c.y = lerp(m.from[1], m.to[1], s); c.dir = near(m.from[2] + near(m.to[2] - m.from[2]) * s); Ro.chew(c, c.eat.clip, dt, () => swallowed(w, f)); return true;
       }
       if (w.over || c.air || c.flight || !c.eat) return false; if (c.full && far(c.full.x - c.x, c.full.y - c.y) > .8 * c.size + 1) c.full = null; const h = Ro.head(c), x = c.x + Math.cos(h) * .45 * c.size, y = c.y + Math.sin(h) * .45 * c.size, go = order && order.go, way = order && order.way, runs = order && order.run && (go || way || c.v > .3); if (go || way) c.sent = !way && w.food.find(f => far(go[0] - f.x, go[1] - f.y) < .8) || null; /* the food it was sent to */ for (const f of w.food) {
-        const sent = f === c.sent, over = far(f.x - c.x, f.y - c.y), there = sent && !go && c.v < .3 && over < .6 * c.size + .3; /* it has come to rest there, but its mouth is somewhere else, as after a run sideways */ if (!there && far(f.x - x, f.y - y) > .3 + f.r + .06 * c.size || f === c.full || !wants(w, f) || runs && !sent) continue; const to = there && over < .3 * c.size ? h : Math.atan2(f.y - c.y, f.x - c.x); if (!there && Math.abs(near(to - h)) > 1.1) continue; const a = c.mouth[0] + .7 * f.r, b = c.mouth[1], g = near(to - Math.atan2(b, a)); // the direction in which its mouth meets the food
-        c.meal = { food: f, t: 0, go: order && order.go, way: order && order.way ? Math.atan2(order.way[1], order.way[0]) : 0, free: !(order && order.way), off: near(c.dir - h), long: there ? .7 : .4, from: [c.x, c.y, h], to: [f.x - Math.cos(g) * a + Math.sin(g) * b, f.y - Math.sin(g) * a - Math.cos(g) * b, g] }; c.dir = h; c.act = c.eat; c.clock = 0; c.v = 0; return true;
+        const sent = f === c.sent, over = far(f.x - c.x, f.y - c.y), there = sent && !go && c.v < .3 && over < .6 * c.size + .3; /* it has come to rest there, but its mouth is somewhere else, as after a run sideways */ if (!there && far(f.x - x, f.y - y) > .3 + f.r + .06 * c.size || f === c.full || !wants(w, f) || runs && !sent) continue; const to = there && over < .3 * c.size ? h : Math.atan2(f.y - c.y, f.x - c.x); if (!there && Math.abs(near(to - h)) > 1.1) continue; const g = near(to - Math.atan2(c.mouth[1], c.mouth[0] + .7 * f.r)); // the direction in which its mouth meets the food
+        c.meal = { food: f, t: 0, go: order && order.go, way: order && order.way ? Math.atan2(order.way[1], order.way[0]) : 0, free: !(order && order.way), off: near(c.dir - h), long: there ? .7 : .4, from: [c.x, c.y, h], to: [...Ro.stand(c.mouth, f, f.r, g), g] }; c.dir = h; c.act = c.eat; c.clock = 0; c.v = 0; return true;
       } return false;
     },
     graze(w, c, dt) { // it wanders from leaf to leaf, and holds still where it is when something large comes close
@@ -200,9 +198,10 @@ const Biome = (() => {
   }
 
   // ---- what is seen and remembered of the land. Mother remembers the land wherever one of hers has been, but not who walks there
+  const looks = (e, d, a) => { let s = 0; for (const q of e.cones) { const r = Math.min(14, q.reach); s = Math.max(s, (1 - soft(r - 2.5, r, d)) * (1 - soft(q.wide / 2 - .25, q.wide / 2 + .1, Math.abs(near(a - q.at))))); } return s; }; // how well eyes see a place, 0 to 1, d away and at the angle a from straight ahead
   function sight(w, dt, all) {
     const none = empty(w), n = w.know, { known, now, home, me: c } = w, H = Ro.head(c), e = w.senses.eye, B = 4.2 /* as far as anything knows the ground around it, even if it is blind */, k = all ? 1 : clamp(dt * 3.2, 0, 1), most = Math.max(B + .8, e ? Math.min(14, e.reach) + .8 : 0);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, x = (i + .5) / KNOW - w.half, y = (j + .5) / KNOW - w.half; let s = home[o]; const dx = x - c.x, dy = y - c.y, d = !none && Math.abs(dx) < most && Math.abs(dy) < most ? Math.sqrt(dx * dx + dy * dy) : 99; if (d < most) { s = Math.max(s, 1 - soft(B - 1.7, B + .5, d)); if (e && d > 1) { const a = near(Math.atan2(dy, dx) - H); for (const q of e.cones) { const r = Math.min(14, q.reach); s = Math.max(s, (1 - soft(r - 2.5, r, d)) * (1 - soft(q.wide / 2 - .25, q.wide / 2 + .1, Math.abs(near(a - q.at))))); } } }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, x = (i + .5) / KNOW - w.half, y = (j + .5) / KNOW - w.half; let s = home[o]; const dx = x - c.x, dy = y - c.y, d = !none && Math.abs(dx) < most && Math.abs(dy) < most ? Math.sqrt(dx * dx + dy * dy) : 99; if (d < most) { s = Math.max(s, 1 - soft(B - 1.7, B + .5, d)); if (e && d > 1) { const a = near(Math.atan2(dy, dx) - H); s = Math.max(s, looks(e, d, a)); } }
       now[o] += (s - now[o]) * k; if (now[o] > known[o]) known[o] = now[o]; }
   }
   // how clearly the player sees a creature, 0 to 1: Mother sees everyone in her circle, and whoever touches the led creature is seen whole. Eyes are left to senses.js
@@ -216,7 +215,7 @@ const Biome = (() => {
   // how clearly the player sees food in the Senses view, 0 to 1. Mother does not remember it: it shows in her circle, where the mouth of the creature touches it, and where its eyes see it
   function spied(w, f) {
     const M = w.plan.mother, c = w.me, h = Ro.head(c), none = empty(w), e = !none && w.senses.eye, dx = f.x - c.x, dy = f.y - c.y, d = far(dx, dy), a = near(Math.atan2(dy, dx) - h); let s = Math.max(1 - soft(M.circle - .6, M.circle + .9, far(f.x - M.x, f.y - M.y)), none ? 0 : 1 - soft(.7, 1.3, far(dx - Math.cos(h) * .45 * c.size, dy - Math.sin(h) * .45 * c.size)), c.meal && c.meal.food === f ? 1 : 0);
-    if (e) for (const q of e.cones) { const r = Math.min(14, q.reach); s = Math.max(s, (1 - soft(r - 2.5, r, d)) * (1 - soft(q.wide / 2 - .25, q.wide / 2 + .1, Math.abs(near(a - q.at))))); } return s;
+    return e ? Math.max(s, looks(e, d, a)) : s;
   }
   const TOUCH = .16; // the space between two skins that counts as touching
   function step(w, dt, order) {
