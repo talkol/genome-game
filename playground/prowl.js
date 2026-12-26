@@ -57,6 +57,7 @@ const Prowl = (() => {
     }
     const dist = s.dist * zoom; app.draw({ cam: { yaw, pitch, dist, at: [0, 0, 0], pan: s.pan.map(v => v * zoom) }, opt: { full: s.dist, scale: s.body.radius, base: [0, 0, s.body.center[2] - g], reach: 1.1 * s.big, near: more.opt && more.opt.soil ? .1 * dist /* the land in front of it hides what is below */ : Math.max(.03 * dist, dist - 1.4 * s.big), far: dist + 1.6 * s.big, ...more.opt } }, L, [{ slot: s.slot, bones: s.bones, ...more.item }, ...(more.cast || [])]); return app.layer();
   }
+  function blank() { app.draw({ cam: { yaw: 0, pitch: .2, dist: 9, at: [0, 0, 0], pan: [0, 0] }, opt: { full: 9, scale: 1, base: [0, 0, 0], reach: 1, near: .3, far: 12 } }, bare(app.base()), []); app.layer(); } // the same background with nobody on it
   function ready(go) { S.go = go; $('pi').dataset.ready = ''; if (document.activeElement === $('pi-name')) $('pi-next').focus({ preventScroll: true }); }
   function on() { if (S && S.go) { const go = S.go; S.go = null; go(); } }
   function hide(fade) { const s = S, p = $('pi'); S = null; removeEventListener('keydown', quit, true); if (s.slot) app.renderer.drop(s.slot); if (fade && !app.calm()) p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' }).onfinish = () => { p.hidden = true; }; else p.hidden = true; }
@@ -244,7 +245,7 @@ const Prowl = (() => {
   const wire = () => { $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; $('pw-me').onclick = status; $('pw-map').onclick = fold; fold(); }; // the buttons on the map, which trek.js borrows
 
   return {
-    sync, leave, wire, map: { VIEW, NEAR, FAR, lens, sight, land, picture, middle, goal, ring, badge, ground, hit, actor, pose, slot, bodies, radios, lend, sitter, portrait, senses: r => fact(r).senses, icon },  get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */,
+    sync, leave, wire, map: { VIEW, NEAR, FAR, lens, sight, land, picture, middle, goal, ring, badge, ground, hit, actor, pose, slot, bodies, radios, lend, sitter, portrait, blank, senses: r => fact(r).senses, icon },  get on() { return !!B; }, get now() { return B; }, get splash() { return S; }, set mode(k) { setMode(k); }, set solo(k) { B.solo = k; dock(); }, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight) /* where a place is on the screen, for the tests */,
     open() { tell(''); sync(); load().then(sync, () => { }); },
     init(a) { app = a; const menu = Picker.make('sp', 'sn-main', 'senses'); $('sn-who').onclick = () => menu.open({ on: $('sn-who'), title: 'Choose the creature you lead', r: app.record(), stage: true, done: app.show }); $('sn-go').onclick = go; $('pi-stop').onclick = cancel; $('pi-next').onclick = on; wire(); }
   };

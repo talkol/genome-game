@@ -45,7 +45,7 @@ const Trek = (() => {
   }
   function stage() { app.enter({ frame, restore: () => leave(), view: { ...map().VIEW, yaw: 0 }, tap, zoom: k => B.zoom.by(k) }); $('stage').dataset.ui = 'light'; $('stage').dataset.mode = 'prowl'; }
   function leave() {
-    if (!B) return; Status.end(); const b = B, R = app.renderer; B = null; Settings.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = $('pw-me').hidden = $('pw-set').hidden = true; $('pw-map').hidden = false; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
+    if (!B) return; Status.end(); const b = B, R = app.renderer; B = null; removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = $('pw-me').hidden = $('pw-set').hidden = true; $('pw-map').hidden = false; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
   }
 
   // the controls are those of the Senses map
@@ -56,7 +56,7 @@ const Trek = (() => {
   function hush() { say(null); $('view').focus({ preventScroll: true }); }
   const KEYS = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }, runs = () => B.w.me.moves.length > 1, drop = () => { if (B) B.keys.clear(); }, began = () => { if (!B.moved) { B.moved = true; if (B.words) B.words.till = B.time + 2; } };
   function key(e) {
-    if (!B || Status.on || Settings.on || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), group = e.target.closest && e.target.closest('[role=radiogroup]'); if (e.type === 'keydown' && k === 'escape') { e.preventDefault(); return leave(); } if (e.type === 'keydown' && k === ' ' && !(e.target instanceof HTMLButtonElement) && !e.repeat) { e.preventDefault(); setMode(B.mode === 'world' ? 'senses' : 'world'); return; }
+    if (!B || Status.on || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), group = e.target.closest && e.target.closest('[role=radiogroup]'); if (e.type === 'keydown' && k === 'escape') { e.preventDefault(); return leave(); } if (e.type === 'keydown' && k === ' ' && !(e.target instanceof HTMLButtonElement) && !e.repeat) { e.preventDefault(); setMode(B.mode === 'world' ? 'senses' : 'world'); return; }
     if (k === 'enter' && e.type === 'keydown' && !e.repeat && e.target === $('view')) { e.preventDefault(); return status(); }
     if (k === 'shift' && B.keys.size) B.order.run = e.type === 'keydown' && runs(); if (!KEYS[k] || group && k.startsWith('arrow')) return; if (e.type === 'keyup') { B.keys.delete(k); return; } e.preventDefault(); e.stopPropagation(); B.keys.add(k); B.order.go = null; B.order.run = e.shiftKey && runs(); began();
   }
@@ -66,16 +66,16 @@ const Trek = (() => {
   // the status of the led creature (status.js), in the drawing style of the viewer, as on the other maps. The biome waits meanwhile. Here hunger and thirst are real, and it carries what Mother will take
   function status() {
     const b = B, w = b.w, c = w.me; if (w.over) return; drop(); const load = Food.SORTS[Biome.FOOD.mushroom.sort].mix.map(v => v * w.belly), menu = Object.keys(Biome.FOOD).filter(k => Biome.able(c, Biome.FOOD[k])).map(k => Biome.FOOD[k].name);
-    Status.creature({ r: b.r, c, set: b.page || (b.page = map().bodies(b.r, app.base())), energy: w.energy, water: w.water, rows: [Status.bag(c.room, load), ...(menu.length ? [['Can eat', menu.join(' and ')]] : [])], ui: b.was, item: { dry: b.dry }, paint: () => paint(0), lost: leave, back: stage });
+    Status.creature({ r: b.r, c, set: b.page || (b.page = map().bodies(b.r, app.base())), energy: w.energy, water: w.water, rows: [Status.bag(c.room, load), ...(menu.length ? [['Can eat', menu.join(' and ')]] : [])], item: { dry: b.dry }, ...host(b) });
   }
 
-  // the settings (settings.js) lie over the biome, which stands still meanwhile and is only drawn again when the screen gets another size
-  const across = () => $('view').width + ' ' + $('view').height;
-  function settings() { drop(); B.still = across(); Settings.open(k => Biome.level(B.w, k), () => { if (B) $('view').focus({ preventScroll: true }); }); }
+  // the settings (settings.js) are a page like that
+  function settings() { const b = B; drop(); Settings.open(k => Biome.level(b.w, k), host(b)); }
+  const host = b => ({ ui: b.was, paint: () => paint(0), lost: leave, back: stage }); // what a page over the biome has to know of it
 
   // ---- time passes
   function frame(dt) {
-    const b = B, w = b.w; if (Settings.on) { if (b.still !== across()) { b.still = across(); paint(0); } return; } b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
+    const b = B, w = b.w; b.time += dt; if (b.keys.size) { let x = 0, y = 0; for (const k of b.keys) { x += KEYS[k][0]; y += KEYS[k][1]; } const t = app.cam.yaw, C = Math.cos(t), S = Math.sin(t); b.order.way = x || y ? [C * x - S * y, S * x + C * y] : null; } else b.order.way = null;
     const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) Biome.step(w, dt / n, b.order); b.zoom.follow(dt); b.born = Math.max(0, b.born - dt); b.dry += (Biome.how(w) - b.dry) * (1 - Math.exp(-dt * 3)); girth(dt); story(); paint(dt);
   }
   function story() { // the few words that are said, each once, and what happens after an end
