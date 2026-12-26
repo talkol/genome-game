@@ -149,7 +149,7 @@ const Trek = (() => {
   }
 
   return {
-    sync, leave, cancel, choose(id) { chosen = id; sync(); }, get on() { return !!B; }, get now() { return B; }, set mode(k) { B.mode = k; app.touch(); }, LOOK, AIR, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight),
+    sync, leave, cancel, folk: load /* the creatures of the biome */, choose(id) { chosen = id; sync(); }, get on() { return !!B; }, get now() { return B; }, set mode(k) { B.mode = k; app.touch(); }, LOOK, AIR, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight),
     open() { tell(''); sync(); load().then(async F => { sync(); if (!face) { face = await app.snap({ ...F[plan.free], view: [-.6, .5] }) || null; sync(); } }, e => tell(e.message, true)); }, close: cancel,
     init(a) { app = a; $('bm-go').onclick = go; $('bm-stop').onclick = cancel; }
   };

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=172e58a4b6">
+<link rel="stylesheet" href="style.css?v=66a5557c49">
 </head>
 <body>
 <div id="app">
@@ -74,14 +74,14 @@
   </aside>
   <aside id="mum" aria-label="Mother" hidden>
     <div class="head"><h2>Mother</h2><button class="x" data-close="mother" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
-    <div id="mu-main" class="scroll"><button id="mu-go" class="main">Enter map</button></div>
+    <div id="mu-main" class="scroll"><button id="mu-go" class="main">Enter map</button><p id="mu-msg" class="bad" role="status"></p></div>
   </aside>
   <aside id="mother" aria-labelledby="ma-t" hidden>
     <div class="head"><h2 id="ma-t"></h2><button class="x" id="ma-x" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div class="tabs" id="ma-tabs" role="tablist" aria-labelledby="ma-t"><button role="tab" id="mt-lib" aria-controls="ma-lib">Library</button><button role="tab" id="mt-breed" aria-controls="ma-breed">Breed</button><button role="tab" id="mt-kin" aria-controls="ma-kin">Family tree</button></div>
     <div id="ma-main" class="scroll">
       <div data-part="genome">
-        <div id="ma-lib" role="tabpanel" aria-labelledby="mt-lib"><input id="ma-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><p class="told" role="status"></p><div id="ma-all" class="list"></div></div>
+        <div id="ma-lib" role="tabpanel" aria-labelledby="mt-lib"><input id="ma-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><p class="told" role="status"></p><div id="ma-all" class="list"></div><p id="ma-ends">What you save here is gone once you leave this map.</p></div>
         <div id="ma-breed" role="tabpanel" aria-labelledby="mt-breed">
           <div class="pair"><button class="parent" id="ma-base"><i class="th"></i><small>Base</small><strong></strong></button><button class="parent" id="ma-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button></div>
           <div id="ma-vary"><h3 id="ma-vt">Variation</h3><div class="seg" id="ma-vars" role="radiogroup" aria-labelledby="ma-vt"></div></div>
@@ -177,6 +177,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=172e58a4b6"></script><script src="genetics.js?v=172e58a4b6"></script><script src="body.js?v=172e58a4b6"></script><script src="shaders.js?v=172e58a4b6"></script><script src="looks.js?v=172e58a4b6"></script><script src="renderer.js?v=172e58a4b6"></script><script src="dna.js?v=172e58a4b6"></script><script src="change.js?v=172e58a4b6"></script><script src="picker.js?v=172e58a4b6"></script><script src="breeding.js?v=172e58a4b6"></script><script src="motor.js?v=172e58a4b6"></script><script src="player.js?v=172e58a4b6"></script><script src="powers.js?v=172e58a4b6"></script><script src="sheet.js?v=172e58a4b6"></script><script src="learning.js?v=172e58a4b6"></script><script src="fight.js?v=172e58a4b6"></script><script src="limp.js?v=172e58a4b6"></script><script src="arena.js?v=172e58a4b6"></script><script src="battle.js?v=172e58a4b6"></script><script src="detail.js?v=172e58a4b6"></script><script src="senses.js?v=172e58a4b6"></script><script src="roam.js?v=172e58a4b6"></script><script src="prowl.js?v=172e58a4b6"></script><script src="womb.js?v=172e58a4b6"></script><script src="bloom.js?v=172e58a4b6"></script><script src="status.js?v=172e58a4b6"></script><script src="mother.js?v=172e58a4b6"></script><script src="flora.js?v=172e58a4b6"></script><script src="food.js?v=172e58a4b6"></script><script src="biome.js?v=172e58a4b6"></script><script src="settings.js?v=172e58a4b6"></script><script src="trek.js?v=172e58a4b6"></script><script src="app.js?v=172e58a4b6"></script>
+<script src="genome.js?v=66a5557c49"></script><script src="genetics.js?v=66a5557c49"></script><script src="body.js?v=66a5557c49"></script><script src="shaders.js?v=66a5557c49"></script><script src="looks.js?v=66a5557c49"></script><script src="renderer.js?v=66a5557c49"></script><script src="dna.js?v=66a5557c49"></script><script src="change.js?v=66a5557c49"></script><script src="picker.js?v=66a5557c49"></script><script src="breeding.js?v=66a5557c49"></script><script src="motor.js?v=66a5557c49"></script><script src="player.js?v=66a5557c49"></script><script src="powers.js?v=66a5557c49"></script><script src="sheet.js?v=66a5557c49"></script><script src="learning.js?v=66a5557c49"></script><script src="fight.js?v=66a5557c49"></script><script src="limp.js?v=66a5557c49"></script><script src="arena.js?v=66a5557c49"></script><script src="battle.js?v=66a5557c49"></script><script src="detail.js?v=66a5557c49"></script><script src="senses.js?v=66a5557c49"></script><script src="roam.js?v=66a5557c49"></script><script src="prowl.js?v=66a5557c49"></script><script src="womb.js?v=66a5557c49"></script><script src="bloom.js?v=66a5557c49"></script><script src="status.js?v=66a5557c49"></script><script src="flora.js?v=66a5557c49"></script><script src="food.js?v=66a5557c49"></script><script src="biome.js?v=66a5557c49"></script><script src="mother.js?v=66a5557c49"></script><script src="settings.js?v=66a5557c49"></script><script src="trek.js?v=66a5557c49"></script><script src="app.js?v=66a5557c49"></script>
 </body>
 </html>
