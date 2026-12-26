@@ -5,6 +5,7 @@ class Renderer {
     if (!gl) throw Error('This browser cannot start WebGL 2, which the viewer needs.');
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); gl.getExtension('OES_texture_float_linear');
     if (!this.half) throw Error('This device cannot render to floating-point textures, which the viewer needs.');
+    const flat = gl.getExtension('WEBGL_provoking_vertex'); if (flat) flat.provokingVertexWEBGL(flat.FIRST_VERTEX_CONVENTION_WEBGL); this.first = !!flat; // where a triangle gets its flat values from: its first corner, as Metal has it. Otherwise Safari rewrites the triangles every time they are drawn (WebKit bug 246335). load turns them so that it is the same corner as before
     const S = Shaders, f = S.fullVS; this.jobs = Object.entries({ shadow: [S.shadowVS, S.shadowFS], surf: [S.surfVS, S.surfFS], tubeShadow: [S.tubeVS, S.shadowFS], tube: [S.tubeVS, S.tubeFS], boxShadow: [S.boxVS, S.shadowFS], box: [S.boxVS, S.boxFS], puff: [S.puffVS, S.puffFS], haze: [f, S.hazeFS], mist: [f, S.mistFS], soil: [S.soilVS, S.soilFS], ao: [f, S.aoFS], shade: [f, S.shadeFS], plain: [f, S.plainFS], paint: [f, S.paintFS], near: [f, S.nearFS], wide: [f, S.wideFS], ink: [f, S.inkFS], aa: [f, S.aaFS], copy: [f, S.copyFS], blur: [f, S.blurFS], paper: [f, S.paperFS], final: [f, S.finalFS] }).map(([k, v]) => [k, this.prog(...v)]); this.p = {};
     this.empty = gl.createVertexArray(); this.soft = gl.createSampler(); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(this.soft, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.samplerParameteri(this.soft, k, gl.CLAMP_TO_EDGE); this.own = this.slot();
     const N = this.shN = 2048; this.shTex = this.tex(N, N, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.LINEAR);
@@ -92,7 +93,7 @@ class Renderer {
     const gl = this.gl; s.body = b; gl.bindVertexArray(s.vao); gl.bindBuffer(gl.ARRAY_BUFFER, s.vbo); gl.bufferData(gl.ARRAY_BUFFER, b.data, gl.STATIC_DRAW);
     for (let i = 0; i < 9; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, b.stride * 4, i * 16); }
     const all = ['solid', 'clear', 'inner', 'anatomy']; let n = 0; s.range = {}; for (const k of all) { s.range[k] = [n, b.lists[k].length]; n += b.lists[k].length; }
-    const ix = new Uint32Array(n); for (const k of all) ix.set(b.lists[k], s.range[k][0]); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const ix = new Uint32Array(n); for (const k of all) ix.set(b.lists[k], s.range[k][0]); if (this.first) for (let i = 0; i < n; i += 3) { const last = ix[i + 2]; ix[i + 2] = ix[i + 1]; ix[i + 1] = ix[i]; ix[i] = last; } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW); gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, s.marks); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 16, b.markRows, 0, gl.RGBA, gl.FLOAT, b.marks); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
   }
   use(p, vals, tex) {

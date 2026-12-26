@@ -184,15 +184,15 @@ void main(){float hc=dot(vQ,vec3(1.1,1.1,3.)),fw=max(length(vec2(dFdx(hc),dFdy(h
   // What grows and lies on the ground of a biome (flora.js), each shape drawn many times. a: place and how much the wind moves it. b: normal and which part. c: colour and what it is. d: along, across, width, gloss. p: where it stands and its size. r: turn, lean, seed. t: tint, opacity
   const floraVS = HEAD + `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; layout(location=3) in vec4 d; layout(location=4) in vec4 p; layout(location=5) in vec4 r; layout(location=6) in vec4 t;
-uniform mat4 uVP,uV; uniform float uTime,uSwing; uniform vec4 uPush[4]; out vec3 vN,vP,vW,vG,vM; out vec4 vC,vD; flat out vec4 vI;
+uniform mat4 uVP,uV; uniform float uTime,uSwing; uniform vec4 uPush[4]; out vec3 vN,vP,vW,vG,vM; out vec4 vC,vD,vI; // vI: seed, number of the part, how solid, size. It is the same at all corners of a triangle, but not declared flat: Safari would rewrite the triangles for every single shape (WebKit bug 246335)
 vec3 set(vec3 q){q.z-=dot(q.xy,r.yz);q.xy+=r.yz*q.z;float C=cos(r.x),S=sin(r.x);return vec3(C*q.x-S*q.y,S*q.x+C*q.y,q.z);}
 void main(){vec3 q=set(a.xyz*p.w),n=normalize(set(b.xyz)),P=q+p.xyz;float w=a.w*p.w;
   if(w>0.){float f=dot(p.xy,vec2(.35,.22))+r.w*3.;vec2 s=vec2(sin(uTime*.9+f)+.5*sin(uTime*2.1+f*1.7+a.x*2.),.7*cos(uTime*.7+f*1.3)+.3*sin(uTime*1.9+a.y*3.))*.05*w*uSwing;P.xy+=s;P.z-=.3*length(s);
     for(int i=0;i<4;i++){vec2 e=P.xy-uPush[i].xy;float l=length(e),R=uPush[i].z,k=R>0.?smoothstep(R,.1*R,l)*smoothstep(uPush[i].w*2.2,uPush[i].w*.6,P.z)*min(1.,a.w*2.):0.;P.xy+=e/max(l,.05)*k*R*.5;P.z-=k*.06;}} // a body that comes through pushes the leaves aside
-  vG=P;vM=a.xyz;vW=n;vN=mat3(uV)*n;vP=(uV*vec4(P,1)).xyz;vC=vec4(c.rgb*t.rgb,c.w);vD=d;vI=vec4(r.w,b.w,t.w,p.w);gl_Position=uVP*vec4(P,1);}`;
+  vG=P;vM=a.xyz;vW=n;vN=mat3(uV)*n;vP=(uV*vec4(P,1)).xyz;vC=vec4(c.rgb*t.rgb,c.w);vD=d;vI=vec4(r.w,floor(mod(b.w*7.+r.w*701.,760.)),t.w,p.w);gl_Position=uVP*vec4(P,1);}`;
   const floraShadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
   const floraFS = HEAD + NOISE + `
-in vec3 vN,vP,vW,vG,vM; in vec4 vC,vD; flat in vec4 vI; uniform float uScale,uCam,uDpx,uLine,uTime; uniform vec3 uSoil;
+in vec3 vN,vP,vW,vG,vM; in vec4 vC,vD,vI; uniform float uScale,uCam,uDpx,uLine,uTime; uniform vec3 uSoil;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 float ln(float d,float w){float a=max(fwidth(d),1e-6),l=max(uLine,.8),n=min(l,uDpx)*.6;return 1.-smoothstep(w*l-n,w*l+n,abs(d)/a);} // a line where d is 0, w wide. It gets no thinner than one point
 // moss close by: tiny leaves that stand upright, so it looks like velvet, bright at its tips and at the edge of every cushion. c: its colour, W: the way the surface looks, edge: from 0 to 1 how much it turns away from the eye
@@ -218,10 +218,10 @@ void main(){float kind=floor(vC.w+.01),under=step(.25,fract(vC.w+.01)),ink=0.,gl
   else if(kind==6.)c*=.88+.24*vn2(vec2(vD.x*9.,vD.y*3.));
   else if(kind==7.){glow=1.;c*=.9+.25*sin(uTime*1.3+seed);}
   else if(kind==8.){float t=vD.x,g=fract(t*7.+.25*vn2(vec2(vD.y*9.,3.)));c*=t>.5?.78+.3*smoothstep(0.,.5,g):.7+.4*vn2(vec2(vD.y*30.,2.));ink=t>.5?.5*smoothstep(.12,.0,min(g,1.-g)):0.;} // the end of a log: rings
-  else if(kind==9.){float b=vn(vG*9.),d=vn(vG*24.);c=uSoil*(.72+.32*b+.28*d);gloss=0.;h=.04*b+.02*d;} // loose earth, in the colour of the ground
+  else if(kind==9.){float b=vn(vG*9.),d=vn(vG*24.);c*=uSoil*(.72+.32*b+.28*d);gloss=0.;h=.04*b+.02*d;if(under>.5)code=0.;} // loose earth, in the colour of the ground. under: a heap of it that runs out into the ground, with hardly a line around it
   if(h>0.){vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);N=normalize(abs(det)*N-1.3*clamp(g/max(abs(det),1e-20),-1.1,1.1)*abs(det));}
   float hc=dot(vG,vec3(3.,3.,6.)),fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.;
-  o0=vec4(clamp(c,0.,1.),clamp(ink,0.,1.)*min(uLine/.8,1.));o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),10016.+8.*floor(mod(vI.y*7.+vI.x*701.,760.)));o2=vec4(clamp(gloss,0.,1.),vI.z,code/16.+glow*.5,1.-t0);}`;
+  o0=vec4(clamp(c,0.,1.),clamp(ink,0.,1.)*min(uLine/.8,1.));o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),10016.+8.*floor(vI.y+.5));o2=vec4(clamp(gloss,0.,1.),vI.z,code/16.+glow*.5,1.-t0);}`;
 
   // Clouds of smell (prowl.js). First every puff is added up as a soft spot in a small picture: its colour, how dense, and how far away. Then mistFS makes one blurred cloud of all of them, that rolls slowly over the land
   const puffVS = HEAD + `
@@ -550,7 +550,7 @@ void main(){float clr=uClear;
     else if(d>.02){float x=abs(fract(p.y/kh*.2+vn2(p*.02)*.5)-.5)*2.;c=mix(c,uInkCol,uHatch*.85*smoothstep(.15,-.15,x-d*.8));}}
   float al=0.;if(clr>.5&&b1.z<a1.z&&b1.z<5.)al=texture(uB2,u).y;
   if(uInk>.01||uDetInk>.01){
-    vec2 e=edge(uA1,u,R);vec3 na=nearAlb(uA0,uA1,u,R);float det=a1.z<5.?texture(uA0,u).a:0.;float L=max(e.x,e.y*uCrease)*uInk,Dt=det*uDetInk;float front=1.-al*.8;L*=front;Dt*=front;if(a1.z<5.){float kd=floor(mod(texture(uA2,u).z*16.+.3,8.));if(kd==5.)L*=.42;}
+    vec2 e=edge(uA1,u,R);vec3 na=nearAlb(uA0,uA1,u,R);float det=a1.z<5.?texture(uA0,u).a:0.;float L=max(e.x,e.y*uCrease)*uInk,Dt=det*uDetInk;float front=1.-al*.8;L*=front;Dt*=front;if(a1.z<5.){float kd=floor(mod(texture(uA2,u).z*16.+.3,8.));if(kd==5.)L*=.42;else if(kd==0.&&a1.w>1e4)L*=.16;}
     vec3 ic=mix(uInkCol,na*na*.42+uInkCol*.30,uInkMix);
     if(clr>.5){vec2 f=edge(uB1,u,R);float d2=(b1.z<a1.z)?texture(uB0,u).a:0.;float L2=max(f.x,f.y*uCrease*.6)*uInk*step(b1.z,a1.z+.05);if(b1.z>5.)L2=f.x*uInk*step(8.,a1.z)+f.x*uInk*step(a1.z,5.)*0.;if(max(L2,d2*uDetInk)>max(L,Dt)){vec3 nb=nearAlb(uB0,uB1,u,R);ic=mix(uInkCol,nb*nb*.42+uInkCol*.35,uInkMix);}L=max(L,L2*.92);Dt=max(Dt,d2*uDetInk*.85);}
     float br=mix(1.,.6+.4*smoothstep(.2,.45,vn2(pz*.09+3.)),min(uWob,1.));c=mix(c,ic,clamp(max(L*thin,Dt*.8*br),0.,1.)*(1.-hid));}
