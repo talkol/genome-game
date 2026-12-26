@@ -1,17 +1,17 @@
-// The Breeding panel: two parents, a level of variation, and the family tree. What was bred or pasted is kept in the browser's local storage.
+// The Breeding panel: two parents, a level of variation, and the family tree. What was bred or pasted is kept in the browser's local storage. Of what was bred, the library shows only what the player has saved.
 const Breeding = (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const LEVEL = { low: ['Low', 'Small differences in the same structures. The number of segments never changes.'], moderate: ['Moderate', 'Clear differences in related structures: proportions, counts, patterns.'], high: ['High', 'New structures and patterns. The body plan itself can change.'] };
-  let app, B; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], tries: {}, turned: {}, last: null, count: 0, seq: {} });
-  const find = id => B.kids.find(k => k.id === id) || B.pasted.find(k => k.id === id), any = id => id ? find(id) || app.library(id) : null;
+  let app, B; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], loose: [] /* bred, but no longer in the tree: they were saved, so the library still has them */, tries: {}, turned: {}, last: null, count: 0, seq: {} });
+  const find = id => all().find(k => k.id === id), any = id => id ? find(id) || app.library(id) : null;
   const letter = g => { let s = ''; for (; g > 0; g = Math.floor((g - 1) / 26)) s = String.fromCharCode(65 + (g - 1) % 26) + s; return s; }, slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   // ---- kept in the browser, so that a refresh does not lose it: the family under one name, each picture under its own. Genomes come first; pictures take the room that is left, and a missing one is drawn again (redraw in app.js)
-  const KEY = 'genome-viewer-family', PIC = KEY + '-', all = () => [...B.kids, ...B.pasted], put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+  const KEY = 'genome-viewer-family', PIC = KEY + '-', all = () => [...B.kids, ...B.pasted, ...B.loose], put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
   let kept = '', timer = 0, full = false; const drawn = new Map(), keep = () => { clearTimeout(timer); timer = setTimeout(save, 150); };
   function save() { // a window only writes what it has changed itself, so that one that merely stands open takes nothing away from another
     clearTimeout(timer); let there; try { there = Object.keys(localStorage).filter(k => k.startsWith(PIC)); } catch { return; } // no storage here, as in some embedded pages
-    const L = all(), drop = k => { localStorage.removeItem(k); drawn.delete(k); }, bare = r => ({ ...r, img: undefined }), text = L.length ? JSON.stringify({ ...B, base: null /* it is the creature on the stage, which is another one in each window */, kids: B.kids.map(bare), pasted: B.pasted.map(bare) }) : '';
+    const L = all(), drop = k => { localStorage.removeItem(k); drawn.delete(k); }, bare = r => ({ ...r, img: undefined }), text = L.length ? JSON.stringify({ ...B, base: null /* it is the creature on the stage, which is another one in each window */, kids: B.kids.map(bare), pasted: B.pasted.map(bare), loose: B.loose.map(bare) }) : '';
     if (text !== kept) {
       if (text.length < kept.length) full = false; const mine = new Set(L.map(r => PIC + r.id)), pics = there.filter(k => mine.has(k)); for (const k of there) if (!mine.has(k)) drop(k); let ok = true; if (text) ok = put(KEY, text); else localStorage.removeItem(KEY);
       while (!ok && pics.length) { pics.splice(0, 8).forEach(drop); full = true; ok = put(KEY, text); } if (ok) kept = text; else tell('There is no room left in the browser. What you breed now is lost when the page is refreshed.', true);
@@ -20,29 +20,35 @@ const Breeding = (() => {
   }
   function read(text) { // null if there is nothing, or nothing that makes sense
     try {
-      const s = JSON.parse(text), good = r => r && typeof r.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string', n = { ...blank(), ...s, kids: s.kids.filter(good), pasted: s.pasted.filter(good) }, known = id => app.library(id) || n.kids.some(k => k.id === id) || n.pasted.some(k => k.id === id); if (!n.kids.length && !n.pasted.length) return null;
+      const s = JSON.parse(text), good = r => r && typeof r.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string', n = { ...blank(), ...s, kids: s.kids.filter(good), pasted: s.pasted.filter(good), loose: Array.isArray(s.loose) ? s.loose.filter(good) : [] }, own = () => [...n.kids, ...n.pasted, ...n.loose], known = id => app.library(id) || own().some(k => k.id === id); if (!own().length) return null;
       for (const k of n.kids) if (!known(k.base)) n.pasted.push({ id: k.base, name: String(k.line || k.name), text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); // an ancestor that has left the library: its first child stands in for it
-      n.base = null; if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return wordless(n);
+      n.base = null; if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of own()) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return wordless(n);
     } catch { return null; }
   }
   const wordless = n => { for (const k of n.kids) if ('what' in k) { delete k.what; k.blurb = k.how; } return n; }; // families bred earlier carry a sentence on what changed
   const load = () => { try { return read(localStorage.getItem(KEY)); } catch { return null; } };
   function elsewhere(e) { // the same page in another window has changed the family
     if (e.key && e.key.startsWith(PIC)) { const r = all().find(r => PIC + r.id === e.key); if (r && e.newValue && !r.img) { r.img = e.newValue; drawn.set(e.key, r.img); sync(); app.refresh(); } return; } if (e.key !== KEY && e.key !== null || busy || e.newValue === kept) return;
-    clearTimeout(timer); B = load() || { ...blank(), count: B.count, level: B.level }; if (!B.kids.length && !B.pasted.length) kept = ''; app.refresh(); if (!any(app.current()) && app.current() !== 'custom') app.show(app.all()[0].id); else sync();
+    clearTimeout(timer); const base = B.base; B = load() || { ...blank(), count: B.count, level: B.level }; if (!all().length) kept = ''; app.refresh(); if (any(base)) B.base = base; else shut(); if (!any(app.current()) && app.current() !== 'custom') app.show(app.all()[0].id); else sync();
   }
 
-  function sync() {
-    if (any(app.current())) B.base = app.current(); keep(); // the base is always the creature on the stage, however it came there
+  // ---- a tap on a creature in the tree puts it on the stage, with its card over the tree. The base waits meanwhile: it comes back unless this one takes its place
+  let look = null; const main = () => $('br-main');
+  function peek(id) { open(false); look = { id, up: false /* whether it is on the stage yet */, y: look ? look.y : main().scrollTop }; main().dataset.look = ''; sync(); main().scrollTop = 0; $('born-back').focus({ preventScroll: true }); if (app.current() !== id) app.show(id); }
+  function shut() { look = null; delete main().dataset.look; }
+  function back(y = look.y, on = 'fam-open') { shut(); sync(B.base); main().scrollTop = y; $(on).focus({ preventScroll: true }); if (app.current() !== B.base) app.show(B.base); }
+
+  function sync(now = app.current()) {
+    if (look) { if (now === look.id) look.up = true; else if (look.up) shut(); /* the arrows have led on to another one */ } if (any(now) && !look) B.base = now; keep(); // the base is always the creature on the stage, however it came there
     const b = any(B.base), d = any(B.donor), solo = !b || !d || d.text === b.text; Picker.face($('p-base'), b); Picker.face($('p-donor'), d, 'None', 'Mutate on its own');
     $('br-how').textContent = solo ? d ? 'Base and donor are the same, so the base is copied with one spontaneous change.' : 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
     for (const c of $('vars').children) { const on = c.dataset.k === B.level; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; } $('var-note').textContent = LEVEL[B.level][1]; $('go').textContent = solo ? 'Mutate' : 'Breed'; $('p-donor').querySelector('small').textContent = d ? 'Donor' : 'Donor, optional';
-    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; signs(k); $('as-donor').disabled = B.donor === k.id; }
-    $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204);
+    const k = any(look ? look.id : now); $('born').hidden = !k || !k.gen && !look; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = [k.how || k.blurb, B.base === k.id && 'It is the base now.', gone(k)].filter(Boolean).join(' '); signs(k); $('as-base').hidden = B.base === k.id; $('as-donor').disabled = B.donor === k.id; $('shelve').hidden = !k.gen; $('shelve').textContent = k.saved ? 'Unsave' : 'Save'; $('drop').hidden = !B.kids.includes(k); }
+    $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104, k && k.id); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204, k && k.id);
   }
 
   // Every line of descent runs through the base. A donor from outside the tree is a round picture on the child; one inside it gets a dashed line.
-  function tree(box, w, h, dx, now = app.current(), go = id => { open(false); app.show(id); }) { // now: the one that is marked, go: what a tap on one does
+  function tree(box, w, h, dx, now, go = peek) { // now: the one that is marked, go: what a tap on one does
     const top = box.scrollTop, left = box.scrollLeft; box.textContent = ''; if (!B.kids.length) { box.append(el('p', { textContent: 'Creatures you breed appear here, generation by generation.' })); return; }
     const roots = [...new Set(B.kids.filter(k => !B.kids.some(q => q.id === k.base)).map(k => k.base))], pos = new Map(), dy = h + 34; let x = 0, deep = 0;
     const place = (id, g) => { const kids = B.kids.filter(k => k.base === id); deep = Math.max(deep, g); let at; if (!kids.length) { at = x; x += dx; } else { const a = kids.map(k => place(k.id, g + 1)); at = (a[0] + a.at(-1)) / 2; } pos.set(id, [at, g * dy]); return at; }; roots.forEach(r => place(r, 0));
@@ -61,14 +67,14 @@ const Breeding = (() => {
   // ---- what changed in an offspring, as icons (change.js). The picture with the clouds is for the film alone: here every body can be seen fully grown. A family bred before there were icons gets them when it is looked at
   let shown = ''; const weigh = k => { if (k.sum && k.sum.v === Change.V) return; const b = any(k.base); try { k.sum = Change.sum(b.text, k.text); } catch { k.sum = { v: Change.V, icons: [], stats: [] }; } };
   async function signs(k) {
-    if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-sum'), b = any(k.base), old = !k.sum || k.sum.v !== Change.V; box.hidden = true; if (old) { if (!b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
+    if (!k.gen) { shown = ''; $('born-sum').hidden = true; return; } if (shown === k.id || $('breed').hidden) return; shown = k.id; const box = $('born-sum'), b = any(k.base), old = !k.sum || k.sum.v !== Change.V; box.hidden = true; if (old) { if (!b || b.text === k.text) return; /* its parent has left the library, and it stands in for it itself */ await Change.rest(); if (shown !== k.id) return; weigh(k); keep(); }
     box.replaceChildren(Change.row(k.sum, true)); box.setAttribute('aria-label', 'What changed. ' + Change.words(k.sum)); box.hidden = false;
   }
   async function catchUp() { const L = B.kids.filter(k => !k.sum || k.sum.v !== Change.V); for (const k of L) { await Change.rest(); if ($('fam-full').hidden) break; weigh(k); const n = $('tree-big').querySelector(`[data-id="${k.id}"]`); if (n && !n.querySelector('.chg')) n.append(Change.row(k.sum)); } if (L.length) keep(); }
 
   let busy = false; const tell = (t, bad) => { $('br-msg').textContent = t; $('br-msg').classList.toggle('bad', !!bad); };
   const mark = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }; // stands for a genome in the lists of what was tried
-  const next = gen => Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length) + 1; // a dropped creature's name is not used again
+  const no = k => +k.tag.replace(/\D/g, ''), next = gen => Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length, ...B.loose.filter(k => k.gen === gen).map(no)) + 1; // a dropped creature's name is not used again, nor that of one in the library
   // an offspring of these two, d is optional. It is not in the family yet, and until it is, the next one can have its name
   function embryo(b, d, level) {
     const pair = mark(b.text) + (d ? '-' + mark(d.text) : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
@@ -77,8 +83,8 @@ const Breeding = (() => {
     const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[level][0].toLowerCase()} variation.`, k = { id: '', name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level, text: r.text, how, blurb: how, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key }; keep(); weigh(k); return { k, spontaneous: r.spontaneous };
   }
   function join(k) { // into the family. By now its name may be taken and its parents may have been dropped
-    if (B.kids.some(x => x.gen === k.gen && x.tag === k.tag)) { k.tag = letter(k.gen) + next(k.gen); k.name = `${k.line} ${k.tag}`; k.text = k.text.replace(/^genome \S+/m, 'genome ' + slug(k.name)); } if (!any(k.base)) B.pasted.push({ id: k.base, name: k.line, text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); if (k.donor && !any(k.donor)) k.donor = null;
-    k.id = 'b' + ++B.count; B.seq[k.gen] = Math.max(B.seq[k.gen] || 0, +k.tag.replace(/\D/g, '')); B.kids.push(k); keep(); return k;
+    if ([...B.kids, ...B.loose].some(x => x.gen === k.gen && x.tag === k.tag)) { k.tag = letter(k.gen) + next(k.gen); k.name = `${k.line} ${k.tag}`; k.text = k.text.replace(/^genome \S+/m, 'genome ' + slug(k.name)); } if (!any(k.base)) B.pasted.push({ id: k.base, name: k.line, text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); if (k.donor && !any(k.donor)) k.donor = null;
+    k.id = 'b' + ++B.count; B.seq[k.gen] = Math.max(B.seq[k.gen] || 0, no(k)); B.kids.push(k); keep(); return k;
   }
   async function go() {
     if (busy) return; busy = true; $('go').disabled = true; tell('Growing an embryo'); await app.wait();
@@ -89,13 +95,19 @@ const Breeding = (() => {
     busy = false; $('go').disabled = false;
   }
 
+  // ---- the library shows what was bred only once it is saved. That does not hang on the tree: whatever is saved stays when the tree loses it
+  function shelve(id, on) { const k = find(id); if (!k || !k.gen) return; if (on) k.saved = true; else delete k.saved; app.refresh(); sync(); }
+  const gone = k => B.loose.includes(k) && !k.saved ? 'It is neither in the family tree nor in the library, so it is lost unless you save it.' : '';
+  const part = out => { B.loose.push(...B.kids.filter(k => out.has(k.id) && k.saved)); B.kids = B.kids.filter(k => !out.has(k.id)); if (!any(B.donor)) B.donor = null; };
+  function tidy(ids) { const need = new Set([...ids, B.donor, ...B.kids.flatMap(k => [k.base, k.donor])]); B.loose = B.loose.filter(k => k.saved || need.has(k.id)); keep(); } // when the page starts. ids: those that Mother still needs
+
   // ---- dropping a creature takes its offspring with it, whichever parent it was to them
   function brood(id) { const out = new Set([id]); for (const k of B.kids) if (out.has(k.base) || out.has(k.donor)) out.add(k.id); out.delete(id); return B.kids.filter(k => out.has(k.id)); } // children always come after their parents in the list
-  // It asks first if that takes others with it, or if also has words for what else would be lost with these ids. done gets up, which finds who is left of a creature and those it came from, and the words for what was done
+  // It asks first if that takes others with it, or if also has words for what else would be lost with these ids, which are those that the library doesn't have. done gets up, which finds who is left of a creature and those it came from, and the words for what was done
   function drop(id, done, also = () => '') {
-    const k = B.kids.find(x => x.id === id); if (!k) return; const L = brood(id), n = L.length, out = new Set([id, ...L.map(x => x.id)]), more = also(out), names = L.slice(0, 6).map(x => x.tag).join(', ') + (n > 6 ? ` and ${n - 6} more` : '');
-    const gone = () => { const was = B.kids, up = i => { while (out.has(i)) i = was.find(x => x.id === i).base; return i; }; B.base = up(B.base); if (out.has(B.donor)) B.donor = null; B.kids = was.filter(x => !out.has(x.id)); app.refresh(); done(up, `Dropped ${k.name}${n ? ` and ${n} offspring` : ''}.`); }; if (!n && !more) return gone();
-    $('drop-t').textContent = `Drop ${k.name}?`; $('drop-w').textContent = [n > 1 ? `All ${n} of its offspring will be dropped as well: ${names}.` : n ? `Its offspring ${names} will be dropped as well.` : '', more].filter(Boolean).join(' '); $('drop-yes').textContent = n ? `Drop all ${n + 1}` : 'Drop'; $('drop-yes').onclick = () => { $('drop-ask').close(); gone(); }; $('drop-ask').showModal(); $('drop-no').focus();
+    const k = B.kids.find(x => x.id === id); if (!k) return; const L = brood(id), n = L.length, out = new Set([id, ...L.map(x => x.id)]), kept = [k, ...L].some(x => x.saved), more = also(new Set([k, ...L].filter(x => !x.saved).map(x => x.id))), names = L.slice(0, 6).map(x => x.tag).join(', ') + (n > 6 ? ` and ${n - 6} more` : '');
+    const away = () => { const was = B.kids, up = i => { while (out.has(i)) i = was.find(x => x.id === i).base; return i; }; B.base = up(B.base); part(out); app.refresh(); done(up, `Dropped ${k.name}${n ? ` and ${n} offspring` : ''}.${k.saved ? ' It is still in the library.' : ''}`); }; if (!n && !more) return away();
+    $('drop-t').textContent = `Drop ${k.name}?`; $('drop-w').textContent = [n > 1 ? `All ${n} of its offspring will be dropped as well: ${names}.` : n ? `Its offspring ${names} will be dropped as well.` : '', n && kept && 'What you have saved stays in the library.', more].filter(Boolean).join(' '); $('drop-yes').textContent = n ? `Drop all ${n + 1}` : 'Drop'; $('drop-yes').onclick = () => { $('drop-ask').close(); away(); }; $('drop-ask').showModal(); $('drop-no').focus();
   }
 
   // ---- choosing a parent
@@ -104,20 +116,20 @@ const Breeding = (() => {
 
   let sure = 0;
   function over() { // the first press asks, the second clears
-    const b = $('over'); if (!sure) { b.textContent = `Clear ${B.kids.length} bred creature${B.kids.length > 1 ? 's' : ''}?`; b.classList.add('bad'); sure = setTimeout(calm, 5000); return; } calm();
-    let id = B.base; while (B.kids.some(k => k.id === id)) id = B.kids.find(k => k.id === id).base; const keep = B.pasted.filter(p => p.id === id), level = B.level; B = { ...blank(), base: id, level, pasted: keep, count: B.count }; tell(''); app.refresh(); app.show(id); sync();
+    const b = $('over'); if (!sure) { b.textContent = [...B.kids, ...B.loose].some(k => k.saved) ? 'Clear the tree? Saved ones stay' : `Clear ${B.kids.length} bred creature${B.kids.length > 1 ? 's' : ''}?`; b.classList.add('bad'); sure = setTimeout(calm, 5000); return; } calm();
+    let id = B.base; while (B.kids.some(k => k.id === id)) id = B.kids.find(k => k.id === id).base; const keep = B.pasted.filter(p => p.id === id), loose = [...B.loose, ...B.kids].filter(k => k.saved || k.id === id), level = B.level; shut(); B = { ...blank(), base: id, level, pasted: keep, loose, count: B.count }; tell(''); app.refresh(); app.show(id); sync();
   }
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
-    find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join, tree, drop,
+    find, any, LEVEL, get list() { return all(); }, get shelf() { return [...B.kids, ...B.loose].filter(k => k.saved).sort((a, b) => a.id.slice(1) - b.id.slice(1)); }, shelve, gone, tidy, close: shut, back() { if (!look) return false; back(); return true; }, sync, full: open, state: () => B, embryo, join, tree, drop,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {
       app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? wordless(from) : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
       $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
       menu = Picker.make('pick', 'br-main', 'breeding'); $('p-base').onclick = () => pick(true); $('p-donor').onclick = () => pick(false); $('go').onclick = go;
-      $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = () => { const id = app.current(); drop(id, (up, said) => { tell(said); app.show(up(id)); $('go').focus({ preventScroll: true }); }); }; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
+      $('born-back').onclick = () => back(); $('as-base').onclick = () => { B.base = look.id; back(0, 'p-base'); }; $('as-donor').onclick = () => { if (look) { B.donor = look.id; return back(0, 'p-donor'); } B.donor = app.current(); sync(); $('go').focus(); }; $('shelve').onclick = () => { const k = any(look ? look.id : app.current()); shelve(k.id, !k.saved); }; $('drop').onclick = () => drop(look ? look.id : app.current(), (up, said) => { shut(); tell(said); app.show(B.base); $('go').focus({ preventScroll: true }); }); $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
     }
   };
 })();

@@ -123,7 +123,8 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #breed #br-msg:not(:empty){margin-top:8px}#breed .bad{color:var(--red)!important}
 #born{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 #born .btns{margin-top:12px}#born-sum .chg{--i:32px;--sheet:var(--card);margin-top:14px}#born-sum .ci,#born-sum .cs{justify-content:flex-start}#born-sum .cs:empty{display:none}
-#born .btns button{flex:1}
+#born>.sub{justify-content:flex-start;min-height:0}#br-main[data-look]>:not(#born,#fam),#br-main:not([data-look]) #born-back{display:none}#br-main[data-look] #born{margin-top:-8px;padding-top:0;border:0}#br-main[data-look] #born>.sub{min-height:44px;gap:4px;margin-left:-12px}/* the card of a creature that was tapped in the tree has the panel to itself, over the tree */
+:is(#shelve,[data-k=shelve]){flex:1 1 70px!important}@media(max-width:387px),(min-width:821px){#br-main[data-look] #born .btns,#ma-born .btns{display:grid;grid-template-columns:1fr 1fr}#born .btns button:last-child:nth-child(odd){grid-column:1/-1}}/* Save and Unsave take the same room. Two by two where four do not fit side by side */
 #fam{margin-top:18px;padding-top:8px;border-top:1px solid var(--line)}
 .sub{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
 #fam-open{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px;padding:0 4px}
