@@ -192,7 +192,7 @@ void main(){vec3 q=set(a.xyz*p.w),n=normalize(set(b.xyz)),P=q+p.xyz;float w=a.w*
   vG=P;vM=a.xyz;vW=n;vN=mat3(uV)*n;vP=(uV*vec4(P,1)).xyz;vC=vec4(c.rgb*t.rgb,c.w);vD=d;vI=vec4(r.w,b.w,t.w,p.w);gl_Position=uVP*vec4(P,1);}`;
   const floraShadowFS = HEAD + `out vec4 o;void main(){o=vec4(1);}`;
   const floraFS = HEAD + NOISE + `
-in vec3 vN,vP,vW,vG,vM; in vec4 vC,vD; flat in vec4 vI; uniform float uScale,uCam,uDpx,uLine,uTime;
+in vec3 vN,vP,vW,vG,vM; in vec4 vC,vD; flat in vec4 vI; uniform float uScale,uCam,uDpx,uLine,uTime; uniform vec3 uSoil;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
 float ln(float d,float w){float a=max(fwidth(d),1e-6),l=max(uLine,.8),n=min(l,uDpx)*.6;return 1.-smoothstep(w*l-n,w*l+n,abs(d)/a);} // a line where d is 0, w wide. It gets no thinner than one point
 // moss close by: tiny leaves that stand upright, so it looks like velvet, bright at its tips and at the edge of every cushion. c: its colour, W: the way the surface looks, edge: from 0 to 1 how much it turns away from the eye
@@ -218,6 +218,7 @@ void main(){float kind=floor(vC.w+.01),under=step(.25,fract(vC.w+.01)),ink=0.,gl
   else if(kind==6.)c*=.88+.24*vn2(vec2(vD.x*9.,vD.y*3.));
   else if(kind==7.){glow=1.;c*=.9+.25*sin(uTime*1.3+seed);}
   else if(kind==8.){float t=vD.x,g=fract(t*7.+.25*vn2(vec2(vD.y*9.,3.)));c*=t>.5?.78+.3*smoothstep(0.,.5,g):.7+.4*vn2(vec2(vD.y*30.,2.));ink=t>.5?.5*smoothstep(.12,.0,min(g,1.-g)):0.;} // the end of a log: rings
+  else if(kind==9.){float b=vn(vG*9.),d=vn(vG*24.);c=uSoil*(.72+.32*b+.28*d);gloss=0.;h=.04*b+.02*d;} // loose earth, in the colour of the ground
   if(h>0.){vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);N=normalize(abs(det)*N-1.3*clamp(g/max(abs(det),1e-20),-1.1,1.1)*abs(det));}
   float hc=dot(vG,vec3(3.,3.,6.)),fw=max(length(vec2(dFdx(hc),dFdy(hc))),1e-5)*clamp(uLine,uDpx*.55,uDpx*1.7)*5.2,lod=log2(fw),l0=floor(lod),c0=hc*exp2(-l0),t0=abs(fract(c0)-.5)*2.;
   o0=vec4(clamp(c,0.,1.),clamp(ink,0.,1.)*min(uLine/.8,1.));o1=vec4(N.xy,min((-vP.z-uCam)/uScale,4.8),10016.+8.*floor(mod(vI.y*7.+vI.x*701.,760.)));o2=vec4(clamp(gloss,0.,1.),vI.z,code/16.+glow*.5,1.-t0);}`;

@@ -10,7 +10,7 @@ const Flora = (() => {
   function noise(x, y, z = 0) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), s = t => t * t * (3 - 2 * t), u = s(x - X), v = s(y - Y), w = s(z - Z), f = (i, j, k) => hash(X + i, Y + j, Z + k); return lerp(lerp(lerp(f(0, 0, 0), f(1, 0, 0), u), lerp(f(0, 1, 0), f(1, 1, 0), u), v), lerp(lerp(f(0, 0, 1), f(1, 0, 1), u), lerp(f(0, 1, 1), f(1, 1, 1), u), v), w); }
 
   // what a surface is, so that the shader can draw its veins, bark, gills or grain
-  const LEAF = 0, WOOD = 1, CAP = 2, STONE = 3, MOSS = 4, FRUIT = 5, STEM = 6, BUD = 7, CUT = 8;
+  const LEAF = 0, WOOD = 1, CAP = 2, STONE = 3, MOSS = 4, FRUIT = 5, STEM = 6, BUD = 7, CUT = 8, EARTH = 9;
   const STRIDE = 16; // place 3, how much the wind moves it, normal 3, which part, colour 3, what it is, u, v, how thick or wide, gloss
   function mesh() {
     const v = [], ix = []; let part = 0; const m = {
@@ -159,11 +159,39 @@ const Flora = (() => {
     const m = mesh(), n = pts.length - 1, N = n * 9, P = [], W = [], cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i <= N; i++) { const f = i / N * n, k = Math.min(n - 1, Math.floor(f)), t = f - k, q = j => pts[clamp(k + j, 0, n)], v = c => cat(q(-1)[c], q(0)[c], q(1)[c], q(2)[c], t), r = Math.max(.05, v(2)); P.push([v(0), v(1), r * .22 - .3 * r * noise(i * .3, seed)]); W.push(r); }
     bar(m, P, t => W[Math.round(t * N)], t => mix([.42, .33, .26], [.5, .4, .3], noise(t * 9, seed)), WOOD, { around: 18, shape: (a, t) => 1 + .1 * Math.sin(a * 5 + 5 * noise(t * 8, seed)) + .12 * (noise(Math.cos(a) * 2 + t * 14, Math.sin(a) * 2, seed) - .5) }); return m.done('root');
   }
-  // ---- Mother's own: thin roots that run from her feet to the edge of what she senses, and the amber buds that come up there
-  function threads(reach, foot, seed) {
-    const m = mesh(), R = dice(seed), tips = [], n = 13; for (let i = 0; i < n; i++) { let a = (i + .5 * (R() - .5)) / n * TAU; const P = [], N = 30, w = 2.2 + R(), s = R() * 9; for (let k = 0; k <= N; k++) { const t = k / N, r = lerp(foot, reach, t), g = a + .16 * Math.sin(t * 5 * w * .5 + s) * (1 - .3 * t) + .05 * Math.sin(t * 17 + s); P.push([Math.cos(g) * r, Math.sin(g) * r, .05 * Math.sin(t * 9 + s) - .015 + .06 * (1 - t) - .5 * Math.pow(1 - soft(0, .13, t), 1.5) /* they come up out of the ground */]); } bar(m, P, t => lerp(.15, .045, Math.pow(t, .6)) * (.15 + .85 * soft(.02, .16, t)), t => mix([.56, .54, .6], [.62, .5, .52], t), WOOD, { around: 8 }) /* as grey as her own roots: they are not from this forest */; tips.push(P[N]);
-      if (i % 2) { const o = 13, Q = P.slice(o).map((p, k) => { const t = k / (N - o), g = Math.atan2(p[1], p[0]) + .3 * t * (1.2 - .2 * t), r = Math.hypot(p[0], p[1]) - .3 * t; return [Math.cos(g) * r, Math.sin(g) * r, p[2] - .01]; }); bar(m, Q, t => .07 * (1 - .5 * t), [.6, .5, .54], WOOD, { around: 7 }); tips.push(Q[Q.length - 1]); } }
-    return { ...m.done('threads'), tips };
+  // ---- Mother's own: long roots that run from her feet to the edge of what she senses, and the amber buds that come up there.
+  // They go through the land like a thread through cloth: they sink into it, go on below, and come out again, between clods of the earth that they have pushed up. dry: whether the land at x, y is dry, because in water there are none. Returns their shape and tips: where they end, gaps: where they run below, as [x, y, x, y], and from: for each of its bars the one that it belongs to, or -1
+  function threads(reach, foot, seed, dry = () => true) {
+    const m = mesh(), R = dice(seed), tips = [], gaps = [], from = [], n = 13, N = 36, far = reach - foot, skin = t => mix([.56, .54, .6], [.62, .5, .52], t) /* as grey as her own roots: they are not from this forest */, down = r => -1.5 * r - .07;
+    const way = (P, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); }, spot = (P, t) => { const e = clamp(t, 0, 1) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(e)); return [lerp(P[i][0], P[i + 1][0], e - i), lerp(P[i][1], P[i + 1][1], e - i)]; };
+    // P: points on the ground as [x, y]. under: the stretches below, as [from, to] along it, from 0 to 1. thick: at t. z0: how high it starts, long: in cells, of: the bar that it leaves. It sinks slowly, so that less and less of it is seen
+    const lay = (P, under, thick, long, of, around, z0) => {
+      const last = P.length - 1, r0 = 9 * R(), slope = Math.min(.45, .12 * long), Z = P.map((p, i) => { const t = i / last, r = thick(t), deep = Math.max(0, ...under.map(([a, b]) => soft(-slope, slope, Math.min(t - a, b - t) * long))); return lerp(r * (.9 * noise(t * long * .8, r0 + 3) - .1), down(r), deep); });
+      for (let i = 0; i <= last; i++) Z[i] = lerp(z0, Z[i], soft(0, .16, i / last)); from.push(of); const id = from.length - 1;
+      bar(m, P.map((p, i) => [p[0], p[1], Z[i]]), t => thick(t) * (.84 + .36 * noise(t * long * 1.5, r0)), skin, WOOD, { around, shape: around > 6 ? (a, t) => 1 + .07 * Math.sin(3 * a + 7 * noise(t * long * .9, r0 + 5)) + .1 * (noise(Math.cos(a) * 1.5 + t * long * 2, Math.sin(a) * 1.5, r0) - .5) : null });
+      for (const [a, b] of under) { const twig = b > 1; if (!twig) gaps.push([...spot(P, a), ...spot(P, b)]);
+        for (const [t, on] of twig ? [[a, 1]] : [[a, 1], [b, -1]]) { const p = spot(P, t), g = way(P, Math.round(t * last)), r = thick(t), put = (along, side, wide, turn, long) => clod(p[0] + Math.cos(g) * along * on - Math.sin(g) * side, p[1] + Math.sin(g) * along * on + Math.cos(g) * side, turn, wide, long, id); // on: the way it goes down
+          for (const e of [-1, 1]) if (!twig || R() < .6) put(.02 + .16 * R(), e * (1.05 * r + .02 + .03 * R()), (.55 + .5 * R()) * r + .03, g - e * on * (.2 + .4 * R()), 1.3 + .8 * R()); if (R() < .75) put(.26 + .12 * R(), (R() - .5) * r, (.5 + .4 * R()) * r + .025, g + 1.57 + (R() - .5), 1.2 + .6 * R()); if (!twig) put(.05 + .4 * R(), (R() < .5 ? -1 : 1) * (2 * r + .1 + .16 * R()), .03 + .03 * R(), 9 * R(), 1.2); }
+        if (!twig) for (let k = 0, many = Math.round((b - a) * long * 1.5); k < many; k++) { const t = lerp(a, b, (k + .3 + .4 * R()) / many), p = spot(P, t), r = thick(t), g = way(P, Math.round(t * last)), d = (R() - .5) * 2.4 * r; clod(p[0] - Math.sin(g) * d, p[1] + Math.cos(g) * d, g + (R() - .5), .03 + .3 * r * R(), 1.4, id); } // a few more along the way
+      }
+      return { P, Z, id };
+    };
+    // a piece of loose earth, half in the ground: how wide to each side, and how much longer than wide
+    function clod(x, y, turn, wide, long, of) {
+      const q = 9 * R(), k = wide < .07 ? 2 : 4, l = wide * long; if (!dry(x, y)) return;
+      from.push(of); bar(m, Array.from({ length: k + 1 }, (_, i) => { const u = lerp(-l, l, i / k); return [x + Math.cos(turn) * u, y + Math.sin(turn) * u, -.25 * wide]; }), t => Math.max(.3, Math.sqrt(1 - .95 * (2 * t - 1) ** 2)) * wide, [1, 1, 1], EARTH, { around: k + 3, shape: (a, t) => .7 + .6 * noise(Math.cos(a) * 1.8 + t * 3, Math.sin(a) * 1.8, q) });
+    }
+    const twig = (root, t, thick) => { // a small one that leaves it to the side, runs along for a while and goes into the ground
+      const i = Math.round(t * (root.P.length - 1)), p = root.P[i], side = R() < .5 ? -1 : 1, g0 = way(root.P, i) + side * (.4 + .35 * R()), l = .9 + .8 * R(), w = 9 * R(), T = []; let [x, y] = p; for (let k = 0; k <= 9; k++) { T.push([x, y]); const g = g0 + side * .5 * k / 9 + 1.6 * (noise(k * .5, w) - .5); x += Math.cos(g) * l / 9; y += Math.sin(g) * l / 9; }
+      const r = .5 * thick(t); lay(T, [[.8, 2]], u => lerp(r, .35 * r, u), l, root.id, 6, root.Z[i]);
+    };
+    for (let i = 0; i < n; i++) {
+      const a = (i + .5 * (R() - .5)) / n * TAU, w = 2.2 + R(), s = R() * 9, P = []; for (let k = 0; k <= N; k++) { const t = k / N, r = lerp(foot, reach, t), g = a + .16 * Math.sin(t * 5 * w * .5 + s) * (1 - .3 * t) + .05 * Math.sin(t * 17 + s) + .12 * (noise(t * 7, i * 3.7) - .5); P.push([Math.cos(g) * r, Math.sin(g) * r]); }
+      const two = i % 3 > 0, gap = (at, long) => [at - long / 2, at + long / 2], under = two ? [gap(.30 + .1 * R(), .11 + .05 * R()), gap(.68 + .08 * R(), .11 + .05 * R())] : [gap(.44 + .16 * R(), .17 + .07 * R())], thick = t => lerp(.17, .055, Math.pow(t, .6)) * (.7 + .3 * soft(0, .14, t)), root = lay(P, under, thick, far, -1, 9, down(.12)) /* it comes up from under her */; tips.push([...P[N], root.Z[N]]);
+      if (R() < .6) twig(root, under[0][0] - .1, thick); if (R() < .5) twig(root, under[under.length - 1][1] + .1, thick); if (!(i % 2)) continue;
+      const o = Math.round(lerp(two ? .5 : under[0][0] - .1, two ? .52 : under[0][0] - .06, R()) * N), Q = P.slice(o).map((p, k) => { const t = k / (N - o), g = Math.atan2(p[1], p[0]) + .3 * t * (1.2 - .2 * t) + .1 * t * (noise(t * 5, i) - .5), r = Math.hypot(p[0], p[1]) - .3 * t; return [Math.cos(g) * r, Math.sin(g) * r]; }), long = far * (1 - o / N), t0 = thick(o / N), slim = t => lerp(.72 * t0, .05, t), kid = lay(Q, [gap(.5 + .14 * R(), .2 + .1 * R())], slim, long, root.id, 8, root.Z[o]); tips.push([...Q[Q.length - 1], kid.Z[Q.length - 1]]);
+    }
+    return { ...m.done('threads'), tips, gaps, from };
   }
   function bud(seed) { // where one of Mother's roots ends: it swells and glows like her chamber
     const m = mesh(), r = .1 + .03 * dice(seed)(); turned(m, [0, 0, r * .45], [[0, -r * .8], [r * .8, -r * .5], [r, 0], [r * .8, r * .45], [r * .4, r * .72], [0, r * .8]], [.98, .62, .16], BUD, { around: 14, gloss: .9 }); return m.done('bud');
