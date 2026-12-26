@@ -9,12 +9,12 @@ const Mother = (() => {
   // ---- the place she stands in. OWN is her own map, and a biome brings another one (dwell). What differs between them is in here:
   // free(r): whether a body costs nothing. reach: how far her roots reach. bodies(r), being(r, f): the body of a creature and itself on the map
   // learned(a, r): it knows how to move. r: what it has learned (learning.js), or its own record if it is one of the biome and always knew, or null if it can't. door(c): where a new one grows up, if that is not beside her
-  // out(a): a creature is out on the map now, or nobody is. carries(a): { room, load, menu }, the food in its belly and what it can eat. state(a): more for its status page. page(a): its body there
+  // out(a): a creature is out on the map now, or nobody is. menu(a): the names of what it eats there. state(a): more for its status page. page(a): its body there
   // shown(a, dt): how clearly the player sees a body that lies there
   const OWN = {
     free: () => false, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
     learned(a, r) { a.c.mind = () => !!a.pile; /* it stays where it eats */ const eats = m => Roam.table(m, a.body, a.k, a.c.size); if (r === a.r) { a.c.moves = r.moves; a.eats = eats(r.eat); return; } if (r) { a.c.moves = Roam.gaits(r); a.c.fly = Roam.wings(r); a.c.quiet = Roam.quiet(r); } a.eats = eats(r && r.moves.find(m => m.kind === 'eat')); },
-    out(a) { X.w.wild = a ? [a.c] : []; X.order = {}; if (a) a.c.lead = true; }, carries: a => ({ room: Womb.holds(a.f, W.rules), load: W.grown.belly, menu: Food.KEYS.filter(k => Food.eats(a.f.diet, k)).map(k => Food.SORTS[k].name) }), state: () => ({}), page: a => a.set,
+    out(a) { X.w.wild = a ? [a.c] : []; X.order = {}; if (!a) return; a.c.lead = true; Roam.pack(a.c, a.f.belly, W.grown.belly); }, menu: a => a.c.sack ? Food.KEYS.map(k => Food.SORTS[k].name) : [], state: () => ({}), page: a => a.set,
     shown: () => 1
   };
   let at = OWN; const price = r => Womb.price(Womb.read(r.text), W.rules), costs = r => at.free(r) ? 'Free' : `Costs ${whole(price(r).total)}`; // price: what it would cost, also where it is free
@@ -201,31 +201,30 @@ const Mother = (() => {
     M.hit = calm ? 0 : hit(.12, .004) + .6 * hit(.34, .005); return { time: x.time, shut: M.shut.x + (grows ? .05 * M.hit : 0), fold: M.fold.x, beat: M.hit * (grows ? .07 : .02) + (calm ? 0 : .1 * x.flash), stir: calm ? 0 : Math.min(1, app.base().motion), drink: M.drink.x, flow: M.flow, reach: [M.rx.x, M.ry.x] };
   }
 
-  // ---- food on the map (food.js). Her creature eats whatever it comes across when it walks, piece after piece, the way it has learned to. A run stops for nothing on the way. It leaves alone what its gut cannot digest, and everything once its belly is full. All of it goes to her when it is beside her again
-  const carried = () => W.grown ? Womb.sum(W.grown.belly) : 0, learnt = k => { if (!P.seen.includes(k)) P.seen += k + ' '; }, FULL = 'Its belly is full. Bring the food to Mother.';
+  // ---- food on the map (food.js). Her creature eats whatever it comes across when it walks, piece after piece, the way it has learned to. A run stops for nothing on the way. All of it is for her, and is carried by the same rules as in a biome (roam.js). It leaves everything alone once its belly is full, or if it has nothing to carry it in
+  const learnt = k => { if (!P.seen.includes(k)) P.seen += k + ' '; }, FULL = 'Its belly is full. Bring the food to Mother.';
   const nearest = (a, p) => { const { c } = a, d = b => Math.hypot(b.x - c.x, b.y - c.y); return p.bits.reduce((m, b) => d(b) < d(m) ? b : m); }; // the piece of a pile that is nearest to it
-  const able = (a, p) => Food.eats(a.f.diet, p.sort), room = a => Womb.space(W, a.f) >= .01;
+  const room = ({ c }) => c.bag.length < c.room;
   function visit(p, run) { // a tap on food leads there, whatever it is. Eating is up to the creature
-    const x = X, a = x.one, c = a.c, far = a.eats ? Math.max(0, a.eats.at[0]) : .5 * c.size, d = Math.hypot(p.x - c.x, p.y - c.y) || 1; if (a.pile === p) return null; if (!able(a, p)) note(`${a.r.name} cannot digest ${Food.SORTS[p.sort].name}.`); else if (!room(a)) note(FULL);
+    const x = X, a = x.one, c = a.c, far = a.eats ? Math.max(0, a.eats.at[0]) : .5 * c.size, d = Math.hypot(p.x - c.x, p.y - c.y) || 1; if (a.pile === p) return null; if (!room(a)) note(c.room ? FULL : `${a.r.name} has no second stomach to carry food in.`);
     a.shy = null; return { go: Math.abs(d - far) < Math.max(.4, .25 * c.size) ? null : [p.x - (p.x - c.x) / d * far, p.y - (p.y - c.y) / d * far], run, to: p };
   }
-  const meets = a => { const { c, eats: { at } } = a, h = Roam.head(c), m = Math.max(0, at[0]), x = c.x + Math.cos(h) * m, y = c.y + Math.sin(h) * m, { to, go } = X.order; return X.food.piles.find(p => p !== a.shy && p.age > .8 && able(a, p) && (p === to && !go && c.v < .3 || p.bits.some(b => Math.hypot(b.x - x, b.y - y) < .3 + Food.SORTS[p.sort].r + .08 * c.size))); }; // the food at its mouth that it could eat
+  const meets = a => { const { c, eats: { at } } = a, h = Roam.head(c), m = Math.max(0, at[0]), x = c.x + Math.cos(h) * m, y = c.y + Math.sin(h) * m, { to, go } = X.order; return X.food.piles.find(p => p !== a.shy && p.age > .8 && (p === to && !go && c.v < .3 || p.bits.some(b => Math.hypot(b.x - x, b.y - y) < .3 + Food.SORTS[p.sort].r + .08 * c.size))); }; // the food at its mouth that it could eat
   function graze(dt) { // a.pile: what it eats from, a.told: the order it had when it came there, a.shy: the pile it was sent away from, a.fed: seconds that the apple still shows
     const x = X, a = x.one; Food.step(x.food, dt, a && a.c); if (!a) return; const { c } = a, o = x.order, e = a.eats; a.fed = Math.max(0, (a.fed || 0) - dt);
     if (a.pile && o !== a.told) { Roam.rise(a.c); a.shy = a.pile; a.pile = null; a.fed = 0; } const s = a.shy; if (s && (!x.food.piles.includes(s) || Math.hypot(s.x - c.x, s.y - c.y) > 1.5 + .8 * c.size)) a.shy = null;
-    if (!a.pile && a.knows && !c.flight && !c.hop) { const p = o.run && (o.go || c.v > .3) ? null : meets(a); if (p && room(a)) { a.pile = p; a.told = o; } else if (p) a.fed = Math.max(a.fed, .5); /* full: the apple says why it goes on */ else if (o.to && o.go && c.v > .05) { const { to: p } = o, d = Math.hypot(p.x - c.x, p.y - c.y) || 1, s = Math.max(0, e.at[0]) - Math.max(.25, .2 * c.size) + c.v / 6; o.go[0] = p.x - (p.x - c.x) / d * s; o.go[1] = p.y - (p.y - c.y) / d * s; } } // the last: where it has to stop so that its mouth is over the food once it has come to rest (walk in roam.js)
+    if (!a.pile && a.knows && !c.flight && !c.hop) { const p = o.run && (o.go || c.v > .3) ? null : meets(a); if (p && room(a)) { a.pile = p; a.told = o; } else if (p && c.room) a.fed = Math.max(a.fed, .5); /* full: the apple says why it goes on */ else if (o.to && o.go && c.v > .05) { const { to: p } = o, d = Math.hypot(p.x - c.x, p.y - c.y) || 1, s = Math.max(0, e.at[0]) - Math.max(.25, .2 * c.size) + c.v / 6; o.go[0] = p.x - (p.x - c.x) / d * s; o.go[1] = p.y - (p.y - c.y) / d * s; } } // the last: where it has to stop so that its mouth is over the food once it has come to rest (walk in roam.js)
     const p = a.pile; if (p) {
       const { r } = Food.SORTS[p.sort], done = () => { a.pile = null; if (o.to === p) x.order = {}; }; c.v = 0; a.fed = 1.6; if (c.meal) {
-        const { food: b } = c.meal; if (Roam.chew(c, e.clip, dt, () => { p.bits.splice(p.bits.indexOf(b), 1); Womb.eat(W, a.f, Food.SORTS[p.sort].mix); save(); })) { if (!room(a)) { note(FULL); done(); } else if (!p.bits.length) done(); }
+        const { food: b } = c.meal; if (Roam.chew(c, e.clip, dt, () => { p.bits.splice(p.bits.indexOf(b), 1); c.bag.push(Womb.piece(W.rules, Food.SORTS[p.sort].mix)); save(); })) { if (!room(a)) { note(FULL); done(); } else if (!p.bits.length) done(); }
       } else { // it turns to the nearest piece, comes to a halt with its mouth there, and eats
         const b = nearest(a, p), h0 = Roam.head(c), turn = wrap(Math.atan2(b.y - c.y, b.x - c.x) - Math.atan2(e.at[1], Math.max(.01, e.at[0])) - h0), near = Math.hypot(b.x - c.x, b.y - c.y) < .3 * c.size, by = near ? 0 : clamp(turn, -5 * dt, 5 * dt) /* right over it: no need to turn */, h = h0 + by, to = Roam.stand(e.at, b, r, h).map((v, i) => v - [c.x, c.y][i]), l = Math.hypot(...to), go = Math.min(1, 7 * dt, (1.6 + .5 * c.size) * dt / (l || 1)); c.dir = wrap(c.dir + by); c.x += to[0] * go; c.y += to[1] * go; c.clock += (c.rate || 0) * dt; c.w = Math.max(0, c.w - dt / .35);
         if ((near || Math.abs(turn) < .1) && l < .05 + .03 * c.size) { if (!p.known) { p.known = true; note(`Eating ${Food.SORTS[p.sort].name}, rich in ${all(Food.rich(p.sort))}.`); learnt('ate'); } c.meal = { food: b, t: 0, off: wrap(c.dir - h) }; c.dir = h; c.act = e.m; c.clock = 0; }
       }
     }
-    // beside her it gives her all it carries
-    if (carried() >= .01 && !c.flight && c.v < .6 && Roam.beside(x.w.blocks[0], c.x, c.y) < .6 * c.size + .8) given(Womb.unload(W)); stream(dt); Walk.belly(a, dt, clamp(carried() / (Womb.holds(a.f, W.rules) || 1), 0, 1));
+    const gift = Roam.haul(c, Roam.beside(x.w.blocks[0], c.x, c.y), dt); if (gift) given(Womb.gain(W, gift)); stream(dt); Walk.belly(a, dt, Roam.full(c));
   }
-  function given(g) { // what her creature carried is in her store. g: what became of it (gain in womb.js)
+  function given(g) { // a piece that her creature carried is in her store. g: what became of it (gain in womb.js)
     X.gift = 1.4; X.flash = Math.max(X.flash, .5); if (g.lost > .5) note('Her store is full.'); else if (!P.seen.includes('gave')) Walk.say(`Mother keeps the food. ${twice('her')} to grow a creature with it.`, 8); learnt('gave'); settle();
   }
   function stream(dt) { // what her creature gives her runs into her roots
@@ -306,11 +305,11 @@ const Mother = (() => {
   function lines() {
     const { one: a, kid: k, fallen } = X, c = W.child; if (!a) return c || k ? [c ? gene(c.id).name : k.r.name, `Growing, ${Math.floor(100 * (k ? k.v : c.paid / c.price))}%`, 'none'] : ['', fallen.some(a => a.rich) ? '' : `${twice('Mother')} to grow a creature.`, 'none'];
     const { moves, fly } = a.c, seen = k => P.seen.includes(k); if (!moves.length && !fly) return [a.r.name, a.knows ? 'It cannot walk.' : 'Learning to walk', 'still']; if (!Walk.knows) return ['', Walk.how(a.c), 'how'];
-    return !seen('ate') ? ['', 'It eats the food it comes across.', 'ate'] : carried() >= .01 && !seen('gave') ? ['', `${fine() ? 'Click' : 'Tap'} Mother to give her the food.`, 'gave'] : ['', '', ''];
+    return !seen('ate') && at.menu(a).length ? ['', 'It eats the food it comes across.', 'ate'] : a.c.bag.length && !seen('gave') ? ['', `${fine() ? 'Click' : 'Tap'} Mother to give her the food.`, 'gave'] : ['', '', ''];
   }
   // ---- the status of her creature or of herself (status.js). The map waits meanwhile, and so does whatever grows
-  function mine(a) { const { room, load, menu } = at.carries(a); return [Status.bag(room, load), ...(menu.length ? [['Can eat', all(menu)]] : [])]; } // besides its health and energy: what it carries, and what it can eat
-  function hers() { const c = young(), done = c && (X.kid ? X.kid.v : c.paid / c.price); return [Status.bag(W.rules.room, W.store, 'Biomass'), ...(c ? [[`Growing ${gene(c.id).name}`, Math.floor(100 * done) + '%', done, 'grows']] : [])]; }
+  function mine(a) { const menu = at.menu(a); return [Status.bag(a.c.room, a.c.bag), ...(menu.length ? [['Can eat', all(menu)]] : [])]; } // besides its health and energy: what it carries, and what it can eat
+  function hers() { const c = young(), done = c && (X.kid ? X.kid.v : c.paid / c.price); return [Status.store(W.rules.room, W.store), ...(c ? [[`Growing ${gene(c.id).name}`, Math.floor(100 * done) + '%', done, 'grows']] : [])]; }
   const ABOUT = 'She grows creatures out of biomass.', FACE = { yaw: -Math.PI / 2, pitch: .24 };
   function status(who) { // 'one': her creature, 'mum': herself
     const x = X; if (!x || busy || Status.on || who !== 'mum' && !x.one) return; if (part) show(null); save(); const h = Walk.host(), o = { ...h, back() { if (part) show(null); h.back(); } };

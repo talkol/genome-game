@@ -1,17 +1,17 @@
-// Food that lies on the land: what there is, what it is made of, who can digest it, and where it lies. How a creature eats it is what it has learned (dine in motor.js).
-// What it is worth to Mother and how much of it a creature can carry is in womb.js, the shapes are in flora.js. No interface, also runs in Node. Lengths are in cells.
+// The food on Mother's own map: what there is, what it is made of, and where it lies. A biome has foods of its own (foods in biome.js). How a creature eats is what it has learned (dine in motor.js).
+// What a piece is worth to Mother is in womb.js, how it is carried to her in roam.js, on every map alike, and the shapes are in flora.js. No interface, also runs in Node. Lengths are in cells.
 const Food = (() => {
   const TAU = Math.PI * 2, node = typeof module !== 'undefined', Wo = node ? require('./womb.js') : Womb;
-  // mix: how much of each of the four kinds of food (Womb.KINDS). gut: what it takes to digest it, one of them is enough. The first three are for who eats plants, the others for who eats flesh, and neither finds all four kinds
+  // mix: how much of each of the four kinds of food (Womb.KINDS). All of it is for Mother, since nobody gets hungry on her map
   // shape: which one of flora.js, n: how many of them lie together. A creature eats them one after another. size, r, wide: how large one is drawn, its radius, and how far apart they lie. tints: their colours
   const SORTS = {
-    fruit: { name: 'fruit', mix: [.05, .05, .1, .8], gut: ['sugar', 'plant'], shape: 'fruit', n: 3, size: .66, r: .18, wide: .36, tints: [[.86, .17, .27], [.92, .36, .2], [.74, .15, .34]] },
-    mushrooms: { name: 'mushrooms', mix: [.4, .05, .1, .45], gut: ['plant'], shape: 'edible', n: 3, size: .44, r: .19, wide: .42, tints: [[1, 1, 1], [1, .94, .9], [.94, .92, .9]] },
-    nuts: { name: 'nuts', mix: [.2, .6, .05, .15], gut: ['plant', 'sugar'], shape: 'nut', n: 3, size: .72, r: .15, wide: .34, tints: [[1, 1, 1], [1.12, 1.04, .9], [.88, .86, .84]] },
-    eggs: { name: 'eggs', mix: [.45, .35, .17, .03], gut: ['flesh'], shape: 'egg', n: 3, size: .66, r: .16, wide: .3, tints: [[.68, .84, .84], [.76, .88, .84], [.62, .8, .84]] },
-    bones: { name: 'bones', mix: [.15, .13, .7, .02], gut: ['flesh'], shape: 'bone', n: 3, size: .78, r: .16, wide: .34, tints: [[1, 1, 1], [1.04, 1.02, .98], [.95, .94, .9]] }
-  }, KEYS = Object.keys(SORTS), LEAST = .3; // LEAST: how well a gut has to digest something so that it is food
-  const eats = (diet, k) => SORTS[k].gut.some(g => diet[g] >= LEAST), rich = k => Wo.KINDS.filter((_, i) => SORTS[k].mix[i] >= .3).sort((a, b) => SORTS[k].mix[Wo.KINDS.indexOf(b)] - SORTS[k].mix[Wo.KINDS.indexOf(a)]); // rich: what there is much of in it
+    fruit: { name: 'fruit', mix: [.05, .05, .1, .8], shape: 'fruit', n: 3, size: .66, r: .18, wide: .36, tints: [[.86, .17, .27], [.92, .36, .2], [.74, .15, .34]] },
+    mushrooms: { name: 'mushrooms', mix: [.4, .05, .1, .45], shape: 'edible', n: 3, size: .44, r: .19, wide: .42, tints: [[1, 1, 1], [1, .94, .9], [.94, .92, .9]] },
+    nuts: { name: 'nuts', mix: [.2, .6, .05, .15], shape: 'nut', n: 3, size: .72, r: .15, wide: .34, tints: [[1, 1, 1], [1.12, 1.04, .9], [.88, .86, .84]] },
+    eggs: { name: 'eggs', mix: [.45, .35, .17, .03], shape: 'egg', n: 3, size: .66, r: .16, wide: .3, tints: [[.68, .84, .84], [.76, .88, .84], [.62, .8, .84]] },
+    bones: { name: 'bones', mix: [.15, .13, .7, .02], shape: 'bone', n: 3, size: .78, r: .16, wide: .34, tints: [[1, 1, 1], [1.04, 1.02, .98], [.95, .94, .9]] }
+  }, KEYS = Object.keys(SORTS);
+  const rich = k => Wo.KINDS.filter((_, i) => SORTS[k].mix[i] >= .3).sort((a, b) => SORTS[k].mix[Wo.KINDS.indexOf(b)] - SORTS[k].mix[Wo.KINDS.indexOf(a)]); // rich: what there is much of in it
 
   // ---- where it lies: in small piles outside the reach of Mother's roots. One of every sort is close to there, and two more of each further out. What has been eaten comes back after a while, somewhere else
   const EACH = 3, NEAR = 9.6, FAR = 25, APART = 3.6, BACK = 25; // piles of every sort, how far from her the first ones are and the last ones, how far from each other, and the seconds until there is a new one
@@ -27,6 +27,6 @@ const Food = (() => {
   }
   function step(f, dt, away) { for (const p of f.piles) p.age += dt; for (const p of f.piles) if (!p.bits.length) f.due.push({ sort: p.sort, left: BACK }); f.piles = f.piles.filter(p => p.bits.length); for (const d of f.due) if ((d.left -= dt) <= 0) add(f, d.sort, away); f.due = f.due.filter(d => d.left > 0); }
 
-  return { SORTS, KEYS, EACH, NEAR, FAR, BACK, eats, rich, scatter, add, step };
+  return { SORTS, KEYS, EACH, NEAR, FAR, BACK, rich, scatter, add, step };
 })();
 if (typeof module !== 'undefined') module.exports = Food;

@@ -37,19 +37,19 @@ const Trek = (() => {
   // ---- Mother here: what is different from her own map (OWN in mother.js). She has a store of her own, and a library of her own that begins with the free creature alone. Both last as long as the walk: nothing of it is kept in the browser
   // guest: a creature from the library of the playground that visits. It is the free one then
   function home(F, guest) {
-    const M = plan.mother, free = F[plan.free], first = guest || { ...Mother.native(free), blurb: '' }, mind = new Map(), { mix } = Food.SORTS[Biome.FOOD.mushroom.sort];
+    const M = plan.mother, free = F[plan.free], first = guest || { ...Mother.native(free), blurb: '' }, mind = new Map();
     const senses = r => { if (!mind.has(r.text)) { const dev = Genome.develop(Genome.parse(r.text)); mind.set(r.text, { senses: Senses.read(dev), scent: Senses.scent(dev), leak: Biome.leak(dev) }); } return mind.get(r.text); };
     // who it is on this land. k: what it has learned, or nothing if it can't move
     const self = (r, k, f = Womb.read(r.text)) => { const { scent, leak } = senses(r); return { id: r.id, name: r.name, text: r.text, mass: f.mass, length: f.length, moves: k ? Roam.gaits(k) : [], quiet: k ? Roam.quiet(k) : null, eat: k ? k.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0] : null, fly: null, odds: 0, scent, zap: false, leak }; };
     function led(a, p) { // the player leads it from now on. p: where it is and which way it goes
-      const b = B, { tall } = a.c; Biome.lead(b.w, a.me || self(a.r), senses(a.r).senses, p); const c = a.c = b.w.me; c.tall = tall; a.k = c.size / c.length; a.eats = Roam.table(c.eat, a.body, a.k, c.size); c.mouth = a.eats.at; a.els = a.body.els; a.seen = 1; a.lost = 0; Object.assign(b, { me: a, r: a.r, all: [a, ...b.folk], page: null, dry: 0, order: {}, tapped: null });
+      const b = B, { tall } = a.c; Biome.lead(b.w, a.me || self(a.r), senses(a.r).senses, p, Mother.store.grown.belly); const c = a.c = b.w.me; c.tall = tall; a.k = c.size / c.length; a.eats = Roam.table(c.eat, a.body, a.k, c.size); c.mouth = a.eats.at; a.els = a.body.els; a.seen = 1; a.lost = 0; Object.assign(b, { me: a, r: a.r, all: [a, ...b.folk], page: null, dry: 0, order: {}, tapped: null });
     }
     return {
-      first, mix, wild: [first], store: M.store, room: M.room, o: [M.x, M.y], turn: .35 + Math.PI / 2, look: LOOK(), reach: M.circle,
+      first, wild: [first], store: M.store, room: M.room, o: [M.x, M.y], turn: .35 + Math.PI / 2, look: LOOK(), reach: M.circle,
       free: r => r.id === first.id || !!B && !!B.w.level.free, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
       learned(a, k) { a.me = k === a.r ? free : self(a.r, k, a.f); if (B.me === a) { const { x, y, dir } = a.c; led(a, [x, y, dir]); } },
       out(a) { Promise.resolve().then(sync); if (a) return led(a, [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, all: B.folk, order: {}, tapped: null }); Biome.nobody(B.w); },
-      carries() { const { me: c, belly } = B.w; return { room: c.room, load: mix.map(v => v * belly), menu: Object.values(Biome.FOOD).filter(f => Biome.able(c, f)).map(f => f.name) }; }, state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,
+      menu: a => Object.values(plan.foods).filter(f => Biome.able(a.c, f)).map(f => f.name), state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,
       shown(a, dt) { const to = B.mode === 'world' || a.rich /* Mother has it */ || a.t < 3.4 ? 1 : Biome.spied(B.w, a.c); return a.clear = dt && a.clear !== undefined ? a.clear + (to - a.clear) * (1 - Math.exp(-dt * 3)) : to; }
     };
   }
@@ -67,16 +67,15 @@ const Trek = (() => {
   }
 
   // the status of the led creature or of Mother (mother.js). The biome waits meanwhile
-  const carry = b => { const g = Mother.store.grown; if (g) g.belly = b.home.mix.map(v => v * b.w.belly); }; // what the creature carries, as Mother counts it
-  function status(who) { if (B.w.over && B.me) return; carry(B); Mother.status(who); }
+  function status(who) { if (B.w.over && B.me) return; Mother.status(who); }
 
   // ---- time passes
   function frame(dt) {
-    const b = B, { w, me } = b; b.time += dt; Walk.steer(dt); const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) Biome.step(w, dt / n, b.order); b.dry += (Biome.how(w) - b.dry) * (1 - Math.exp(-dt * 3)); if (me) Walk.belly(me, dt, w.belly / (me.c.room || 1), Biome.thin(w), w.ate ? Math.min(1, (w.t - w.ate.t) / 1.5) : 1);
+    const b = B, { w, me } = b; b.time += dt; Walk.steer(dt); const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) Biome.step(w, dt / n, b.order); b.dry += (Biome.how(w) - b.dry) * (1 - Math.exp(-dt * 3)); if (me) Walk.belly(me, dt, Roam.full(me.c), Biome.thin(w), w.ate ? Math.min(1, (w.t - w.ate.t) / 1.5) : 1);
     brought(b, dt); const now = Mother.tend(dt); Mother.stream(dt); story(); paint(dt, now);
   }
   function brought(b, dt) { // what her creature has given her goes into her store
-    const { w } = b; if (w.ate) Mother.learnt('ate'); if (w.gift !== undefined && w.gift !== b.got) { b.got = w.gift; Mother.given(Womb.gain(Mother.store, b.home.mix)); } b.gift += ((Mother.scene.gift > 0 ? 1 : 0) - b.gift) * (1 - Math.exp(-dt * 5)); carry(b);
+    const { w } = b; if (w.ate) Mother.learnt('ate'); for (const g of w.gifts.splice(0)) Mother.given(Womb.gain(Mother.store, g)); b.gift += ((Mother.scene.gift > 0 ? 1 : 0) - b.gift) * (1 - Math.exp(-dt * 5));
   }
   function story() { // the few words that are said, each once, and what happens after an end
     const b = B, w = b.w, M = plan.mother, dead = !!(w.over && b.me); $('pw-me').hidden = dead; if (!b.me) return;
@@ -96,14 +95,14 @@ const Trek = (() => {
       if (o.tall) { const h = r > 5 ? body.some(p => p[0] !== undefined && behind(w, p, back)) : body.some(p => { const near = (t.x - p[0]) * bx + (t.y - p[1]) * by > -.3 * r; return near && Roam.enters(p, [p[0] + 14 * bx, p[1] + 14 * by, p[2] + 14 * back[2]], [[t.x - .72 * r, t.x + .72 * r], [t.y - .72 * r, t.y + .72 * r], [t.z, t.z + high]]) !== null; }); o.fade = clamp(o.fade + (h ? -dt : dt) / .3, 0, 1); }
       const thin = o.fade < 1, i = 12 * (thin ? g.m++ : g.n++), L = thin ? g.g : g.f; for (let k = 0; k < 11; k++) L[i + k] = o.v[k]; L[i + 11] = lerp(.2, 1, soft(0, 1, o.fade)); } } return b.things.filter(g => g.n || g.m);
   }
-  // food: it can be eaten and comes back, so it is not one of the things that stand there. A berry falls from the leaves above, a mushroom grows out of the ground
-  function larder(w) { const kinds = { berry: Flora.get('fruit'), mushroom: Flora.get('edible') }; return Object.keys(kinds).map(k => { const all = w.food.filter(f => f.kind === k); return { shape: kinds[k], n: 0, m: 0, all: all.map(f => ({ f, seen: 0, was: f.ripe >= 1, up: 1, r: 0 })), f: new Float32Array(12 * all.length), g: new Float32Array(12 * all.length) }; }); }
+  // food: it can be eaten and comes back, so it is not one of the things that stand there. What there is, is said in the biome
+  function larder(w) { return Object.keys(plan.foods).map(k => { const all = w.food.filter(f => f.kind === k); return { shape: Flora.get(plan.foods[k].shape), n: 0, m: 0, all: all.map(f => ({ f, seen: 0, was: f.ripe >= 1, up: 1, r: 0 })), f: new Float32Array(12 * all.length), g: new Float32Array(12 * all.length) }; }); }
   function foods(b, ray, dt) {
     const { at, right, up, hx, hy } = ray, w = b.w, a = b.me, meal = w.me.meal; for (const g of b.food) { g.n = g.m = 0; for (const o of g.all) {
-      const f = o.f, tree = f.kind === 'berry', ripe = f.ripe >= 1; if (ripe && !o.was) o.up = app.calm() ? 1 : 0; o.was = ripe; o.up = Math.min(1, o.up + dt / 1.1); const want = b.mode === 'world' ? 1 : Biome.spied(w, f); o.seen = dt ? o.seen + (want - o.seen) * (1 - Math.exp(-dt * 6)) : want;
-      let z = 0, s = Math.cbrt(ripe ? f.left : 0); if (tree) { if (o.up < 1) { const t = o.up * 1.1; z = t < .6 ? 8 * (1 - (t / .6) ** 2) : 2.2 * (t - .6) * Math.max(0, .92 - t) * 4; } } else if (!ripe) s = .75 * soft(.55, 1, f.ripe); else s *= lerp(.75, 1, soft(0, .5, o.up));
+      const f = o.f, ripe = f.ripe >= 1; if (ripe && !o.was) o.up = app.calm() ? 1 : 0; o.was = ripe; o.up = Math.min(1, o.up + dt / 1.1); const want = b.mode === 'world' ? 1 : Biome.spied(w, f); o.seen = dt ? o.seen + (want - o.seen) * (1 - Math.exp(-dt * 6)) : want;
+      let z = 0, s = Math.cbrt(ripe ? f.left : 0); if (f.falls) { if (o.up < 1) { const t = o.up * 1.1; z = t < .6 ? 8 * (1 - (t / .6) ** 2) : 2.2 * (t - .6) * Math.max(0, .92 - t) * 4; } } else if (!ripe) s = .75 * soft(.55, 1, f.ripe); else s *= lerp(.75, 1, soft(0, .5, o.up));
       if (s < .06 || o.seen < .02) continue; const p = [f.x, f.y, z]; if (meal && meal.food === f) p.splice(0, 3, ...Walk.lifted(a, p, f.r * s));
-      const x = p[0] - at[0], y = p[1] - at[1]; if (Math.abs(x * right[0] + y * right[1]) > hx + 2 || Math.abs(x * up[0] + y * up[1] + p[2] * up[2]) > hy + 3) continue; const thin = o.seen < .985, i = 12 * (thin ? g.m++ : g.n++); (thin ? g.g : g.f).set([...p, s * f.r / (tree ? .27 : .43), 1.7 * f.i, 0, 0, f.i, ...(tree ? [.86, .17, .27] : [1, 1, 1]), thin ? soft(0, 1, o.seen) : 1], i);
+      const x = p[0] - at[0], y = p[1] - at[1]; if (Math.abs(x * right[0] + y * right[1]) > hx + 2 || Math.abs(x * up[0] + y * up[1] + p[2] * up[2]) > hy + 3) continue; const thin = o.seen < .985, i = 12 * (thin ? g.m++ : g.n++); (thin ? g.g : g.f).set([...p, s * f.r / f.wide, 1.7 * f.i, 0, 0, f.i, ...f.tint, thin ? soft(0, 1, o.seen) : 1], i);
     } } return b.food.filter(g => g.n || g.m);
   }
   function behind(w, p, back) { for (let h = .2; h < 5; h += .25) { const x = p[0] + back[0] * h, y = p[1] + back[1] * h, z = p[2] + back[2] * h; if (z > 2.6) return false; for (const s of w.land.solids) if (s.big !== undefined && s.big && s.d(x, y) < -.15 && z < 1.6 && Math.hypot(x - plan.mother.x, y - plan.mother.y) > plan.mother.foot + .5) return true; } return false; }
@@ -133,7 +132,7 @@ const Trek = (() => {
   // what the creature needs, over its back (signs in walk.js). Each shows only while that matters, and while it drinks or eats
   function needs(g, dt) {
     const { w } = B, c = w.me, m = c.meal && c.meal.food, late = w.ate && w.t - w.ate.t < 2.5, as = m ? m.load && c.room ? 'sack' : 'self' : late ? w.ate.sack ? 'sack' : 'self' : w.energy < .5 ? 'self' : null; // the apple tells how fed it is, or how full of food for Mother while it eats that
-    Walk.signs(g, dt, { water: { as: !w.over && (w.water < .55 || w.wet && w.water < .97) && 'water', full: () => w.water, low: () => w.water < .25 && !w.wet }, food: { as: !w.over && as, full: k => k === 'sack' ? w.belly / (c.room || 1) : w.energy, low: k => k === 'self' && w.energy < .15 } });
+    Walk.signs(g, dt, { water: { as: !w.over && (w.water < .55 || w.wet && w.water < .97) && 'water', full: () => w.water, low: () => w.water < .25 && !w.wet }, food: { as: !w.over && as, full: k => k === 'sack' ? Roam.full(c) : w.energy, low: k => k === 'self' && w.energy < .15 } });
   }
 
   return {

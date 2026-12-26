@@ -122,6 +122,15 @@ const Roam = (() => {
     if (!m.had) { m.food.left = fx.eaten ? 1 - fx.eaten.filter(t => u >= t).length / fx.eaten.length : 1 - clamp((u - fx.grab) / (fx.gone - fx.grab), 0, 1); if (u >= fx.gone) { m.had = true; m.food.left = 0; swallow(); } } if (u >= 1) rise(c); return u >= 1;
   }
   function rise(c) { const m = c.meal; if (!m) return; if (!m.had) m.food.left = 1; c.meal = c.act = null; c.w = .3; c.clock = 0; c.dir = near(c.dir + m.off); } // it gets up, maybe before the end. What it has not swallowed stays there
+
+  // ---- carrying food to Mother, by the same rules on every map, whatever grows there. Only a second stomach takes it, in whole pieces. They need not be digested, only carried. The fuller it is, the slower the creature. Beside her, Mother takes one piece after another
+  // c.bag: the pieces in it, each as the four kinds of food it is made of (womb.js). c.sack: how many it holds, c.room: the same after what the level of difficulty makes of it (much), but never less than what is in it already. gap: how far the creature is from her body
+  const sack = (kg, mass) => kg ? clamp(Math.round(20 * kg / mass), 1, 6) : 0, full = c => c.bag.length / (c.room || 1); // kg: how much its second stomach holds, as it says in motor.js
+  function fits(c, much = c.much) { c.much = much; c.room = Math.max(Math.round(c.sack * much), c.bag.length); }
+  function pack(c, kg, bag) { Object.assign(c, { sack: sack(kg, c.mass), bag, usual: c.quick, giving: 0 }); fits(c, 1); } // for whoever is led from now on
+  function haul(c, gap, dt) { // a moment of it. Returns the piece that she takes, if she takes one now
+    let took = null; if (c.bag.length && !c.flight && gap < Math.max(2.4, .7 * c.size + .8)) { if ((c.giving += dt) > .9) { c.giving = 0; took = c.bag.shift(); fits(c); } } else c.giving = 0; c.quick = c.usual * (1 - .22 * full(c)); return took;
+  }
   function towards(w, c, goal) { // one of the others flies as far as it can on its way, and rests there
     const d = Math.hypot(goal[0] - c.x, goal[1] - c.y), k = Math.min(1, .95 * far(c) / d), p = reach(w, c, [c.x + (goal[0] - c.x) * k, c.y + (goal[1] - c.y) * k]); return crossing(w, c, p) && p;
   }
@@ -155,6 +164,6 @@ const Roam = (() => {
     w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : sneaks(w.me) ? .8 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, going quietly takes a fifth of it, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, table, stand, chew, rise, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, sack, pack, fits, full, haul, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, table, stand, chew, rise, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;
