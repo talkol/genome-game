@@ -27,9 +27,9 @@ const Learning = (() => {
   const tell = (t, bad) => { $('ln-msg').textContent = t; $('ln-msg').classList.toggle('bad', !!bad); };
   function sync() { // the panel follows the creature on the stage
     if (!app) return; const c = app.current(); if (!c) return; if (job && job.text !== c.text) cancel(); if (chosen && shown !== c.text) { chosen = null; label(''); } shown = c.text;
-    const i = $('ln-face').querySelector('.th'); i.style.cssText = app.thumb(c); if (!i.style.backgroundImage) i.classList.add('none'); else i.classList.remove('none'); $('ln-name').textContent = c.name; const k = known.get(c.text), r = k && k.result;
+    Picker.face($('ln-who'), c); const k = known.get(c.text), r = k && k.result;
     $('ln-body').textContent = r ? `${kilo(r.body.mass)}, ${metre(r.body.length)} long, ${r.body.legs ? r.body.legs + ' legs' : 'no legs'}. Breathes ${r.body.gills && r.body.lungs ? 'air and water' : r.body.gills ? 'water' : 'air'}.` : 'It has not learned to use its body yet.';
-    const on = !!job; $('ln-go').textContent = on ? 'Stop' : r ? 'Learn again from scratch' : 'Learn from scratch'; $('ln-go').classList.toggle('main', !on); $('ln-run').hidden = !on; $('ln-out').hidden = on || !r; $('ln-intro').hidden = on || !!r; if (!on && r) list(r);
+    const on = !!job; $('ln-go').textContent = on ? 'Stop' : r ? 'Learn body again' : 'Learn body'; $('ln-go').classList.toggle('main', !on); $('ln-run').hidden = !on; $('ln-out').hidden = on || !r; $('ln-intro').hidden = on || !!r; if (!on && r) list(r);
   }
   function list(r) {
     const box = $('ln-moves'); box.textContent = '';
@@ -73,7 +73,7 @@ const Learning = (() => {
   return {
     sync, get, teach, halt() { if (job) { cancel(); sync(); } else if (chosen) choose(null, true); }, get result() { const k = app && app.current() && known.get(app.current().text); return k ? k.result : null; }, get busy() { return !!job; },
     init(a) {
-      app = a; $('ln-go').onclick = go; $('playing').onclick = () => { if (chosen) choose(null, true); };
+      app = a; const menu = Picker.make('lp', 'ln-main', 'learning'); $('ln-who').onclick = () => menu.open({ on: $('ln-who'), title: 'Choose a creature', r: app.current(), stage: true, done: app.show }); $('ln-go').onclick = go; $('playing').onclick = () => { if (chosen) choose(null, true); };
       $('ln-copy').onclick = e => { const r = Learning.result, j = JSON.stringify(r); app.copy(j, e.currentTarget, () => { const t = $('ln-json'); t.hidden = false; t.value = j; t.select(); }); };
     }
   };

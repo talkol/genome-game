@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Bangers&display=swap">
-<link rel="stylesheet" href="style.css?v=c93808ef44">
+<link rel="stylesheet" href="style.css?v=b66c82257c">
 </head>
 <body>
 <div id="app">
@@ -24,7 +24,7 @@
   <aside id="breed" aria-label="Breeding" hidden>
     <div class="head"><h2>Breeding</h2><button class="x" data-close="breed" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div id="br-main" class="scroll">
-      <div id="parents">
+      <div id="parents" class="two">
         <button class="parent" id="p-base"><i class="th"></i><small>Base</small><strong></strong></button>
         <button class="parent" id="p-donor"><i class="th"></i><small>Donor, optional</small><strong></strong></button>
       </div>
@@ -34,21 +34,15 @@
       <p id="var-note"></p>
       <button id="go" class="main">Breed</button>
       <p id="br-msg" role="status"></p>
-      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><div id="born-sum" role="group"></div><div class="btns"><button id="as-base">Use as base</button><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div></section>
+      <section id="born" hidden><h3 id="born-name"></h3><p id="born-how"></p><div id="born-sum" role="group"></div><div class="btns"><button id="as-donor">Use as donor</button><button id="drop">Drop</button></div></section>
       <section id="fam"><div class="sub"><h3>Family tree</h3><button id="fam-open">Expand</button></div><div class="tree" id="tree"></div><button id="over">Start over</button></section>
-    </div>
-    <div id="pick" class="picker" hidden>
-      <div class="sub"><button id="pick-back" class="x" aria-label="Back to breeding"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="pick-t"></h3></div>
-      <div class="tabs" role="tablist" aria-label="Where the genome comes from"><button role="tab" id="pt-list" aria-controls="pp-list" aria-selected="true">Creatures</button><button role="tab" id="pt-text" aria-controls="pp-text" aria-selected="false" tabindex="-1">Genome text</button></div>
-      <div id="pp-list" role="tabpanel" aria-labelledby="pt-list"><button id="pick-none">No donor</button><input id="pick-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="pick-list" class="list"></div></div>
-      <div id="pp-text" role="tabpanel" aria-labelledby="pt-text" hidden><label for="pick-text">Paste a genome, or edit this one.</label><textarea id="pick-text" class="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><p id="pick-msg" role="status"></p><button id="pick-use" class="main">Use this genome</button></div>
     </div>
   </aside>
   <aside id="learn" aria-label="Learning" hidden>
     <div class="head"><h2>Learning</h2><button class="x" data-close="learn" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div id="ln-main" class="scroll">
-      <div id="ln-face"><i class="th"></i><div><strong id="ln-name"></strong><p id="ln-body"></p></div></div>
-      <button id="ln-go" class="main">Learn from scratch</button>
+      <div class="two"><button class="parent" id="ln-who"><i class="th"></i><small>Creature</small><strong></strong></button><p id="ln-body"></p></div>
+      <button id="ln-go" class="main">Learn body</button>
       <p id="ln-msg" role="status"></p>
       <p id="ln-intro">The creature tries out random movements, keeps what works and improves on it. It ends up with a set of named moves: ways of getting about, attacks and defences.</p>
       <div id="ln-run" hidden><div id="ln-bar" role="progressbar" aria-label="Learning" aria-valuemin="0" aria-valuemax="100"></div><strong id="ln-stage"></strong><p id="ln-note"></p><p id="ln-count"></p></div>
@@ -67,28 +61,20 @@
       <p id="bt-note"></p>
       <div id="bt-run" hidden><div id="bt-bar" class="fillbar" role="progressbar" aria-label="Learning" aria-valuemin="0" aria-valuemax="100"></div><strong id="bt-doing"></strong><p id="bt-busy"></p></div>
     </div>
-    <div id="bp" class="picker" hidden>
-      <div class="sub"><button id="bp-back" class="x" aria-label="Back to battle"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3 id="bp-t"></h3></div>
-      <div class="tabs" role="tablist" aria-label="Where the genome comes from"><button role="tab" id="bpt-list" aria-controls="bpp-list" aria-selected="true">Creatures</button><button role="tab" id="bpt-text" aria-controls="bpp-text" aria-selected="false" tabindex="-1">Genome text</button></div>
-      <div id="bpp-list" role="tabpanel" aria-labelledby="bpt-list"><input id="bp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="bp-list" class="list"></div></div>
-      <div id="bpp-text" role="tabpanel" aria-labelledby="bpt-text" hidden><label for="bp-text">Paste a genome, or edit this one.</label><textarea id="bp-text" class="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><p id="bp-msg" role="status"></p><button id="bp-use" class="main">Use this genome</button></div>
-    </div>
   </aside>
   <aside id="senses" aria-label="Senses" hidden>
     <div class="head"><h2>Senses</h2><button class="x" data-close="senses" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div id="sn-main" class="scroll">
-      <button class="parent" id="sn-who"><i class="th"></i><small>You lead</small><strong></strong></button>
-      <p id="sn-body"></p>
+      <div class="two"><button class="parent" id="sn-who"><i class="th"></i><small>You lead</small><strong></strong></button><div><p id="sn-body"></p><p id="sn-note"></p></div></div>
       <button id="sn-go" class="main">Enter map</button>
       <p id="sn-msg" role="status"></p>
-      <p id="sn-note"></p>
       <h3>Who walks nearby</h3>
       <ul id="sn-wild"></ul>
     </div>
-    <div id="sp" class="picker" hidden>
-      <div class="sub"><button id="sp-back" class="x" aria-label="Back to senses"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3>Choose the creature you lead</h3></div>
-      <input id="sp-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="sp-list" class="list"></div>
-    </div>
+  </aside>
+  <aside id="mum" aria-label="Mother" hidden>
+    <div class="head"><h2>Mother</h2><button class="x" data-close="mother" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+    <div id="mu-main" class="scroll"><button id="mu-go" class="main">Enter map</button></div>
   </aside>
   <aside id="mother" aria-labelledby="ma-t" hidden>
     <div class="head"><h2 id="ma-t"></h2><button class="x" id="ma-x" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
@@ -140,17 +126,10 @@
   <aside id="biomes" aria-label="Biomes" hidden>
     <div class="head"><h2>Biomes</h2><button class="x" data-close="biomes" aria-label="Close panel"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     <div id="bm-main" class="scroll">
-      <h3 id="bm-name"></h3>
-      <p id="bm-note"></p>
-      <button class="parent" id="bm-who"><i class="th"></i><small>You lead</small><strong></strong></button>
-      <p id="bm-body"></p>
-      <button id="bm-go" class="main">Enter</button>
+      <div class="two"><div class="parent" id="bm-place"><i class="th"></i><small>Biome</small><strong></strong></div><div class="parent" id="bm-who"><i class="th"></i><small>You lead</small><strong></strong></div><p id="bm-note"></p><p id="bm-body"></p></div>
+      <button id="bm-go" class="main">Enter map</button>
       <p id="bm-msg" role="status"></p>
       <div id="bm-run" hidden><div id="bm-bar" class="fillbar" role="progressbar" aria-label="Getting ready" aria-valuemin="0" aria-valuemax="100"></div><p id="bm-doing"></p><button id="bm-stop">Cancel</button></div>
-    </div>
-    <div id="bq" class="picker" hidden>
-      <div class="sub"><button id="bq-back" class="x" aria-label="Back to biomes"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><h3>Choose the creature you lead</h3></div>
-      <button id="bq-free">The free creature of this biome</button><input id="bq-find" class="find" type="search" placeholder="Find a creature" aria-label="Find a creature" autocomplete="off"><div id="bq-list" class="list"></div>
     </div>
   </aside>
   <main id="stage">
@@ -186,7 +165,7 @@
     </div>
     <section id="ms" role="dialog" aria-modal="true" aria-labelledby="ms-name" hidden>
       <div id="ms-pic"></div>
-      <div id="ms-text"><h2 id="ms-name"></h2><p id="ms-body"></p><ul id="ms-rows"></ul><ul id="ms-list" class="organs"></ul></div>
+      <div id="ms-text"><h2 id="ms-name"></h2><p id="ms-body"></p><div class="seg" id="ms-ways" hidden></div><ul id="ms-rows"></ul><ul id="ms-list" class="organs"></ul></div>
       <button id="ms-x">Back to map</button>
     </section>
     <section id="cmp" hidden aria-label="Compare styles"><div class="head"><h2 id="cmp-t"></h2><button class="x" id="cmp-x" aria-label="Close comparison"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div><div id="tiles"></div></section>
@@ -198,6 +177,6 @@
   </aside>
 </div>
 <dialog id="drop-ask" aria-labelledby="drop-t" aria-describedby="drop-w"><h2 id="drop-t"></h2><p id="drop-w"></p><div class="btns"><button id="drop-no">Cancel</button><button id="drop-yes" class="warn"></button></div></dialog>
-<script src="genome.js?v=c93808ef44"></script><script src="genetics.js?v=c93808ef44"></script><script src="body.js?v=c93808ef44"></script><script src="shaders.js?v=c93808ef44"></script><script src="looks.js?v=c93808ef44"></script><script src="renderer.js?v=c93808ef44"></script><script src="dna.js?v=c93808ef44"></script><script src="change.js?v=c93808ef44"></script><script src="breeding.js?v=c93808ef44"></script><script src="motor.js?v=c93808ef44"></script><script src="player.js?v=c93808ef44"></script><script src="powers.js?v=c93808ef44"></script><script src="sheet.js?v=c93808ef44"></script><script src="learning.js?v=c93808ef44"></script><script src="fight.js?v=c93808ef44"></script><script src="limp.js?v=c93808ef44"></script><script src="arena.js?v=c93808ef44"></script><script src="battle.js?v=c93808ef44"></script><script src="detail.js?v=c93808ef44"></script><script src="senses.js?v=c93808ef44"></script><script src="roam.js?v=c93808ef44"></script><script src="prowl.js?v=c93808ef44"></script><script src="womb.js?v=c93808ef44"></script><script src="bloom.js?v=c93808ef44"></script><script src="mother.js?v=c93808ef44"></script><script src="flora.js?v=c93808ef44"></script><script src="food.js?v=c93808ef44"></script><script src="biome.js?v=c93808ef44"></script><script src="trek.js?v=c93808ef44"></script><script src="app.js?v=c93808ef44"></script>
+<script src="genome.js?v=b66c82257c"></script><script src="genetics.js?v=b66c82257c"></script><script src="body.js?v=b66c82257c"></script><script src="shaders.js?v=b66c82257c"></script><script src="looks.js?v=b66c82257c"></script><script src="renderer.js?v=b66c82257c"></script><script src="dna.js?v=b66c82257c"></script><script src="change.js?v=b66c82257c"></script><script src="picker.js?v=b66c82257c"></script><script src="breeding.js?v=b66c82257c"></script><script src="motor.js?v=b66c82257c"></script><script src="player.js?v=b66c82257c"></script><script src="powers.js?v=b66c82257c"></script><script src="sheet.js?v=b66c82257c"></script><script src="learning.js?v=b66c82257c"></script><script src="fight.js?v=b66c82257c"></script><script src="limp.js?v=b66c82257c"></script><script src="arena.js?v=b66c82257c"></script><script src="battle.js?v=b66c82257c"></script><script src="detail.js?v=b66c82257c"></script><script src="senses.js?v=b66c82257c"></script><script src="roam.js?v=b66c82257c"></script><script src="prowl.js?v=b66c82257c"></script><script src="womb.js?v=b66c82257c"></script><script src="bloom.js?v=b66c82257c"></script><script src="status.js?v=b66c82257c"></script><script src="mother.js?v=b66c82257c"></script><script src="flora.js?v=b66c82257c"></script><script src="food.js?v=b66c82257c"></script><script src="biome.js?v=b66c82257c"></script><script src="trek.js?v=b66c82257c"></script><script src="app.js?v=b66c82257c"></script>
 </body>
 </html>

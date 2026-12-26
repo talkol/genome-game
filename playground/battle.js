@@ -3,7 +3,7 @@
 const Battle = (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, soft = t => t * t * (3 - 2 * t);
   const HOLD = ['Left', 'Right'], num = v => v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(2)), metre = v => v < .01 ? num(v * 1000) + ' mm' : v < 1 ? num(v * 100) + ' cm' : num(v) + ' m', kilo = v => v < .001 ? num(v * 1e6) + ' mg' : v < 1 ? num(v * 1000) + ' g' : v < 1000 ? num(v) + ' kg' : num(v / 1000) + ' t';
-  const cast = [{ id: null, who: 'player', auto: true }, { id: null, who: 'computer' }], facts = new Map(); let app, wish = null, job = null, slot = 0, B = null, speed = 1;
+  const cast = [{ id: null, who: 'computer', auto: true /* the left one follows the stage until another is chosen */ }, { id: null, who: 'computer' }], facts = new Map(); let app, menu = null, wish = null, job = null, B = null, speed = 1;
   const rec = i => cast[i].id ? app.find(cast[i].id) : null, fact = r => { if (!facts.has(r.text)) { let b = null; try { b = Motor.body(r.text); } catch { } facts.set(r.text, b); } return facts.get(r.text); };
 
   // ---- the panel
@@ -15,24 +15,14 @@ const Battle = (() => {
   const places = () => { const F = [0, 1].map(i => rec(i) && fact(rec(i))).filter(Boolean); return { land: F.every(b => Fight.lives(b).land), wet: [0, 1].filter(i => rec(i) && fact(rec(i)) && !Fight.lives(fact(rec(i))).land).map(i => rec(i).name) }; };
   const arena = () => wish && (wish === 'water' || places().land) ? wish : places().land ? 'land' : 'water';
   function sync() {
-    if (!app) return; if (cast[0].auto) { const c = app.current(); cast[0].id = app.find(c) && c !== 'custom' ? c : null; }
+    if (!app) return; if (cast[0].auto) { const c = app.current(); cast[0].id = app.find(c) ? c : null; }
     for (const i of [0, 1]) {
-      const r = rec(i), b = $('bt-' + i), t = b.querySelector('.th'); if (!r) cast[i].id = null; t.className = 'th'; t.textContent = ''; t.style.cssText = r ? app.thumb(r) : ''; if (!r) { t.classList.add('none'); t.append(el('span', { textContent: 'Choose' })); }
-      b.querySelector('strong').textContent = r ? r.name : 'Choose a creature'; b.disabled = !!job; const f = r && fact(r); $('bt-f' + i).textContent = f ? `${kilo(f.mass)}, ${metre(f.length)} long. Health ${Fight.full(f).health}, energy ${Fight.full(f).energy}${f.weak ? `. Weak spot: ${f.weak.organ}, ${f.weak.open}% exposed` : ''}` : ''; radios($('bt-w' + i), [['player', 'Player', job], ['computer', 'Computer', job]], cast[i].who, k => { cast[i].who = k; sync(); }, `Who plays the ${HOLD[i].toLowerCase()} creature`);
+      const r = rec(i), b = $('bt-' + i); if (!r) cast[i].id = null; Picker.face(b, r, 'Choose', 'Choose a creature'); b.disabled = !!job; const f = r && fact(r); $('bt-f' + i).textContent = f ? `${kilo(f.mass)}, ${metre(f.length)} long. Health ${Fight.full(f).health}, energy ${Fight.full(f).energy}${f.weak ? `. Weak spot: ${f.weak.organ}, ${f.weak.open}% exposed` : ''}` : ''; radios($('bt-w' + i), [['player', 'Player', job], ['computer', 'Computer', job]], cast[i].who, k => { cast[i].who = k; sync(); }, `Who plays the ${HOLD[i].toLowerCase()} creature`);
     }
     const p = places(); radios($('bt-place'), [['land', 'Land', job || !p.land], ['water', 'Water', job]], arena(), k => { wish = k; sync(); }, 'Where they meet'); $('bt-where').textContent = p.wet.length ? `${p.wet.join(' and ')} can only breathe under water.` : '';
     const ready = rec(0) && rec(1); $('bt-go').disabled = !ready; $('bt-go').textContent = job ? 'Stop' : 'Start battle'; $('bt-go').classList.toggle('main', !job); $('bt-run').hidden = !job; const n = ready ? [...new Set([0, 1].filter(i => !Learning.get(rec(i).text)).map(i => rec(i).name))] : []; $('bt-note').hidden = !!job; $('bt-note').textContent = !ready ? 'A battle needs two creatures.' : n.length ? `${n.join(' and ')} will first learn to use ${n.length > 1 ? 'their bodies' : 'its body'}. That takes a few seconds.` : 'Both know their moves.';
   }
-  // choosing a creature: from the library, from the ones bred or pasted by the user, or from a pasted text
-  function pick(i) { slot = i; cast[i].auto = false; $('bt-main').hidden = true; $('bp').hidden = false; $('bp-t').textContent = `Choose the ${HOLD[i].toLowerCase()} creature`; $('bp-find').value = ''; $('bp-msg').textContent = ''; $('bp-text').value = (rec(i) || { text: '' }).text; tab('list'); list(); $('bp-back').focus(); }
-  const list = () => app.fill($('bp-list'), $('bp-find').value, cast[slot].id, choose);
-  function back() { $('bp').hidden = true; $('bt-main').hidden = false; sync(); $('bt-' + slot).focus(); }
-  function choose(id) { cast[slot].id = id; tell(''); back(); }
-  function tab(k) { for (const n of ['list', 'text']) { const on = n === k; $('bpt-' + n).setAttribute('aria-selected', on); $('bpt-' + n).tabIndex = on ? 0 : -1; $('bpp-' + n).hidden = !on; } }
-  async function paste() {
-    const text = $('bp-text').value, say = (t, bad) => { $('bp-msg').textContent = t; $('bp-msg').classList.toggle('bad', !!bad); }; if (!text.trim()) return say('Paste a genome first. It starts with a line such as: genome my-creature lang 3', true); const same = app.all().find(r => r.text.trim() === text.trim()); if (same) return choose(same.id);
-    try { Genetics.inspect(text); say('Growing it'); const id = await app.adopt(text); say(''); choose(id); } catch (e) { say(e.message, true); }
-  }
+  function pick(i) { menu.open({ on: $('bt-' + i), title: `Choose the ${HOLD[i].toLowerCase()} creature`, r: rec(i), done: id => { Object.assign(cast[i], { id, auto: false }); tell(''); sync(); } }); }
 
   // ---- learning first, then the battle
   async function go() {
@@ -166,10 +156,9 @@ const Battle = (() => {
 
   return {
     sync, leave, get on() { return !!B; }, get now() { return B; }, set rate(v) { speed = v; $('bt-speed').textContent = `Speed ${v}×`; }, setup: (a, b, place) => { [a, b].forEach((c, i) => { if (c) Object.assign(cast[i], { auto: false }, c); }); wish = place || null; sync(); },
-    open() { if (document.fonts) document.fonts.load('40px Bangers').catch(() => { }); /* so that the first word of a battle has its letters */ if (!cast[0].id && !cast[0].auto) cast[0].auto = true; if (cast[0].auto && app.current() === 'custom') { cast[0].id = app.own(); cast[0].auto = false; } sync(); },
+    open() { if (document.fonts) document.fonts.load('40px Bangers').catch(() => { }); /* so that the first word of a battle has its letters */ if (!cast[0].id) cast[0].auto = true; sync(); },
     init(a) {
-      app = a; Sheet.attach($('bt-dock'), [$('bt-dock').firstElementChild], { body: $('bt-dock').lastElementChild, top: () => Math.max($('bc-0').getBoundingClientRect().bottom, $('bc-1').getBoundingClientRect().bottom) + 8 }); for (const i of [0, 1]) $('bt-' + i).onclick = () => pick(i); $('bt-go').onclick = go; $('bt-leave').onclick = leave; $('bt-hush').onclick = hush; $('bt-again').onclick = () => { const b = B; b.waits = []; play(b); }; $('bt-other').onclick = leave; $('bt-speed').onclick = () => { Battle.rate = speed >= 4 ? 1 : speed * 2; };
-      $('bp-back').onclick = back; $('bp-find').oninput = list; $('bp-use').onclick = paste; $('bpt-list').onclick = () => tab('list'); $('bpt-text').onclick = () => tab('text'); $('bpt-list').parentNode.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const k = $('bpp-list').hidden ? 'list' : 'text'; tab(k); $('bpt-' + k).focus(); } };
+      app = a; menu = Picker.make('bp', 'bt-main', 'battle'); Sheet.attach($('bt-dock'), [$('bt-dock').firstElementChild], { body: $('bt-dock').lastElementChild, top: () => Math.max($('bc-0').getBoundingClientRect().bottom, $('bc-1').getBoundingClientRect().bottom) + 8 }); for (const i of [0, 1]) $('bt-' + i).onclick = () => pick(i); $('bt-go').onclick = go; $('bt-leave').onclick = leave; $('bt-hush').onclick = hush; $('bt-again').onclick = () => { const b = B; b.waits = []; play(b); }; $('bt-other').onclick = leave; $('bt-speed').onclick = () => { Battle.rate = speed >= 4 ? 1 : speed * 2; };
     }
   };
 })();

@@ -3,7 +3,7 @@
 // A biome has a look of its own (LOOK). The drawing style chosen under Rendering does not change it.
 const Trek = (() => {
   const $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, TAU = Math.PI * 2, map = () => Prowl.map, hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-  let app, chosen = null /* a creature of the library, or null for the free one of the biome */, job = null, B = null, folk = null, face = null, plan = Biome.FOREST; const lands = new Map(), stock = new Map();
+  let app, chosen = null /* a creature of the library, or null for the free one of the biome. The panel leads only the free one, so this is for tests and for later */, job = null, B = null, folk = null, face = null, plan = Biome.FOREST; const lands = new Map(), stock = new Map();
 
   // how the forest floor looks: the ink line and flat colours of the concept sheet, dim and green in the shade, gold in the sun
   const BORN = 3; // seconds in which Mother opens and the view goes from her to the new creature
@@ -15,12 +15,9 @@ const Trek = (() => {
   const load = async () => { if (folk) return folk; const r = await fetch(app.fresh(plan.file)).catch(() => ({ ok: false })); if (!r.ok) throw Error('This biome did not load. Try again.'); return folk = await r.json(); };
   const who = () => chosen && app.find(chosen);
   function sync() {
-    if (!app) return; const r = who(), f = folk && folk[plan.free], b = $('bm-who'), t = b.querySelector('.th'); $('bm-name').textContent = plan.name; $('bm-note').textContent = plan.note; b.querySelector('strong').textContent = r ? r.name : f ? f.name : ''; t.style.cssText = r ? app.thumb(r) : face ? `background-image:url(${face});background-size:cover` : ''; t.classList.toggle('none', !t.style.backgroundImage);
+    if (!app) return; const r = who(), f = folk && folk[plan.free]; Picker.face($('bm-place'), { name: plan.name, img: app.fresh(plan.id + '.jpg') }); $('bm-note').textContent = plan.note; Picker.face($('bm-who'), r || f && { name: f.name, img: face });
     $('bm-body').textContent = r ? Learning.get(r.text) ? 'It knows how to walk.' : 'It will first learn to use its body. That takes a few seconds.' : f ? `${kilo(f.mass)}, ${size(f.length)} long. Mother grows it here for free.` : ''; $('bm-go').disabled = !!job; $('bm-run').hidden = !job;
   }
-  function pick() { $('bm-main').hidden = true; $('bq').hidden = false; $('bq-find').value = ''; list(); $('bq-back').focus(); }
-  const list = () => app.fill($('bq-list'), $('bq-find').value, chosen, id => { chosen = id; tell(''); back(); });
-  function back() { $('bq').hidden = true; $('bm-main').hidden = false; sync(); $('bm-who').focus(); }
   const busy = (share, what) => { $('bm-bar').style.setProperty('--v', Math.round(100 * share) + '%'); $('bm-bar').setAttribute('aria-valuenow', Math.round(100 * share)); $('bm-doing').textContent = what; };
 
   // ---- getting ready: the programs of the renderer, the land, everyone's body, and the moves of a creature from the library
@@ -43,11 +40,11 @@ const Trek = (() => {
     const L = LOOK(), dev = Genome.develop(Genome.parse(r ? r.text : F[plan.free].text)), senses = Senses.read(dev), me = r ? { id: r.id, name: r.name, text: r.text, mass: known.body.mass, length: known.body.length, moves: Roam.gaits(known), eat: known.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0], fly: null, odds: 0, scent: Senses.scent(dev), zap: false, leak: Biome.leak(dev) } : F[plan.free], land = lands.get(plan.id), w = Biome.start(plan, me, senses, F, Math.random, land), m = map(), was = $('stage').dataset.ui;
     app.veil(700); { const c = w.me, e = c.eat, o = (r ? mine : sets[plan.free]).got.find(Boolean).center, k = c.size / c.length; if (e) c.mouth = [(o[0] - e.clip.fx.at[0]) * k, (o[1] - e.clip.fx.at[1]) * k]; } /* where the food lies when it eats */ const actor = (c, set, n) => { const a = m.actor(c, set, n), h = a.body.hull; c.tall = (Math.max(...h.map(p => p[2])) - a.body.ground) * a.k; a.seen = +(n === 0); a.els = a.body.els; /* for the dark shape that eyes see from afar */ return a; };
     B = { L, was, r: r || F[plan.free], w, me: actor(w.me, mine, 0), all: [], mode: 'senses', solo: null, order: {}, cubes: [], keys: new Set(), at: [plan.mother.x, plan.mother.y - .6], ray: null, time: 0, moved: false, zoom: m.lens(m.NEAR, m.FAR), mum: mum(L), open: 0, rip: [], drip: 0, born: BORN, dry: 0, things: stand(land), food: larder(w), gift: 0, flow: 0, motes: [], tex: null, words: null, first: true }; B.all = [B.me, ...w.wild.map((c, i) => actor(c, sets[c.who], i + 1))];
-    app.enter({ frame, restore: () => leave(), view: { ...m.VIEW, yaw: 0 }, tap, zoom: k => B.zoom.by(k) }); $('stage').dataset.ui = 'light'; $('stage').dataset.mode = 'prowl'; $('pw-map').hidden = true; /* no small map here, for now */ $('pw').hidden = false; $('pw-kinds').hidden = true; $('pw-leave').textContent = 'Leave biome'; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; dock(); hint();
+    app.enter({ frame, restore: () => leave(), view: { ...m.VIEW, yaw: 0 }, tap, zoom: k => B.zoom.by(k) }); $('stage').dataset.ui = 'light'; $('stage').dataset.mode = 'prowl'; $('pw-map').hidden = true; /* no small map here, for now */ $('pw').hidden = false; $('pw-kinds').hidden = true; $('pw-leave').onclick = leave; $('pw-hush').onclick = hush; dock(); hint();
     addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); $('view').focus({ preventScroll: true });
   }
   function leave() {
-    if (!B) return; const b = B, R = app.renderer; B = null; removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = true; $('pw-map').hidden = false; $('pw-leave').textContent = 'Leave map'; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
+    if (!B) return; const b = B, R = app.renderer; B = null; removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); for (const a of b.all) for (const s of a.slots) if (s) R.drop(s); if (b.mum.slot) R.drop(b.mum.slot); if (b.tex) for (const t of b.tex) R.gl.deleteTexture(t); R.clearFlora(); $('pw').hidden = true; $('pw-map').hidden = false; $('stage').dataset.ui = b.was; delete $('stage').dataset.mode; Prowl.wire(); app.leave(); sync(); $('bm-go').focus();
   }
 
   // the controls are those of the Senses map
@@ -146,7 +143,7 @@ const Trek = (() => {
 
   return {
     sync, leave, cancel, choose(id) { chosen = id; sync(); }, get on() { return !!B; }, get now() { return B; }, set mode(k) { setMode(k); }, LOOK, AIR, spot: p => app.renderer.project(p, $('view').clientWidth, $('view').clientHeight),
-    open() { $('bq').hidden = true; $('bm-main').hidden = false; tell(''); sync(); load().then(async F => { sync(); if (!face) { face = await app.snap({ ...F[plan.free], view: [-.6, .5] }) || null; sync(); } }, e => tell(e.message, true)); }, close: cancel,
-    init(a) { app = a; $('bm-who').onclick = pick; $('bm-go').onclick = go; $('bm-stop').onclick = cancel; $('bq-back').onclick = back; $('bq-free').onclick = () => { chosen = null; tell(''); back(); }; $('bq-find').oninput = list; }
+    open() { tell(''); sync(); load().then(async F => { sync(); if (!face) { face = await app.snap({ ...F[plan.free], view: [-.6, .5] }) || null; sync(); } }, e => tell(e.message, true)); }, close: cancel,
+    init(a) { app = a; $('bm-go').onclick = go; $('bm-stop').onclick = cancel; }
   };
 })();

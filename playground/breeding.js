@@ -2,7 +2,7 @@
 const Breeding = (() => {
   const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const LEVEL = { low: ['Low', 'Small differences in the same structures. The number of segments never changes.'], moderate: ['Moderate', 'Clear differences in related structures: proportions, counts, patterns.'], high: ['High', 'New structures and patterns. The body plan itself can change.'] };
-  let app, B; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], tries: {}, turned: {}, last: null, auto: true, count: 0, seq: {} });
+  let app, B; const blank = () => ({ base: null, donor: null, level: 'moderate', kids: [], pasted: [], tries: {}, turned: {}, last: null, count: 0, seq: {} });
   const find = id => B.kids.find(k => k.id === id) || B.pasted.find(k => k.id === id), any = id => id ? find(id) || app.library(id) : null;
   const letter = g => { let s = ''; for (; g > 0; g = Math.floor((g - 1) / 26)) s = String.fromCharCode(65 + (g - 1) % 26) + s; return s; }, slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -11,7 +11,7 @@ const Breeding = (() => {
   let kept = '', timer = 0, full = false; const drawn = new Map(), keep = () => { clearTimeout(timer); timer = setTimeout(save, 150); };
   function save() { // a window only writes what it has changed itself, so that one that merely stands open takes nothing away from another
     clearTimeout(timer); let there; try { there = Object.keys(localStorage).filter(k => k.startsWith(PIC)); } catch { return; } // no storage here, as in some embedded pages
-    const L = all(), drop = k => { localStorage.removeItem(k); drawn.delete(k); }, bare = r => ({ ...r, img: undefined }), text = L.length ? JSON.stringify({ ...B, kids: B.kids.map(bare), pasted: B.pasted.map(bare) }) : '';
+    const L = all(), drop = k => { localStorage.removeItem(k); drawn.delete(k); }, bare = r => ({ ...r, img: undefined }), text = L.length ? JSON.stringify({ ...B, base: null /* it is the creature on the stage, which is another one in each window */, kids: B.kids.map(bare), pasted: B.pasted.map(bare) }) : '';
     if (text !== kept) {
       if (text.length < kept.length) full = false; const mine = new Set(L.map(r => PIC + r.id)), pics = there.filter(k => mine.has(k)); for (const k of there) if (!mine.has(k)) drop(k); let ok = true; if (text) ok = put(KEY, text); else localStorage.removeItem(KEY);
       while (!ok && pics.length) { pics.splice(0, 8).forEach(drop); full = true; ok = put(KEY, text); } if (ok) kept = text; else tell('There is no room left in the browser. What you breed now is lost when the page is refreshed.', true);
@@ -22,24 +22,22 @@ const Breeding = (() => {
     try {
       const s = JSON.parse(text), good = r => r && typeof r.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string', n = { ...blank(), ...s, kids: s.kids.filter(good), pasted: s.pasted.filter(good) }, known = id => app.library(id) || n.kids.some(k => k.id === id) || n.pasted.some(k => k.id === id); if (!n.kids.length && !n.pasted.length) return null;
       for (const k of n.kids) if (!known(k.base)) n.pasted.push({ id: k.base, name: String(k.line || k.name), text: k.text, blurb: '', view: k.view, float: k.float, plain: k.plain }); // an ancestor that has left the library: its first child stands in for it
-      if (!known(n.base)) Object.assign(n, { base: null, donor: null, auto: true }); if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return wordless(n);
+      n.base = null; if (n.donor && !known(n.donor)) n.donor = null; if (!LEVEL[n.level]) n.level = 'moderate'; for (const r of [...n.kids, ...n.pasted]) { const p = localStorage.getItem(PIC + r.id); if (p) { r.img = p; drawn.set(PIC + r.id, p); } } kept = text; return wordless(n);
     } catch { return null; }
   }
   const wordless = n => { for (const k of n.kids) if ('what' in k) { delete k.what; k.blurb = k.how; } return n; }; // families bred earlier carry a sentence on what changed
   const load = () => { try { return read(localStorage.getItem(KEY)); } catch { return null; } };
   function elsewhere(e) { // the same page in another window has changed the family
     if (e.key && e.key.startsWith(PIC)) { const r = all().find(r => PIC + r.id === e.key); if (r && e.newValue && !r.img) { r.img = e.newValue; drawn.set(e.key, r.img); sync(); app.refresh(); } return; } if (e.key !== KEY && e.key !== null || busy || e.newValue === kept) return;
-    clearTimeout(timer); B = load() || { ...blank(), count: B.count, level: B.level }; if (!B.kids.length && !B.pasted.length) kept = ''; app.refresh(); if (!any(app.current()) && app.current() !== 'custom') app.show(B.base || app.all()[0].id); else sync();
+    clearTimeout(timer); B = load() || { ...blank(), count: B.count, level: B.level }; if (!B.kids.length && !B.pasted.length) kept = ''; app.refresh(); if (!any(app.current()) && app.current() !== 'custom') app.show(app.all()[0].id); else sync();
   }
 
-  function face(i, r) { i.className = 'th'; i.textContent = ''; if (r) i.style.cssText = app.thumb(r); else { i.style.cssText = ''; i.classList.add('none'); i.append(el('span', { textContent: 'None' })); } }
   function sync() {
-    keep();
-    const b = any(B.base), d = any(B.donor), solo = !d || d.text === b.text;
-    for (const [id, r] of [['p-base', b], ['p-donor', d]]) { face($(id).querySelector('.th'), r); $(id).querySelector('strong').textContent = r ? r.name : 'Mutate on its own'; }
-    $('br-how').textContent = solo ? 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
+    if (any(app.current())) B.base = app.current(); keep(); // the base is always the creature on the stage, however it came there
+    const b = any(B.base), d = any(B.donor), solo = !b || !d || d.text === b.text; Picker.face($('p-base'), b); Picker.face($('p-donor'), d, 'None', 'Mutate on its own');
+    $('br-how').textContent = solo ? d ? 'Base and donor are the same, so the base is copied with one spontaneous change.' : 'The base is copied with one spontaneous change.' : `A copy of ${b.name} with one change that comes from ${d.name}.`;
     for (const c of $('vars').children) { const on = c.dataset.k === B.level; c.setAttribute('aria-checked', on); c.tabIndex = on ? 0 : -1; } $('var-note').textContent = LEVEL[B.level][1]; $('go').textContent = solo ? 'Mutate' : 'Breed'; $('p-donor').querySelector('small').textContent = d ? 'Donor' : 'Donor, optional';
-    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; signs(k); $('as-base').disabled = B.base === k.id; $('as-donor').disabled = B.donor === k.id; }
+    const k = B.kids.find(x => x.id === app.current()); $('born').hidden = !k; if (k) { $('born-name').textContent = k.name; $('born-how').textContent = k.how; signs(k); $('as-donor').disabled = B.donor === k.id; }
     $('over').hidden = $('fam-open').hidden = !B.kids.length; tree($('tree'), 92, 112, 104); if (!$('fam-full').hidden) tree($('tree-big'), 168, 240, 204);
   }
 
@@ -106,36 +104,25 @@ const Breeding = (() => {
   function remove(id) { if (!single(id)) return false; const k = find(id); if (B.base === id) B.base = k.base; if (B.donor === id) B.donor = null; B.kids = B.kids.filter(x => x !== k); app.refresh(); sync(); return true; }
 
   // ---- choosing a parent
-  let slot = 'base';
-  function pick(which) { slot = which; $('br-main').hidden = true; $('pick').hidden = false; $('pick-t').textContent = which === 'base' ? 'Choose the base' : 'Choose the donor'; $('pick-none').hidden = which === 'base' || !B.donor; $('pick-find').value = ''; $('pick-msg').textContent = ''; $('pick-text').value = (any(B[which]) || any(B.base)).text; tab('list'); list(); $('pick-back').focus(); }
-  const list = () => app.fill($('pick-list'), $('pick-find').value, B[slot], id => choose(id));
-  function back() { $('pick').hidden = true; $('br-main').hidden = false; $('p-' + slot).focus(); }
-  function tab(k) { for (const n of ['list', 'text']) { const on = n === k; $('pt-' + n).setAttribute('aria-selected', on); $('pt-' + n).tabIndex = on ? 0 : -1; $('pp-' + n).hidden = !on; } }
-  function choose(id) { const was = slot; B[was] = id; if (was === 'base') B.auto = false; tell(''); back(); sync(); if (was === 'base') app.show(id); }
-  async function use() {
-    const text = $('pick-text').value, bad = t => { $('pick-msg').textContent = t; $('pick-msg').classList.add('bad'); }; if (!text.trim()) return bad('Paste a genome first. It starts with a line such as: genome my-creature lang 3');
-    const same = [...B.kids, ...B.pasted, ...app.all()].find(r => r.text.trim() === text.trim()); if (same) return choose(same.id);
-    try { Genetics.inspect(text); const r = { ...app.describe(text), id: 'p' + ++B.count }; r.img = await app.snap(r); B.pasted.push(r); app.refresh(); choose(r.id); } catch (e) { bad(e.message); }
-  }
+  let menu = null;
+  function pick(base) { menu.open({ on: $(base ? 'p-base' : 'p-donor'), title: base ? 'Choose the base' : 'Choose the donor', r: any(base ? B.base : B.donor), text: any(B.base).text, none: !base && B.donor ? 'No donor' : '', stage: base, done: id => { tell(''); if (base) return app.show(id); B.donor = id; sync(); } }); }
 
   let sure = 0;
   function over() { // the first press asks, the second clears
     const b = $('over'); if (!sure) { b.textContent = `Clear ${B.kids.length} bred creature${B.kids.length > 1 ? 's' : ''}?`; b.classList.add('bad'); sure = setTimeout(calm, 5000); return; } calm();
-    let id = B.base; while (B.kids.some(k => k.id === id)) id = B.kids.find(k => k.id === id).base; const keep = B.pasted.filter(p => p.id === id), level = B.level; B = { ...blank(), base: id, auto: false, level, pasted: keep, count: B.count }; tell(''); app.refresh(); app.show(id); sync();
+    let id = B.base; while (B.kids.some(k => k.id === id)) id = B.kids.find(k => k.id === id).base; const keep = B.pasted.filter(p => p.id === id), level = B.level; B = { ...blank(), base: id, level, pasted: keep, count: B.count }; tell(''); app.refresh(); app.show(id); sync();
   }
   function calm() { clearTimeout(sure); sure = 0; $('over').textContent = 'Start over'; $('over').classList.remove('bad'); }
 
   return {
     find, any, LEVEL, get list() { return all(); }, sync, full: open, state: () => B, embryo, join, tree, single, remove,
-    open() { if (!any(B.base) || B.auto && !B.kids.length) { const c = app.current(); B.base = any(c) ? c : app.adopt(); B.auto = true; } sync(); } /* until a base is chosen or something is bred, the base follows the stage */,
     adopt(r) { const p = B.pasted.find(x => x.text === r.text); if (p) return p.id; const n = { ...r, id: 'p' + ++B.count }; B.pasted.push(n); keep(); return n.id; },
     async init(a, from) {
       app = a; B = { ...blank(), ...(from && Array.isArray(from.kids) ? wordless(from) : load() || {}) }; addEventListener('storage', elsewhere); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       for (const [k, [t]] of Object.entries(LEVEL)) { const b = el('button', { textContent: t }); b.setAttribute('role', 'radio'); b.dataset.k = k; b.onclick = () => { B.level = k; sync(); }; $('vars').append(b); }
       $('vars').onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const K = Object.keys(LEVEL), i = (K.indexOf(B.level) + d + 3) % 3; B.level = K[i]; sync(); $('vars').children[i].focus(); };
-      $('p-base').onclick = () => pick('base'); $('p-donor').onclick = () => pick('donor'); $('go').onclick = go; $('pick-back').onclick = back; $('pick-none').onclick = () => choose(null); $('pick-find').oninput = list; $('pick-use').onclick = use;
-      $('pt-list').onclick = () => tab('list'); $('pt-text').onclick = () => tab('text'); $('pt-list').parentNode.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const k = $('pp-list').hidden ? 'list' : 'text'; tab(k); $('pt-' + k).focus(); } };
-      $('as-base').onclick = () => { B.base = app.current(); sync(); $('go').focus(); }; $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = drop; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
+      menu = Picker.make('pick', 'br-main', 'breeding'); $('p-base').onclick = () => pick(true); $('p-donor').onclick = () => pick(false); $('go').onclick = go;
+      $('as-donor').onclick = () => { B.donor = app.current(); sync(); $('go').focus(); }; $('drop').onclick = drop; $('drop-no').onclick = () => $('drop-ask').close(); $('over').onclick = over; $('fam-open').onclick = () => open(true); $('fam-x').onclick = () => { open(false); $('fam-open').focus(); };
     }
   };
 })();
