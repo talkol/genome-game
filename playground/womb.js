@@ -36,16 +36,19 @@ const Womb = (() => {
   // store: how much she has of each kind. child: { id, price, paid, needs } while it grows, id: the genome it is grown from, needs: the price by kinds. grown: { id, paid, needs, belly, at } after that, paid: what went into it, belly: the food it carries, by kinds, at: where it is and which way it faces, which is of no interest here
   function start(kept) { // from what was stored, or anew
     const k = kept || {}, r = rules(k.rules), n = v => Number.isFinite(v) && v >= 0;
-    const c = k.child, is = b => !!b && typeof b.id === 'string' && !!b.id && n(b.paid), four = L => Array.isArray(L) && L.length === KINDS.length && L.every(n), needs = (b, all) => four(b.needs) && sum(b.needs) > 0 ? b.needs : split(Math.max(1, Math.round(all))), child = is(c) && n(c.price) ? { id: c.id, price: c.price, paid: Math.min(c.paid, c.price), needs: needs(c, c.price) } : null, old = Array.isArray(k.brood) ? k.brood.filter(is) : [], g = child ? null : is(k.grown) ? k.grown : old.pop(), m = { rules: r, store: fit(four(k.store) ? k.store : USUAL.map(v => v * (n(k.store) ? k.store : START)), r.room), child, grown: g ? { id: g.id, paid: g.paid, needs: needs(g, g.paid), belly: four(g.belly) ? g.belly.slice() : [0, 0, 0, 0], at: Array.isArray(g.at) && g.at.length === 3 && g.at.every(Number.isFinite) ? g.at : null } : null };
+    const c = k.child, is = b => !!b && typeof b.id === 'string' && !!b.id && n(b.paid), four = L => Array.isArray(L) && L.length === KINDS.length && L.every(n), needs = (b, all) => four(b.needs) && sum(b.needs) > 0 ? b.needs : split(Math.max(1, Math.round(all))), child = is(c) && n(c.price) ? { id: c.id, price: c.price, paid: Math.min(c.paid, c.price), needs: needs(c, c.price) } : null, old = Array.isArray(k.brood) ? k.brood.filter(is) : [], g = child ? null : is(k.grown) ? k.grown : old.pop(), m = { rules: r, store: four(k.store) ? k.store : USUAL.map(v => v * (n(k.store) ? k.store : START)), child, grown: g ? { id: g.id, paid: g.paid, needs: needs(g, g.paid), belly: four(g.belly) ? g.belly.slice() : [0, 0, 0, 0], at: Array.isArray(g.at) && g.at.length === 3 && g.at.every(Number.isFinite) ? g.at : null } : null };
+    m.store = add(m, NONE); if (child && lacks(m.store, rest(m)).length) { m.child = null; gain(m, child.needs.map(v => v * child.paid / child.price)); } // an earlier version began bodies that she could not finish. She takes such a one back, with all that went into it
     if (k.brood && r.back === 50) r.back = RULES.back[4]; for (const b of old) gain(m, split(refund(b.paid, r))); return m; // an earlier version let several live around her, and gave back half. The latest stays, the others have been absorbed
   }
-  const total = m => sum(m.store), add = (m, L) => fit(m.store.map((v, i) => v + L[i]), m.rules.room);
+  const NONE = [0, 0, 0, 0], total = m => sum(m.store), rest = m => m.child ? m.child.needs.map(v => v * (1 - m.child.paid / m.child.price)) : NONE; // rest: what the one that grows still needs
+  function add(m, L) { // what is in the store after that. The rest that the one in her still needs is set aside first, so that nothing can take it away: neither food that needs room nor a smaller store
+    const all = m.store.map((v, i) => v + L[i]), kept = rest(m).map((v, i) => Math.min(v, all[i])); return fit(all.map((v, i) => v - kept[i]), Math.max(0, m.rules.room - sum(kept))).map((v, i) => v + kept[i]);
+  }
   function gain(m, L) { const n = sum(L), was = total(m); m.store = add(m, L); const into = total(m) - was; return { gained: into, lost: n - into }; } // what does not fit is lost
-  const lacks = (L, needs) => KINDS.filter((k, i) => needs[i] > 0 && L[i] <= 0); // the kinds that are needed and that there are none of
-  function grow(m, id, needs) { if (m.child || m.grown || lacks(m.store, needs).length) return false; m.child = { id, price: sum(needs), paid: 0, needs }; return true; } // the price is settled here: a rule that changes later counts from the next one on
-  function step(m, dt) { // one moment of growing. All four kinds go in together, so when one of them runs out it waits, however much there is of the others. Says how it stands
-    const c = m.child; if (!c) return null; const part = c.needs.map(v => v / sum(c.needs)), n = Math.min(m.rules.pace * dt, c.price - c.paid, ...m.store.map((v, i) => part[i] ? v / part[i] : Infinity)), left = m.store.map((v, i) => v - n * part[i]); m.store = left.map(v => v < 1e-6 ? 0 : v); c.paid += n;
-    if (c.price - c.paid < 1e-6) { m.grown = { id: c.id, paid: c.price, needs: c.needs, belly: [0, 0, 0, 0], at: null }; m.child = null; return 'grown'; } return lacks(m.store, c.needs).length ? 'dry' : 'growing';
+  const lacks = (L, needs) => KINDS.filter((k, i) => L[i] < needs[i] - 1e-6); // the kinds that there is not enough of
+  function grow(m, id, needs) { if (m.child || m.grown || lacks(m.store, needs).length) return false; m.child = { id, price: sum(needs), paid: 0, needs }; return true; } // there are no half bodies: it starts only when she has all that it takes. The price is settled here: a rule that changes later counts from the next one on
+  function step(m, dt) { // one moment of growing. All four kinds go in together, and never run out, because grow has made sure of that. Says how it stands
+    const c = m.child; if (!c) return null; const n = Math.min(m.rules.pace * dt, c.price - c.paid); m.store = m.store.map((v, i) => Math.max(0, v - n * c.needs[i] / c.price)); c.paid += n; if (c.price - c.paid > 1e-6) return 'growing'; m.grown = { id: c.id, paid: c.price, needs: c.needs, belly: [0, 0, 0, 0], at: null }; m.child = null; return 'grown';
   }
   // the end of a life. absorb: within the reach of her roots, or while it still grows, she takes the body in and gets a part of what went into it. abandon: anywhere else it is left behind, and nothing comes back
   const back = (b, r) => split(refund(b.paid, r), b.needs), both = (a, b) => a.map((v, i) => v + b[i]), yields = m => refund(m.grown.paid, m.rules) + Math.round(sum(m.grown.belly)), after = m => m.grown ? add(m, both(back(m.grown, m.rules), m.grown.belly)) : m.store; // yields: what her creature is worth to her now, with the food in its belly. after: what she would have if she absorbed it
@@ -56,7 +59,7 @@ const Womb = (() => {
   function eat(m, f, mix) { const n = Math.min(m.rules.bite, space(m, f)); if (n < .01) return 0; m.grown.belly = both(m.grown.belly, mix.map(v => n * v / sum(mix))); return n; }
   function unload(m) { const L = m.grown && m.grown.belly; if (!L || sum(L) < .01) return null; m.grown.belly = [0, 0, 0, 0]; return gain(m, L); }
   const feed = (m, f) => gain(m, gives(f, m.rules));
-  function change(m, k, v) { m.rules = rules({ ...m.rules, [k]: v }); m.store = fit(m.store, m.rules.room); }
+  function change(m, k, v) { m.rules = rules({ ...m.rules, [k]: v }); m.store = add(m, NONE); }
 
   return { RULES, KEYS, KINDS, START, plain, rules, sum, split, read, price, prey, gives, refund, back, yields, after, lacks, total, holds, start, grow, step, absorb, abandon, space, eat, unload, feed, change };
 })();

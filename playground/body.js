@@ -383,6 +383,15 @@ const Body = (() => {
       for (const e of els) { const r = Math.max(e.w[1], e.h[1]); for (const f of [0, 1]) { const p = self.tip(e.id, f); for (let a = 0; a < 3; a++) for (const s of [-r, r]) { const q = p.slice(); q[a] += s; P.push(q); } } } return P; }, count: els.length, parts, joints: els.map(e => [Math.max(-e.S.swing[0], e.S.swing[1]), Math.max(-e.S.flex[0], e.S.flex[1])]), get size() { return size; }, grown: i => young && S !== one && !reeled ? young.age[i].m : 1, get bean() { const b = bean; return b && { uBean: new Float32Array([...b.M, b.w, ...b.X, b.L, ...b.Y, b.y, ...b.Z, b.z]), uEnds: [s0, s1, Math.max(b.bend, 1e-6)] }; } };
     return self;
   }
-  return { build };
+  // growing up on the ground, for everyone who shows it: how much a body has to be lifted at each of n + 1 stages so that the lowest part of it lies on the ground, and in the end stands there as the finished one does. Without this it hangs in the air until its legs are there, because it grows around its shoulders. floats: the middle stays where it is instead. see: is given the points of each stage
+  const GROW = 3.7 /* seconds from a bean to the finished body */, even = L => { for (let k = 0; k < 4; k++) L = L.map((v, i) => i && i < L.length - 1 ? (L[i - 1] + 2 * v + L[i + 1]) / 4 : v); return L; };
+  function rise({ rig, ground }, floats, see, n = 44) {
+    const z = []; for (let i = 0; i <= n; i++) { rig.pose(0, 0, null, { T: i / n }); const P = rig.points(), h = P.map(p => p[2]), lo = Math.min(...h); z.push(floats ? (lo + Math.max(...h)) / 2 : lo); if (see) see(P); }
+    const low = floats ? z[n] : ground; return even(z.map((v, i) => low + (z[n] - low) * smooth(.5, 1, i / n) - v));
+  }
+  const at = (L, T) => { const q = clamp(T, 0, 1) * (L.length - 1), i = Math.min(L.length - 2, Math.floor(q)); return L[i] + (L[i + 1] - L[i]) * (q - i); }; // the value at stage T
+  // the skin of a young body: soft at first, and its drawings come in as it fills out
+  const tender = (L, T) => { const k = smooth(.45, .92, T); return { fresh: .85 * (1 - smooth(.2, .8, T)), look: { ...L, pebbles: L.pebbles * smooth(.4, .9, T), marks: L.marks * k, emblem: L.emblem * k, mottle: L.mottle * k, relief: L.relief * k, veins: L.veins * smooth(.3, .8, T), detail: L.detail * smooth(.25, .85, T) } }; };
+  return { build, GROW, rise, even, at, tender };
 })();
 if (typeof module !== 'undefined') module.exports = Body;

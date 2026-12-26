@@ -101,20 +101,17 @@
     const wide = f.w / tx, tall = f.h / ty / free, d = Math.max(wide, tall) + f.z, dist = d * cam.zoom, un = 2 * dist * ty; return { yaw: cam.yaw, pitch: cam.pitch, dist, full: d, pan: [f.pan[0] + cam.px * dist * ty, f.pan[1] + un * (foot - top) / h / 2 + cam.py * dist * ty] };
   }
   // ---- growing a pasted genome: from a bean to the finished body. The stages are looked through once, to keep the feet on the ground and the body in view
-  const GROW = 3.7; let bud = null; const soft = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  let bud = null; const soft = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   function sprout() { showDna(false, true); bud = { t: 0 }; cam.zoom = 1; cam.px = cam.py = 0; vel = [0, 0]; last = 0; stages(); touch(); }
   function stages() {
-    const rig = R.body.rig, N = 44, [yaw, pitch] = defView(), v = $('view'), asp = v.width / v.height, z = [], eyes = [];
-    for (let i = 0; i <= N; i++) { rig.pose(0, 0, null, { T: i / N }); const P = rig.points(), h = P.map(p => p[2]), lo = Math.min(...h); z.push(cur.float ? (lo + Math.max(...h)) / 2 : lo); eyes.push([P, i / N]); }
-    const low = cur.float ? z[N] : R.body.ground; let lift = z.map((x, i) => low + (z[N] - low) * soft(.5, 1, i / N) - x); // on the ground, and in the end as the finished body stands
-    const smooth = a => { for (let k = 0; k < 4; k++) a = a.map((x, i) => i && i < N ? (a[i - 1] + 2 * x + a[i + 1]) / 4 : x); return a; }; bud.lift = lift = smooth(lift);
-    const E = eyes.map(([P, T], i) => { const f = R.fit({ yaw, pitch }, asp, asp < 1 ? 1.12 : 1.1, P.map(p => [p[0], p[1], p[2] + lift[i]])), k = .22 + .78 * soft(0, 1, T) ** 1.25; return mid({ ...f, w: f.w / k, h: f.h / k }, fit, still ? 1 : soft(.5, 1, T)); }), pick = f => smooth(E.map(f)), w = pick(e => e.w), h = pick(e => e.h), d = pick(e => e.z), x = pick(e => e.pan[0]), y = pick(e => e.pan[1]);
+    const N = 44, [yaw, pitch] = defView(), v = $('view'), asp = v.width / v.height, eyes = [];
+    const lift = bud.lift = Body.rise(R.body, cur.float, P => eyes.push(P), N);
+    const E = eyes.map((P, i) => { const T = i / N, f = R.fit({ yaw, pitch }, asp, asp < 1 ? 1.12 : 1.1, P.map(p => [p[0], p[1], p[2] + lift[i]])), k = .22 + .78 * soft(0, 1, T) ** 1.25; return mid({ ...f, w: f.w / k, h: f.h / k }, fit, still ? 1 : soft(.5, 1, T)); }), pick = f => Body.even(E.map(f)), w = pick(e => e.w), h = pick(e => e.h), d = pick(e => e.z), x = pick(e => e.pan[0]), y = pick(e => e.pan[1]);
     bud.eye = E.map((e, i) => ({ dist: e.dist, w: w[i], h: h[i], z: d[i], pan: [x[i], y[i]] }));
   }
   function mature(dt) { // dt in seconds
-    bud.t += dt; if (bud.t >= GROW) { bud = null; eye = null; touch(); return; } const T = bud.t / GROW, q = T * (bud.lift.length - 1), i = Math.floor(q), f = q - i; eye = mid(bud.eye[i], bud.eye[i + 1], f); bud.now = { T, lift: bud.lift[i] + (bud.lift[i + 1] - bud.lift[i]) * f, fresh: .85 * (1 - soft(.2, .8, T)) };
+    bud.t += dt; if (bud.t >= Body.GROW) { bud = null; eye = null; touch(); return; } const T = bud.t / Body.GROW, q = T * (bud.lift.length - 1), i = Math.floor(q), f = q - i; eye = mid(bud.eye[i], bud.eye[i + 1], f); bud.now = { T, lift: Body.at(bud.lift, T) };
   }
-  const tender = (L, T) => { const k = soft(.45, .92, T); return { ...L, pebbles: L.pebbles * soft(.4, .9, T), marks: L.marks * k, emblem: L.emblem * k, mottle: L.mottle * k, relief: L.relief * k, veins: L.veins * soft(.3, .8, T), detail: L.detail * soft(.25, .85, T) }; }; // skin drawings come in as the body fills out
 
   // ---- a learned move on the stage. The clip says what the body does; this fades it in and out, and keeps all of it in view
   let act = null, eye = null, wall = 0, gone = [0, 0];
@@ -240,7 +237,7 @@
   function gauge(t) { if (t - M.from < 1000) return; const v = $('view'), n = Math.round(M.n * 1000 / (t - M.from)); $('meter').textContent = M.n && M.from ? `${n} fps${M.late ? `, ${M.late} late` : ''}\n${Math.round(M.took)} of 33 ms\n${R.W} \u00d7 ${R.H}, ${Math.round(R.W / v.width * 100)}%` : 'At rest'; M.from = t; M.n = M.late = 0; }
   function paint(L, sample) {
     if (dna) return drawDna(L, sample);
-    const ss = fineness(sample), c = camNow(), y = bud && bud.now; if (y) L = tender(L, y.T); R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
+    const ss = fineness(sample), c = camNow(), y = bud && bud.now; if (y) { const { fresh, look } = Body.tender(L, y.T); y.fresh = fresh; L = look; } R.draw(c, L, { ...(y ? { young: y } : {}), full: c.full, time: clock, dpr: ratio(), ss, sample, hold: sample >= 0 && sample < 3, ...(act && act.now ? { play: posed(act.clip, act.now, act.w * act.w * (3 - 2 * act.w), loose), go: [gone[0] + act.now.go[0], gone[1] + act.now.go[1]], reach: act.reach, tilt: tilt(wall) } : {}) }); if (act) effects(L);
   }
 
   // ---- compare styles

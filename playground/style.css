@@ -215,7 +215,6 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #mother{position:absolute;z-index:1;left:env(safe-area-inset-left);top:env(safe-area-inset-top);bottom:0}@media(min-width:821px){#app:has(#mother:not([hidden])) :is(#ma,#ms){left:324px}}@media(min-width:1500px){#app:has(#mother:not([hidden])) :is(#ma,#ms){left:360px}}
 #ma{position:absolute;inset:0;pointer-events:none;color:var(--on)}
 #ma-leave{position:absolute;left:12px;top:12px}#ma-me{position:absolute;right:12px;top:12px}#ma-dock{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:10px}
-/* a dot on what she is waiting for */#ma-tools button{position:relative}#ma-tools .wait::after{content:"";position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:50%;background:#e08a1e;border:2px solid var(--paper)}#ma-tools [aria-expanded=true]::after{display:none}
 #ma-say{margin:0;max-width:76ch;padding:7px 14px;border-radius:3px;background:var(--glass);text-align:center;text-wrap:balance;font-variant-numeric:tabular-nums}#ma-say:empty{display:none}#ma-say strong{font:500 18px/1.25 var(--serif);margin-right:4px}
 #stage[data-mode=battle] :is(#top,#foot){display:none}
 #bt{position:absolute;inset:0;overflow:hidden;pointer-events:none;--m:max(12px,env(safe-area-inset-bottom))}
