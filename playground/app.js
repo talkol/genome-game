@@ -31,7 +31,7 @@
         else {
           const c = el('input', { type: 'checkbox', id, className: 'sw' }); c.setAttribute('role', 'switch'); row.append(el('label', { htmlFor: id, textContent: label }), c); let r = null, last = 0;
           if (kind !== 'switch') { r = el('input', { type: 'range', min: 0, max: kind, step: .05 }); r.setAttribute('aria-label', label + ' strength'); r.oninput = () => setVal(k, +r.value); row.append(r); }
-          c.onchange = () => setVal(k, c.checked ? (kind === 'switch' ? 1 : last || look().v[k] || DEF[k]) : 0);
+          c.onchange = () => setVal(k, c.checked ? (kind === 'switch' ? 1 : last || look().v[k] || DEF[k] || 1) : 0);
           rows.push(() => { const v = k === 'motion' && still ? 0 : val(k); c.checked = v > 0; if (v > 0) last = v; if (r) r.value = v; row.classList.toggle('off', !(v > 0)); });
         }
         d.append(row);

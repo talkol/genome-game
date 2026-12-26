@@ -73,8 +73,9 @@ const Bloom = (() => {
     return { pose, tip, count: els.length };
   }
   // her body for a drawing style. chamber: the segment that is her chamber, stem: the one she rises from, soil: how high the land lies there, tips: where her roots go into it, as [segment, how far along]
+  let last = null; const grown = L => { const k = JSON.stringify(L); if (!last || last.k !== k) last = { k, body: Bo.build(Gn.develop(Gn.parse(plan())), L) }; return last.body; }; // the work of a moment, and her map asks for the same body as the panel before it
   const SOIL = .285; function build(L) {
-    const body = Bo.build(Gn.develop(Gn.parse(plan())), L), of = m => body.els.filter(e => e.mod === m), chamber = of('orb')[0], over = (e, f) => e.p[2] + (e.q[2] - e.p[2]) * f + e.w[f < .5 ? 0 : 3] - SOIL, tips = body.els.filter(e => /^(root|fine|twig)/.test(e.mod) && over(e, 0) > 0 && over(e, 1) < 0).map(e => [e.id, over(e, 0) / (over(e, 0) - over(e, 1))]); return { body, rig: rig(body, chamber), chamber, stem: of('stem')[0], soil: SOIL, tips };
+    const body = grown(L), of = m => body.els.filter(e => e.mod === m), chamber = of('orb')[0], over = (e, f) => e.p[2] + (e.q[2] - e.p[2]) * f + e.w[f < .5 ? 0 : 3] - SOIL, tips = body.els.filter(e => /^(root|fine|twig)/.test(e.mod) && over(e, 0) > 0 && over(e, 1) < 0).map(e => [e.id, over(e, 0) / (over(e, 0) - over(e, 1))]); return { body, rig: rig(body, chamber), chamber, stem: of('stem')[0], soil: SOIL, tips };
   }
   return { plan, build, GROWING, BEATS };
 })();
