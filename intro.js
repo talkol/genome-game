@@ -51,7 +51,7 @@ const vec3 INK=vec3(.165,.118,.172);`;
   const CLOUD_FS = `#version 300 es
 precision highp float; uniform vec2 uRes,uC; uniform float uT,uIn,uOut,uPx; uniform ivec2 uPart; uniform vec4 uFire; uniform vec3 uDeep; out vec4 o;${NOISE}
 float lobes(vec2 p){vec2 i=floor(p),f=p-i;float d=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y);float h=h2(i+g);vec2 r=g+.14+.72*vec2(h,fract(h*61.7))-f;d=min(d,dot(r,r));}return .42-sqrt(d);} // round heads next to each other
-float mass(vec2 p){return vn(p*.8)*.62+vn(p*1.7+3.)*.22+.30*lobes(p*1.9);}
+float mass(vec2 p){return vn(p*.8)*.62+vn(p*1.7+3.)*.22+.30*lobes(p*1.9);} // at most .29 more than its first part, with the small lobes added in main
 void main(){
   const float N=6.; float m=min(uRes.x,uRes.y),run=uT*1.7,k0=fract(run),id0=floor(run); vec2 v=(gl_FragCoord.xy-uC)/m; o=vec4(0);
   float g=length(gl_FragCoord.xy-uFire.xy)/uFire.z,fire=exp(-g*g)*uFire.w;
@@ -59,7 +59,7 @@ void main(){
     float z=(float(j)+k0)/N,id=float(j)-id0,s=exp2((1.-z)*3.3-.7);
     float cover=min(clamp(uIn*1.35-.35*z,0.,1.),1.-clamp(uOut*1.9-.9*z,0.,1.)); if(cover<=0.)continue;
     float th=mix(mix(.62,.07,smoothstep(0.,.62,cover)),mix(-1.2,.07,smoothstep(.16,.5,z)),smoothstep(.55,1.,cover))+1.3*smoothstep(.78,1.,z)+1.3*(1.-smoothstep(0.,.14,z))+.5*fire*smoothstep(.3,.6,z); if(th>.72)continue;
-    vec2 p=v*s*vec2(1.,1.2)+vec2(id*7.31,id*3.17); float n=mass(p)+.11*lobes(p*4.3+9.),d=n-th,w=max(fwidth(n),1e-5),a=smoothstep(0.,1.4*w,d); if(a<=0.)continue;
+    vec2 p=v*s*vec2(1.,1.2)+vec2(id*7.31,id*3.17); if(vn(p*.8)*.62+.34<th)continue; /* no cloud can be here */ float n=mass(p)+.11*lobes(p*4.3+9.),d=n-th,w=max(fwidth(n),1e-5),a=smoothstep(0.,1.4*w,d); if(a<=0.)continue;
     float up=mass(p+vec2(-.10,.17)),lit=n-up; // darker where there is more cloud towards the light
     vec3 far=mix(vec3(.60,.59,.74),uDeep,uOut),c=mix(far,vec3(.985,.945,.885),smoothstep(.05,.7,z)),dim=mix(far*.90,vec3(.84,.75,.78),smoothstep(.05,.7,z));
     c=mix(dim,c,smoothstep(-.012,.012,lit+.02));c=mix(c,mix(c,vec3(1),.7),smoothstep(-.012,.012,lit-.085)*.7);
@@ -195,7 +195,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     const { M, now, once, food } = await land; await rest(60); const skin = await body; await rest(60);
     const build = Body.build; let mum; Body.build = () => skin; try { mum = Bloom.build(look); } finally { Body.build = build; } // the skin comes from the worker, so what is left to do is quick
     await rest(60); const f = stage(R, cv, look, Trek.AIR, M, now, once, food, mum); for (const T of [AT.full, AT.hit + .02, AT.hit + .4, lerp(AT.grow, AT.grown, .3), lerp(AT.grow, AT.grown, .9), AT.end]) { await rest(60); f.draw(T, 1 / 30, Title.size(), 48); } // whatever is used for the first time takes a moment. So everything is, on a tiny picture
-    if (!on) await f.gauge(); if (!on) f.rest(); return F = f;
+    if (!on && !f.known) await f.gauge(); if (!on) f.rest(); return F = f;
   }
   const pulse = (x, a, long) => x < a || x > a + long ? 0 : Math.sin(Math.PI * Math.pow((x - a) / long, .55)), pop = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
   const hers = T => clamp((T - AT.grow) / (AT.grown - AT.grow), 0, 1); // how far Mother has grown. Bloom says what that looks like, and when her heart beats meanwhile
@@ -258,29 +258,41 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
       if (t <= 0) return 0; const h = heart(T), open = soft(0, 1, (T - AT.crack) / .8), sink = soft(.10, .42, g); if (o.core) { const k = soft(.02, .20, g); if (k >= 1) return 0; o.tint = mix([1, 1, 1], [.85, .66, .5], soft(AT.crack + .3, AT.grow + 1.2, T)); o.Zz = .26 - .5 * k; return SIZE * (1 + .05 * h) * (1 - .45 * k); } // what was inside the rock goes into the ground, and she comes up there
       if (sink >= 1) return 0; const a = o.yaw, out = .035 + .06 * h * (1 - open) + (.75 * open + .5 * sink) * o.fast; o.X = M.x + Math.cos(a) * out; o.Y = M.y + Math.sin(a) * out; o.tint = mix([1, 1, 1], [.72, .52, .42], soft(AT.crack + .2, AT.grow + 1.6, T)); o.Zz = .26 - .22 * open - 1.1 * sink; o.TX = .75 * open * o.fast + .5 * sink; return SIZE;
     }
-    // How fine it is drawn, as a part of 2 dots for each point of the page. During the fall there is far more to draw, and everything moves fast, so it may be coarser than what follows. It changes in the flash of the crash, where nobody can see it
-    const fine = { fall: .75, grow: .85 }, ROOM = { fall: 26, grow: 27 } /* ms that one picture may take, of the 33 there are */, now2 = T => T < AT.hit ? 'fall' : 'grow', cost = {}; let changing = false;
-    const page = () => { const d = Math.min(devicePixelRatio || 1, 2); return [Math.round(innerWidth * d), Math.round(innerHeight * d)]; }, dots = f => page().map(v => Math.max(2, Math.round(v * f))), room = async f => { const [w, h] = page(); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; await tick(); } await R.make(...dots(f)); }, ready = async all => { for (const k in all) await room(all[k]); };
+    // How fine it is drawn, as a part of 2 dots for each point of the page: once for the fall, where there is more to draw and everything moves fast, and once for what follows. It changes in the flash of the crash, where nobody can see it.
+    // It begins with what suits a phone, or with what the last film on this device ended with. Tests before the film (gauge) and the film itself (watch) correct that. Neither is trusted alone, because the graphics card of a phone runs slower when it has little to do or is warm: the same picture can take twice as long a second later
+    const KEY = 'genome-land-film', LEAST = .4, GOAL = { fall: 18, grow: 23 } /* ms that one picture may take. There are 33, but the clouds on top and the browser need some */, now2 = T => T < AT.hit ? 'fall' : 'grow', middle = L => [...L].sort((a, b) => a - b)[L.length >> 1], trial = {};
+    const page = () => { const d = Math.min(devicePixelRatio || 1, 2); return [Math.round(innerWidth * d), Math.round(innerHeight * d)]; }, dots = f => page().map(v => Math.max(2, Math.round(v * f))), whole = () => page()[0] * page()[1], fine = { fall: clamp(Math.sqrt(4.2e5 / whole()), .5, 1), grow: clamp(Math.sqrt(5.8e5 / whole()), .5, 1) }, SHARE = fine.grow / fine.fall; let known = false, changing = false;
+    try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.page + '' === page() + '' && ['fall', 'grow'].every(k => o[k] >= LEAST && o[k] <= 1)) { fine.fall = o.fall; fine.grow = o.grow; known = true; } } catch { }
+    const room = async f => { const [w, h] = page(); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; await tick(); } await R.make(...dots(f)); }, ready = async all => { for (const k in all) await room(all[k]); };
+    const fit = (f, by) => { const to = clamp(f * by, LEAST, 1); return Math.abs(to / f - 1) < .1 ? f : to; }; // a small change is not worth new pictures
+    let spent = { fall: [], grow: [] }, less = { fall: 0, grow: 0 }, more = 0, asked = 0, judged = false; const change = next => { if (changing || Object.keys(next).every(k => next[k] === fine[k])) return; changing = true; ready(next).then(() => { Object.assign(fine, next); tidy(); }, () => { }).then(() => { changing = false; }); };
+    const tidy = () => R.only(...Object.values(fine).map(f => dots(f).join(' '))); // only the pictures in use are kept
     return {
       camera, fall, fine, gl: R.gl, size: () => [R.W, R.H], rest() { R.only(); cv.width = cv.height = 8; }, // gives back the memory of its pictures
-      async steps(T) { // for ?debug: what each step of one picture takes, in ms. Every step waits for the one before, so that all together take a little longer than the picture itself
-        await ready(fine); const { gl } = R, { use } = R, px = new Uint8Array(4), sum = {}, N = 6, done = () => { const f = gl.getParameter(gl.FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, f); }; let was = null, t = 0;
-        const turn = p => { done(); const now = performance.now(); if (was) sum[was] = (sum[was] || 0) + now - t; was = p && Object.keys(R.p).find(k => Object.getOwnPropertyDescriptor(R.p, k).value === p); t = performance.now(); };
-        try { for (let i = 0; i < N + 2; i++) { await tick(); if (on) return null; if (i === 2) for (const k in sum) delete sum[k]; R.use = function (p, ...a) { turn(p); return use.call(this, p, ...a); }; this.draw(T, 1 / 30, Title.size()); turn(null); delete R.use; } } finally { delete R.use; } return Object.entries(sum).map(([k, v]) => [k, v / N]).sort((a, b) => b[1] - a[1]);
-      },
-      async rooms() { await ready(fine); R.only(...Object.values(fine).map(f => dots(f).join(' '))); },
-      coarser(T, ms) { // pictures take ms on average, which is too long
-        const k = now2(T), c = cost[k], f = fine[k]; if (changing || c && c[1] * f * f < 3) return; /* its dots are not what takes so long */ const to = Math.max(.5, c ? Math.sqrt(Math.max(0, f * f - (ms - 30) / c[1])) : f * clamp(Math.sqrt(30 / ms), .75, .92)); if (to > f - .02) return; const next = { ...fine, [k]: to }; if (k === 'fall' && !cost.grow) next.grow = Math.min(fine.grow, Math.max(.5, to * 1.2)); changing = true; ready(next).then(() => Object.assign(fine, next), () => { }).then(() => { changing = false; });
-      },
-      get trial() { return Object.entries(cost).map(([k, [a, b]]) => `${k} ${Math.round(a)}+${Math.round(b)}`).join(', '); },
-      get known() { return !!cost.fall && !!cost.grow; },
-      async gauge() { // tries how fast this device is, before anything can be seen of the forest: a costly moment of each part, a few times, because a phone needs a moment to get going. Once fine and once coarse, because a part of the time (a) stays the same however fine it is, and to draw coarser only helps with the rest (b, at full size)
-        const s = Title.size(), old = { ...fine }, b0 = on, quick = !!on, [hi, lo] = quick ? [.65, .4] : [1, .5]; // quick: the film waits in the clouds
-        const test = async (k, T, f) => { let best = 1e9; await room(f); if (on !== b0) return 0; fine[k] = f; for (let i = 0; i < (quick ? 3 : 4) && (quick || best > ROOM[k]) && (i < 2 || best < 90); i++) { await tick(); await Title.took(Title.gl, () => { }); /* what was drawn before is done */ if (on !== b0) break; const t = await Title.took(R.gl, () => this.draw(T, 1 / 30, s)); if (i || t > 90) best = Math.min(best, t || 1e9); if (quick && t > 150) break; } fine[k] = old[k]; return on !== b0 || best > 1e8 ? 0 : best; };
-        for (const [k, T] of [['grow', AT.grown], ['fall', AT.out + .6]]) if (!cost[k]) {
-          const all = await test(k, T, hi); if (on !== b0) return; if (!all) continue; if (quick && all > 150) { fine.fall = fine.grow = .5; cost.fall = cost.grow = [all, 0]; return; } // far too slow for a film. No more time is spent on it
-          if (hi === 1 && all <= ROOM[k]) { cost[k] = [0, all]; fine[k] = 1; continue; } const few = await test(k, T, lo); if (on !== b0) return; if (!few) continue; const b = clamp((all - few) / (hi * hi - lo * lo), .1, all / hi / hi), a = all - b * hi * hi; cost[k] = [a, b]; const to = clamp(Math.sqrt(Math.max(ROOM[k] - a, 4) / b), .5, 1); fine[k] = Math.abs(to - hi) < .04 ? hi : to; // the pictures of that size are there already
+      get trial() { return Object.values(trial).join(', ') || (known ? 'kept' : ''); },
+      get known() { return known; },
+      async rooms() { spent = { fall: [], grow: [] }; less = { fall: 0, grow: 0 }; more = asked = 0; judged = false; await ready(fine); tidy(); },
+      async gauge(few) { // how long does a costly moment of each part take, before anything can be seen of the forest? few: the film waits in the clouds for it, so only the fall is tried, and the rest follows from it
+        const s = Title.size(), b0 = on; for (const [k, T] of [['fall', AT.out + .6], ['grow', AT.grown]].slice(0, few ? 1 : 2)) {
+          await room(fine[k]); const all = []; for (let i = 0; i < (few ? 4 : 7) && !(all[1] > 150); i++) { await tick(); await Title.took(Title.gl, () => { }); /* what was drawn before is done */ if (on !== b0) return; const was = { ...fine }; fine.fall = fine.grow = was[k]; const t = Title.took(R.gl, () => this.draw(T, 1 / 30, s)); Object.assign(fine, was); all.push(await t); } if (on !== b0) return;
+          const ms = middle(all.slice(all.length > 2 ? 2 : 1)); trial[k] = `${k} ${Math.round(ms)} ms at ${fine[k].toFixed(2)}`; if (!ms) continue; const by = Math.sqrt(GOAL[k] / ms); if (few && by > 1 && by < 1.5) continue; /* to wait for sharper pictures only pays if they are much sharper */ fine[k] = fit(fine[k], by); if (few) fine.grow = fit(fine.grow, clamp(fine.fall * SHARE, LEAST, 1) / fine.grow);
         }
+        known = true; if (few) { await ready(fine); tidy(); }
+      },
+      // during the film. gaps: ms from each of the last pictures to the next, show: draws one, and is timed now and then
+      watch(T, show) { const k = now2(T); if (asked || spent[k].length && T - spent[k].at < .3) { show(); return; } asked = 1; spent[k].at = T; Title.took(R.gl, show).then(v => { asked = 0; if (v) spent[k].push(v); if (spent[k].length > 5) spent[k].shift(); if (spent[k].length > 2) this.judge(k, middle(spent[k])); }); },
+      judge(k, ms) {
+        if (k === 'fall') { if (on && on.T > AT.hit - .9 && !changing && !judged && !less.fall) { judged = true; const by = GOAL.fall / ms; if (by < .74 || by > 1.7) change({ ...fine, grow: fit(fine.grow, Math.sqrt(by)) }); } } // the fall is a longer test than the one before it, so it also says how fine the rest can be. There is time to make the pictures before the flash
+        else if (ms < 13 && fine.grow < .95 && !less.grow && more < 2 && on && on.T > AT.hit + 1.5 && on.T < AT.grown) { more++; spent.grow.length = 0; change({ ...fine, grow: Math.min(1, fine.grow * 1.15) }); } // far from what it can do
+      },
+      coarser(T, ms) { // pictures come every ms on average, which is too seldom
+        const k = now2(T), v = spent[k].length ? middle(spent[k]) : 99; if (changing || v < 13) return; /* not the graphics card is what takes so long */ less[k]++; spent[k].length = 0; const by = clamp(Math.sqrt(30 / ms), .75, .92), next = { ...fine }; next[k] = Math.max(LEAST, fine[k] * by); if (k === 'fall') next.grow = Math.max(LEAST, fine.grow * by); change(next);
+      },
+      keep() { const [w, h] = page(), up = spent.fall.length > 2 && !less.fall && middle(spent.fall) < 12 ? 1.1 : 1; known = true; fine.fall = Math.min(1, fine.fall * up); try { localStorage.setItem(KEY, JSON.stringify({ page: [w, h], ...fine })); } catch { } }, // for the next time
+      async steps(T) { // for ?debug: what each step of one picture takes, in ms: how much sooner a picture is done without it
+        await ready(fine); const { gl } = R, { use } = R, s = Title.size(), KIND = ['drawArrays', 'drawElements', 'drawElementsInstanced', 'drawArraysInstanced'], met = new Set(); let now = null, skip = null; const time = async () => { const L = []; for (let i = 0; i < 5; i++) { await tick(); if (on) return -1; L.push(await Title.took(gl, () => this.draw(T, 1 / 30, s))); } return middle(L); };
+        R.use = function (p, ...a) { now = p; met.add(p); return use.call(this, p, ...a); }; for (const k of KIND) { const f = gl[k]; gl[k] = function (...a) { if (now !== skip) f.apply(gl, a); }; }
+        try { await time(); const all = await time(), out = [['all', all]]; for (const p of met) { skip = p; const v = await time(); if (v < 0) return null; out.push([Object.keys(R.p).find(k => Object.getOwnPropertyDescriptor(R.p, k).value === p), all - v]); } return out.sort((a, b) => b[1] - a[1]); } finally { delete R.use; for (const k of KIND) delete gl[k]; }
       },
       draw(T, dt, s, tiny) {
         const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), w = tiny || Math.round(W * dpr), h = tiny || Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -337,7 +349,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   function show(T, dt, air) { // one moment of the film
     const { gl } = Title, s = Title.size(), under = T >= AT.out; if (!on.knock) begin(performance.now()); $('land').hidden = !under;
     if (T >= AT.end) return true;
-    if (under && (T > AT.out + .25 || !on.seen || on.held !== undefined)) { on.seen = true; F.draw(T, dt, s); } // at first the clouds still hide nearly all of it, and one picture does
+    if (under && (T > AT.out + .25 || !on.seen || on.held !== undefined)) { on.seen = true; if (on.held === undefined) F.watch(T, () => F.draw(T, dt, s)); else F.draw(T, dt, s); } // at first the clouds still hide nearly all of it, and one picture does
     const bare = T > CLEAN; if (bare !== on.bare) { on.bare = bare; $('view').style.visibility = bare ? 'hidden' : ''; } if (bare) return false; let a; const c = F && T > AT.full - .3 ? F.camera(T, s) : null;
     if (!under) a = space(T, s); else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
     // the asteroid on the screen
@@ -347,17 +359,18 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
       else { const e = soft(AT.sky, AT.full, T), w = 1 - soft(AT.full - .6, AT.full, T), r = under ? SIZE * c.u : SIZE * m / (HIGH * (s.w < s.h ? WIDE : TALL)); /* as large as it is when the clouds open, whether the forest is ready by now or not */ k = { at: under ? c.spot(...F.fall(T)) : [a.x[0] + w * e * m * .03 * Math.sin(T * 9), a.x[1] + w * e * m * .02 * Math.cos(T * 11)], r: under ? r : lerp(m * .011, r, e), dir, heat: h, long: lerp(5, 12.5, e) }; }
     }
     const fire = k ? [k.at[0] + dir[0] * m * .06, k.at[1] + dir[1] * m * .06, m * .27, k.heat * soft(AT.sky, AT.full, T)] : [0, 0, 1, 0]; over(true); clouds(s, [0, 4], T, air, fire);
-    if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
+    if (k) rock(s, air, k); /* air goes on while the film waits in the clouds, so the fire keeps burning */ over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
   }
 
   let last = 0, gaps = [], wait = 0, pace = null;
   function frame(now) {
     const b = on; if (!b) return; if (b.held !== undefined) { if (b.drawn !== b.held) { if (b.held > AT.full && !F) return; show(b.held, 1 / 30, b.held); b.drawn = b.held; } return; } // for the tests
     if (!pace(now)) return; const gap = last ? now - last : 33; last = now; const dt = Math.min(gap / 1000, .1); // 30 pictures a second from the start to the end, as in the playground
-    if (F && (F.known || b.tried) && !b.rooms) { b.rooms = true; F.rooms().catch(e => console.error(e)).then(() => { b.set = true; }); } if (b.set && !b.awake && b.T >= AT.full) { b.awake = true; F.draw(AT.out, 1 / 30, Title.size()); } // the first picture at its full size takes longer. It is drawn while the clouds are closed
-    b.air += dt; if (b.T + dt < AT.full + .1 || b.set || F && b.T > AT.out) b.T += dt; else if ((wait += dt) > PATIENCE) return stop(); else { b.T = AT.full + .1 - 1e-3; if (F && !b.trying) { b.trying = true; F.gauge().catch(e => console.error(e)).then(() => b.tried = true); } } // Play came before the forest was ready, or before it was known how fast this device is: now is the time
+    // the pictures it draws on are made while the asteroid is in space. In the closed clouds it draws the first ones, which take longer, and tries how fast this device is, unless that is known. If Play came before the forest was ready, it waits there
+    if (F && !b.rooms) { b.rooms = 1; F.rooms().catch(e => console.error(e)).then(() => { b.rooms = 2; }); } if (b.rooms === 2 && b.T >= AT.full) { b.rooms = 3; (F.known ? Title.took(F.gl, () => F.draw(AT.out, 1 / 30, Title.size())) : F.gauge(true)).catch(e => console.error(e)).then(() => { b.set = true; }); }
+    b.air += dt; if (b.T + dt < AT.full + .1 || b.set) b.T += dt; else if ((wait += dt) > PATIENCE) return stop(); else b.T = AT.full + .1 - 1e-3;
     if (gap < 100 && F && (b.T < AT.full || b.T > AT.out)) { gaps.push(gap); if (gaps.length === 12) { const ms = gaps.sort((x, y) => x - y).slice(0, 9).reduce((x, y) => x + y) / 9; /* without the longest three: a hitch says nothing about its speed */ if (ms > 36) if (b.T > AT.out) F.coarser(b.T, ms); else Title.coarser(); gaps = []; } } // clearly fewer than 30 a second, and not only once: it draws fewer points
-    const from = performance.now(); try { if (show(b.T, dt, b.air)) stop(); else if (Title.meter) Title.meter.film(b.T, gap, b.T < AT.out ? null : F, from); } catch (e) { console.error(e); stop(); }
+    const from = performance.now(); try { if (show(b.T, dt, b.air)) { F.keep(); stop(); } else if (Title.meter) Title.meter.film(b.T, gap, b.T < AT.out ? null : F, from); } catch (e) { console.error(e); stop(); }
   }
   const begun = () => { getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); }); };
   function play(done) {
