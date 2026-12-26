@@ -12,7 +12,7 @@ const Womb = (() => {
     prey: ['Prey is worth', 0, 100, 5, 40, '%'],
     bite: ['A piece of food is worth', 1, 20, 1, 5, ''],
     room: ['Her store holds', 100, 2000, 50, 600, '']
-  }, KEYS = Object.keys(RULES), START = 200 /* what she has at the beginning, if there is room for it */;
+  }, KEYS = Object.keys(RULES), START = 20 /* what she has at the beginning on her own map: enough for one small creature, and then she has to be fed */;
   const plain = () => Object.fromEntries(KEYS.map(k => [k, RULES[k][4]])), rules = r => Object.fromEntries(KEYS.map(k => [k, r && Number.isFinite(r[k]) ? clamp(r[k], RULES[k][1], RULES[k][2]) : RULES[k][4]]));
 
   // ---- what food is made of: muscle gives protein, fat is fat, bone and shell give minerals, skin and soft tissue give fiber. A body needs as much of each as it is made of (Motor.body), and gives the same to whoever eats it
