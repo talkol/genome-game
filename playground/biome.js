@@ -35,9 +35,9 @@ const Biome = (() => {
   };
   const ALL = [FOREST];
   // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there.
-  // belly: how many times as much food for Mother fits into it. needs: how fast it gets hungry and thirsty. hunters: how fast they notice it, and at 0 they leave it alone. safe: nothing at all can kill it
+  // belly: how many times as much food for Mother fits into it. needs: how fast it gets hungry and thirsty. At 0 only another creature can kill it. hunters: how fast they notice it
   const LEVELS = {
-    creative: { name: 'Creative', note: 'Your creatures can\u2019t die. They never get hungry or thirsty, nothing hunts them, and they carry twice as much food to Mother.', belly: 2, needs: 0, hunters: 0, safe: true },
+    creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.', belly: 2, needs: 0, hunters: .6 },
     easy: { name: 'Easy', note: 'Your creatures get hungry and thirsty more slowly, hunters take longer to notice them, and they carry more food to Mother.', belly: 1.5, needs: .6, hunters: .6 },
     normal: { name: 'Normal', note: 'The game as it is meant to be.', belly: 1, needs: 1, hunters: 1 },
     hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.', belly: 1, needs: 1.5, hunters: 1.5 }
@@ -146,8 +146,8 @@ const Biome = (() => {
     sight(w, 0, true); return w;
   }
   const fits = w => Math.max(Math.round(w.me.sack * w.level.belly), w.belly); // how much it can carry. What it has in its belly already stays there when the level changes
-  function level(w, id) { w.level = LEVELS[id] || LEVELS.normal; w.me.room = fits(w); if (!w.level.needs && !w.over) w.energy = w.water = 1; if (!w.level.hunters) for (const c of w.wild) c.alert = 0; return w; } // also in the middle of a walk
-  const lost = (w, why, by) => { if (!w.over && !w.level.safe) w.over = { why, by, t: w.t }; }; // the end of the led creature
+  function level(w, id) { w.level = LEVELS[id] || LEVELS.normal; w.me.room = fits(w); if (!w.level.needs && !w.over) w.energy = w.water = 1; return w; } // also in the middle of a walk
+  const lost = (w, why, by) => { if (!w.over && (by || w.level.needs)) w.over = { why, by, t: w.t }; }; // the end of the led creature. by: who killed it, if someone did
   const birth = w => { const M = w.plan.mother; return closest(w.land, [M.x + 1.7, M.y - M.foot - 2], .4); }; // where the free creature starts: in front of Mother
   const facing = w => Math.atan2(w.plan.food[0].y - w.me.y, w.plan.food[0].x - w.me.x) - .35; // it looks towards the first berry
   function again(w) { const c = w.me; Object.assign(c, { v: 0, w: 0, goal: null, path: null, act: null, alt: 0, still: 0 }); [c.x, c.y] = birth(w); c.dir = facing(w); w.water = 1; w.energy = w.fasts || !w.level.needs ? 1 : w.plan.young; w.belly = 0; c.room = fits(w); c.meal = c.full = c.sent = null; Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry */ w.over = null; w.puffs = w.puffs.filter(p => p.by !== c); for (const o of w.wild) { o.shown = 0; o.alert = 0; o.leap = null; o.air = false; o.act = null; o.alt = 0; [o.x, o.y] = o.home; o.goal = null; o.path = null; } }
@@ -179,7 +179,7 @@ const Biome = (() => {
       if (!c.goal && (c.wait -= dt) <= 0) { for (let i = 0; i < 12; i++) { const a = w.rnd() * TAU, r = c.roams * Math.sqrt(w.rnd()), p = [c.home[0] + Math.cos(a) * r, c.home[1] + Math.sin(a) * r]; if (at(w.land, w.land.wall, ...p) < .5 || at(w.land, w.land.sun, ...p) > .3 || at(w.land, w.land.water, ...p) > -.2) continue; c.goal = p; c.keen = true; break; } c.wait = 3 + 7 * w.rnd(); } return false;
     },
     lurk(w, c, dt) { // it sits and waits. Its eyes see what moves, so whoever keeps still is safe. It leaps, rests, and goes back to its place
-      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */ && w.level.hunters > 0, sees = prey && !w.over && !safe && d < 7.5 && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && d < .4 * (P.size + c.size) && !w.over;
+      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */, sees = prey && !w.over && !safe && d < 7.5 && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && d < .4 * (P.size + c.size) && !w.over;
       c.alert = clamp(c.alert + (touch || sees ? w.level.hunters * (touch ? 3 : 1.5 - d / 7.5) : -.45) * dt, 0, 1.2); if (c.alert > .35 && !w.over) { const to = near(Math.atan2(dy, dx) - h); c.dir = near(c.dir + clamp(to, -3 * dt, 3 * dt)); c.goal = null; c.v = 0; c.w = Math.max(0, c.w - dt / .3); if (c.alert >= 1 && c.rest <= 0 && !safe && d < 5.6 && Math.abs(to) < .25) { const t = .3 + .07 * d, p = [P.x + Math.cos(P.dir) * P.v * t * .8, P.y + Math.sin(P.dir) * P.v * t * .8], out = far(p[0] - M.x, p[1] - M.y), k = Math.max(1, (M.circle + .2) / out); p[0] = M.x + (p[0] - M.x) * k; p[1] = M.y + (p[1] - M.y) * k; /* never into the circle */ c.leap = { from: [c.x, c.y], to: at(w.land, w.land.wall, ...p) > .1 ? p : [P.x, P.y], t: 0, long: t, high: .5 + .22 * d }; } return true; }
       const off = far(c.x - c.home[0], c.y - c.home[1]); if (off > .6 && c.rest <= 0 && !c.goal) c.goal = c.home; if (off < .6 && !c.goal) c.dir = near(c.dir + clamp(near(c.look - h), -1.5 * dt, 1.5 * dt)); return false;
     }
