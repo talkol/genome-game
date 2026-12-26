@@ -71,7 +71,7 @@ const Learning = (() => {
   const get = text => { const k = known.get(text); return k && k.result || null; };
   function teach(text, on) { const t0 = performance.now(), k = known.get(text) || { tries: 0 }; let stop = () => { }; const done = new Promise((ok, no) => { stop = run(text, k.tries, on, r => { r.seconds = (performance.now() - t0) / 1000; known.set(text, { result: r, tries: k.tries + 1 }); sync(); ok(r); }, e => no(Error('Learning stopped: ' + e))); }); return { done, stop }; }
   return {
-    sync, get, teach, halt() { if (job) { cancel(); sync(); } else if (chosen) choose(null, true); }, get result() { const k = app && app.current() && known.get(app.current().text); return k ? k.result : null; }, get busy() { return !!job; },
+    sync, get, teach, rest() { if (chosen) choose(null, true); } /* no move is played any more */, halt() { if (job) { cancel(); sync(); } else if (chosen) choose(null, true); }, get result() { const k = app && app.current() && known.get(app.current().text); return k ? k.result : null; }, get busy() { return !!job; },
     init(a) {
       app = a; const menu = Picker.make('lp', 'ln-main', 'learning'); $('ln-who').onclick = () => menu.open({ on: $('ln-who'), title: 'Choose a creature', r: app.current(), stage: true, done: app.show }); $('ln-go').onclick = go; $('playing').onclick = () => { if (chosen) choose(null, true); };
       $('ln-copy').onclick = e => { const r = Learning.result, j = JSON.stringify(r); app.copy(j, e.currentTarget, () => { const t = $('ln-json'); t.hidden = false; t.value = j; t.select(); }); };

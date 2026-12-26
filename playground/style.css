@@ -59,7 +59,7 @@ canvas#view:active{cursor:grabbing}
 #stage[data-ui=light] #blurb{color:var(--on);text-shadow:0 0 5px rgba(251,241,225,.6),0 0 12px rgba(251,241,225,.45)}/* dark, with a soft light behind it, so it can be read on the ground */
 #stage[data-ui=light][data-sea=deep] :is(#name,#blurb){color:#f6fafb;text-shadow:none}
 #stage[data-ui=light][data-sea=grass] :is(#name,#blurb){color:#fbfdf2;text-shadow:0 0 4px rgba(16,40,10,.85),0 0 12px rgba(16,40,10,.75)}
-#stage[data-dna] #blurb,#dna-key[hidden]{display:none}#dna-key{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:4px auto 12px;max-width:720px;padding:0 16px}#dna-key span{white-space:nowrap}#dna-key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 38%,transparent)}
+#stage[data-dna] #blurb,#dna-key[hidden]{display:none}#stage[data-host] :is(#b-dna,#b-prev,#b-next,#b-cmp,#playing){display:none}#dna-key{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:4px auto 12px;max-width:720px;padding:0 16px}#dna-key span{white-space:nowrap}#dna-key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 38%,transparent)}
 #stage[data-ui=light][data-sea=grass] #dna-key{color:#fbfdf2;text-shadow:0 0 4px rgba(16,40,10,.85),0 0 12px rgba(16,40,10,.75)}#stage[data-ui=light][data-sea=deep] #dna-key{color:#f6fafb}
 #b-dna{display:flex;align-items:center;gap:7px}#top #b-dna[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--paper)}#stage[data-ui=dark] #b-dna[aria-pressed=true]{color:#101c2c}#top:has(#playing:not([hidden])) #b-dna{display:none}
 /* the film of a breeding has the stage to itself */
