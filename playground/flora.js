@@ -159,6 +159,16 @@ const Flora = (() => {
     twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], nut: [() => nut(3)], egg: [() => egg(5)], bone: [() => bone(7)], bud: [1, 2].map(s => () => bud(s * 53))
   }, made = new Map();
   function get(kind, i = 0) { const L = SHAPES[kind], k = kind + i % L.length; if (!made.has(k)) made.set(k, L[i % L.length]()); return made.get(k); } // worked out when it is first asked for
-  return { STRIDE, SHAPES, get, log, root, threads, noise, dice };
+  // the same shape with about a third of its triangles, for shadows and for a view from far away. Every part of a shape is a net of rows and columns. Of these only every second one stays, and the points of the others move onto it
+  const lighter = new Map(); function light(s) {
+    if (lighter.has(s)) return lighter.get(s); const V = s.data, n = V.length / STRIDE, to = Uint32Array.from({ length: n }, (_, i) => i), keep = (N, m, r) => { const L = Array.from({ length: m + 1 }, (_, i) => r(i * N / m)); return Array.from({ length: N + 1 }, (_, i) => L.reduce((a, b) => Math.abs(b - i) < Math.abs(a - i) ? b : a)); };
+    for (let i = 0; i < n;) {
+      const id = V[STRIDE * i + 7]; let j = i, w = 1; while (j < n && V[STRIDE * j + 7] === id) j++; const u = k => V[STRIDE * k + 12]; while (i + w < j && Math.abs(u(i + w) - u(i)) < 1e-6) w++; const rows = Math.floor((j - i) / w); let even = w > 2 && rows > 2 && j - i - rows * w <= 2; for (let r = 0; even && r < rows; r++) for (let c = 1; c < w; c++) if (Math.abs(u(i + r * w + c) - u(i + r * w)) > 1e-6) { even = false; break; }
+      if (even) { const a = STRIDE * (i + w), b = a + STRIDE * (w - 1), round = Math.hypot(V[a] - V[b], V[a + 1] - V[b + 1], V[a + 2] - V[b + 2]) < 1e-5, C = keep(w - 1, Math.max(round ? 3 : 2, Math.ceil((w - 1) / 2)), Math.round), R = keep(rows - 1, Math.max(2, Math.floor((rows - 1) / 2)), Math.floor); for (let r = 0; r < rows; r++) for (let c = 0; c < w; c++) to[i + r * w + c] = i + R[r] * w + C[c]; } i = j;
+    }
+    const at = new Int32Array(n).fill(-1), data = [], index = [], put = i => { if (at[i] < 0) { at[i] = data.length / STRIDE; for (let k = 0; k < STRIDE; k++) data.push(V[STRIDE * i + k]); } return at[i]; }; for (let i = 0; i < s.index.length; i += 3) { const a = to[s.index[i]], b = to[s.index[i + 1]], c = to[s.index[i + 2]]; if (a !== b && b !== c && a !== c) index.push(put(a), put(b), put(c)); }
+    const o = { ...s, data: new Float32Array(data), index: new Uint32Array(index) }; lighter.set(s, o); return o;
+  }
+  return { STRIDE, SHAPES, get, light, log, root, threads, noise, dice };
 })();
 if (typeof module !== 'undefined') module.exports = Flora;

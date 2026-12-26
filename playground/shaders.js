@@ -243,13 +243,18 @@ void main(){vec4 c=texture(uP,uv);if(c.a<.001){o=vec4(0);return;}float a=c.a,s=t
   const soilVS = HEAD + `uniform mat4 uVP; uniform vec4 uAt; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=uVP*vec4(uAt.xy+p*uAt.w,uAt.z,1);}`;
   const soilFS = HEAD + `layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; void main(){o0=vec4(0);o1=vec4(0,0,9,0);o2=vec4(0);}`;
   // The air of a biome, over the finished drawing: shafts of light where the sun falls through, mist over the land that nobody has seen yet, and paler colours where it is only remembered. uKnown: what is remembered, and what is seen at this moment. uOpen: 1 lifts the mist
+  // the shafts of light, a quarter as fine as the picture each way, because they are soft: how much light hangs over a place of the ground, and how much of it is left above a height of 1, 2 and 4 cells
+  const raysFS = HEAD + NOISE + `
+in vec2 uv;out vec4 o;uniform sampler2D uLand,uKnown;uniform mat4 uInvV;uniform vec2 uTan;uniform vec3 uEye,uL;uniform float uCam,uTime,uHalf,uKnow,uOpen,uCalm;
+void main(){vec3 back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z);float t=uCalm>.5?0.:uTime,j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));vec2 across=normalize(vec2(-uL.y,uL.x));o=vec4(0);
+  for(int i=0;i<20;i++){float h=(float(i)+.3+.4*j)/20.*7.;vec3 X=G+back*(h/back.z);vec2 g=X.xy-uL.xy/max(uL.z,.3)*h;if(max(abs(g.x),abs(g.y))>uHalf)continue;float b=smoothstep(.45,.75,texture(uLand,g/(2.*uHalf)+.5).b);if(b<=0.)continue;float ray=.12+1.35*smoothstep(.42,.66,vn2(vec2(dot(g,across)*1.25,t*.05)))*(.45+.55*smoothstep(.25,.6,vn2(vec2(dot(g,across)*4.1+7.,3.))));o+=b*ray*(1.-h/7.)*(uOpen>=1.?1.:mix(texture(uKnown,g/(2.*uKnow)+.5).r,1.,uOpen))/20.*step(vec4(0,1,2,4),vec4(h));}}`;
   const veilFS = HEAD + NOISE + `
-in vec2 uv;out vec4 o;uniform sampler2D uS,uA1,uB1,uB2,uLand,uKnown;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye,uL,uMist,uSunCol;uniform float uCam,uR,uTime,uHalf,uKnow,uClear,uOpen,uCalm;
+in vec2 uv;out vec4 o;uniform sampler2D uS,uA1,uB1,uB2,uRays,uKnown;uniform mat4 uInvV;uniform vec2 uTan,uRes;uniform vec3 uEye,uL,uMist,uSunCol;uniform float uCam,uR,uTime,uHalf,uKnow,uClear,uOpen,uCalm;
 float roll(vec2 p){mat2 r=mat2(.8,-.6,.6,.8);float v=vn2(p)*.42;p=r*p*1.7+5.;v+=vn2(p)*.28;p=r*p*1.8+9.;v+=vn2(p)*.18;p=r*p*1.9+3.;return v+vn2(p)*.12;}
 void main(){vec4 s=texture(uS,uv);vec3 c=s.rgb,back=uInvV[2].xyz,e=uEye+mat3(uInvV)*vec3((uv*2.-1.)*uTan*uCam,0),G=e-back*(e.z/back.z),P=G,Q;float z=texture(uA1,uv).z,thin=0.;if(z<5.)P=e-back*(z*uR+uCam);if(P.z<0.)P=G;Q=P;if(uClear>.5){float y=texture(uB1,uv).z;if(y<z){thin=texture(uB2,uv).y;Q=e-back*(y*uR+uCam);if(Q.z<0.)Q=P;}}
   float t=uCalm>.5?0.:uTime;vec2 k=max(texture(uKnown,P.xy/(2.*uKnow)+.5).rg,texture(uKnown,G.xy/(2.*uKnow)+.5).rg);k=mix(k,max(k,texture(uKnown,Q.xy/(2.*uKnow)+.5).rg),smoothstep(.3,.95,thin)); /* what lets the land shine through lets the mist through too */ float past=max(length(P.xy)-mix(uKnow,uHalf,uOpen)+2.5,0.)*.45; // what stands in front of known land shows as well, or the mist would cut a plant in two
-  float light=0.,j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));vec2 across=normalize(vec2(-uL.y,uL.x));for(int i=0;i<20;i++){float h=(float(i)+.3+.4*j)/20.*7.;if(h<P.z)continue;vec3 X=G+back*(h/back.z);vec2 g=X.xy-uL.xy/max(uL.z,.3)*h;if(max(abs(g.x),abs(g.y))>uHalf)continue;float b=smoothstep(.45,.75,texture(uLand,g/(2.*uHalf)+.5).b),ray=.12+1.35*smoothstep(.42,.66,vn2(vec2(dot(g,across)*1.25,t*.05)))*(.45+.55*smoothstep(.25,.6,vn2(vec2(dot(g,across)*4.1+7.,3.))));light+=b*ray*(1.-h/7.)*mix(texture(uKnown,g/(2.*uKnow)+.5).r,1.,uOpen);}
-  c+=uSunCol*vec3(.92,.84,.62)*light/20.*.95*(1.-.45*dot(c,vec3(.33)));
+  vec2 d=.5/vec2(textureSize(uRays,0));vec4 r=.25*(texture(uRays,uv+d)+texture(uRays,uv-d)+texture(uRays,uv+vec2(d.x,-d.y))+texture(uRays,uv+vec2(-d.x,d.y)));float a=P.z,light=a<1.?mix(r.x,r.y,a):a<2.?mix(r.y,r.z,a-1.):a<4.?mix(r.z,r.w,.5*a-1.):r.w*max(0.,(7.-a)/3.); // only what hangs in front of this point
+  c+=uSunCol*vec3(.92,.84,.62)*light*.95*(1.-.45*dot(c,vec3(.33)));if(past<=0.&&(uOpen>=1.||min(k.r,k.g)>=1.)){o=vec4(c,s.a);return;} // no mist here
   float lum=dot(c,vec3(.3,.59,.11)),old=(1.-k.g)*(1.-uOpen);c=mix(c,mix(vec3(lum),uMist*(.35+.75*lum),.5),.5*old); // only remembered
   vec2 q=G.xy*.24+vec2(t*.03,-t*.018),w=vec2(roll(q*1.3+3.),roll(q*1.3+17.))-.5;float n=roll(q+w*.9),b=roll(q*2.3-w*1.2+vec2(-t*.05,t*.02)+40.),f=1.-smoothstep(.16,.84,k.r+(b-.5)*.9*(1.-abs(2.*k.r-1.)));f*=1.-uOpen;f=max(f,smoothstep(0.,1.,past));
   vec3 m=uMist*(.88+.20*smoothstep(.34,.66,n)+.10*smoothstep(.40,.62,b));o=vec4(mix(c,m,f),s.a);}`;
@@ -572,5 +577,5 @@ void main(){vec2 u=bend(uv);vec3 c;
   if(uPaperAmt>.01){vec2 f=texelFetch(uPaper,ivec2(gl_FragCoord.xy),0).rg;c*=1.+uPaperAmt*(f.x-.485)*.15;c=mix(c,c*vec3(.8,.72,.66),f.y*.35*uPaperAmt);}
   if(uGrain>.01)c+=(h2(gl_FragCoord.xy+fract(uTime)*100.)-.5)*.13*uGrain;
   vec2 q=(uv-.5);c*=1.-uVig*dot(q,q)*1.15;o=vec4(clamp(c,0.,1.),1);}`;
-  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, hazeFS, mistFS, soilVS, soilFS, floraVS, floraFS, floraShadowFS, veilFS, fullVS, aoFS, shadeFS, shadeLandFS, plainFS, paintFS, nearFS, wideFS, inkFS, aaFS, copyFS, blurFS, paperFS, finalFS };
+  return { shadowVS, shadowFS, surfVS, surfFS, tubeVS, tubeFS, boxVS, boxFS, puffVS, puffFS, hazeFS, mistFS, soilVS, soilFS, floraVS, floraFS, floraShadowFS, raysFS, veilFS, fullVS, aoFS, shadeFS, shadeLandFS, plainFS, paintFS, nearFS, wideFS, inkFS, aaFS, copyFS, blurFS, paperFS, finalFS };
 })();

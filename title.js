@@ -57,7 +57,7 @@ const Title = {}; // what the intro (intro.js) uses of the picture. It stays emp
     const tex = gl.createTexture(), fbo = gl.createFramebuffer(); let mw = 0, mh = 0;
     let quiet = [0, 0, 0, 0], q = 1, w = 0, h = 0, px = 1, R = 0, cx = 0, cy = 0, S = 0;
     const layout = () => {
-      px = Math.min(devicePixelRatio || 1, 2) * q; const W = innerWidth, H = innerHeight, b = sky.getBoundingClientRect();
+      last = 0; /* the picture is empty now, so the next one must not wait */ px = Math.min(devicePixelRatio || 1, 2) * q; const W = innerWidth, H = innerHeight, b = sky.getBoundingClientRect();
       w = Math.max(1, Math.round(W * px)); h = Math.max(1, Math.round(H * px)); if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
       R = Math.min(b.height * .435, W * .435, 420) * px; cx = w / 2; cy = h - (b.top + b.height * .52) * px;
       S = Math.min((W - 28) * px / WIDE, R * 2.6 / WIDE);
@@ -108,18 +108,32 @@ const Title = {}; // what the intro (intro.js) uses of the picture. It stays emp
       gl.disable(gl.CULL_FACE); gl.useProgram(W.p); lens(W); gl.uniform1f(W.u.uT, moving ? t : 0); gl.uniformMatrix4fv(W.u.uM, false, ms[letters.findIndex(l => l.c === 'O')]); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
 
-    let t0 = 0, last = 0, slow = 0, seen = 0, asked = 0;
+    const PACE = 28; // ms. 30 pictures a second, evenly spaced, as in the playground: a little less than the 33 between two of them, so that it is every second one of a screen with 60 a second
+    let t0 = 0, last = 0, late = 0, seen = 0, asked = 0;
     const tick = now => {
       asked = 0; if (Title.guest) { Title.guest(now); return ask(); } // the intro draws instead
-      const moving = !still.matches; t0 ||= now; const dt = now - last; last = now;
-      if (moving) { lookX += (aimX - lookX) * .06; lookY += (aimY - lookY) * .06; if (dt < 250 && now - t0 > 1500) { slow += dt; if (++seen === 40) { if (slow / seen > 34 && q > .55) { q *= .8; layout(); } slow = seen = 0; } } } // below 30 frames a second it draws fewer pixels
+      const moving = !still.matches; if (moving && last && now - last < PACE) return ask(); t0 ||= now; const dt = last ? now - last : 33; last = now; if (Title.early) { const f = Title.early; Title.early = null; f(); }
+      if (moving) { lookX += (aimX - lookX) * .12; lookY += (aimY - lookY) * .12; if (dt < 250 && now - t0 > 1500) { if (dt > 40) late++; if (++seen === 30) { if (late > 15 && q > .55) { q *= .8; layout(); } late = seen = 0; } } if (Title.meter) Title.meter.title(dt); } // when most pictures come late, it draws fewer pixels
       draw(moving ? (now - t0) / 1000 : 0, moving); if (moving) ask();
     };
     const ask = () => { asked ||= requestAnimationFrame(tick); };
     new ResizeObserver(() => { layout(); ask(); }).observe(sky); addEventListener('resize', () => { layout(); ask(); }); still.addEventListener('change', ask);
+    // how long the graphics card takes for some work, in ms, or 0 if it does not say
+    const took = (gl, work) => new Promise(ok => { const t = performance.now(); work(); const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), ch = new MessageChannel(), end = v => { ch.port1.close(); if (s) gl.deleteSync(s); ok(v); }; if (!s) return end(0); gl.flush(); ch.port1.onmessage = () => { const past = performance.now() - t; if (gl.isContextLost() || past > 1500) return end(0); if (gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.SIGNALED) return end(past); ch.port2.postMessage(0); }; ch.port2.postMessage(0); });
+    // only for an address with ?debug: how the picture keeps up, and after the film a table of its parts
+    if (new URLSearchParams(location.search).has('debug')) {
+      const box = document.createElement('pre'), A = Intro.AT, PARTS = [['space', A.cloud], ['clouds', A.out], ['fall', A.hit], ['crash', A.grow], ['growing', A.grown], ['end', 99]], line = (n, o) => [n.padEnd(8), String(o.n).padStart(4), String(o.late).padStart(5), String(Math.round(o.worst)).padStart(6), String(o.k ? Math.round(o.ms / o.k) : '-').padStart(6), '  ', o.size || ''].join(''), head = 'part    pics late worst   gpu  dots', fresh = () => ({ n: 0, late: 0, worst: 0, ms: 0, k: 0 });
+      box.style.cssText = 'position:fixed;left:8px;top:max(8px,env(safe-area-inset-top));z-index:99;margin:0;padding:6px 8px;background:#000b;color:#fff;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none'; document.body.append(box); let all = {}, one = fresh(), from = 0, busy = false, next = 0;
+      const count = (o, gap, g, start, size) => { o.n++; if (gap > 40) o.late++; o.worst = Math.max(o.worst, gap); o.size = size; const now = performance.now(); if (busy || now < next) return; busy = true; next = now + 200; took(g, () => { }).then(v => { busy = false; if (v) { o.ms += v + now - start; o.k++; } }); };
+      Title.meter = {
+        title(gap) { count(one, gap, gl, performance.now(), `${w} x ${h}`); if (performance.now() - from > 1000) { box.textContent = (Object.keys(all).length ? this.table() + '\n' : head + '\n') + line('title', one) + (Intro.ready ? '\nfilm ready' : ''); one = fresh(); from = performance.now(); } },
+        film(T, gap, F, start) { if (T < .1) all = {}; const n = PARTS.find(p => T < p[1])[0]; count(all[n] ||= fresh(), gap, F ? F.gl : gl, start, F ? F.size().join(' x ') : `${w} x ${h}`); if (performance.now() - from > 500) { box.textContent = this.table(); from = performance.now(); } },
+        table: () => head + '\n' + Object.entries(all).map(([n, o]) => line(n, o)).join('\n'), end() { box.textContent = this.table() + '\n' + `screen ${innerWidth} x ${innerHeight} x ${devicePixelRatio}` + (Intro.fine ? `, fine ${Object.values(Intro.fine).map(v => v.toFixed(2)).join(' ')}` : ''); }
+      };
+    }
     layout(); ask(); document.body.classList.add('drawn');
-    Object.assign(Title, { gl, program, none, draw, mul, turn, letters, sun, still, FAR, guest: null, size: () => ({ w, h, px, R, cx, cy, S }), time: now => t0 ? (now - t0) / 1000 : 0,
-      coarser() { if (q > .55) { q *= .8; layout(); } }, again() { Title.guest = null; t0 = slow = seen = 0; ask(); } /* back from the intro: the letters come up once more */ });
+    Object.assign(Title, { PACE, took, gl, program, none, draw, mul, turn, letters, sun, still, FAR, guest: null, size: () => ({ w, h, px, R, cx, cy, S }), time: now => t0 ? (now - t0) / 1000 : 0,
+      coarser() { if (q > .55) { q *= .8; layout(); } }, again() { Title.guest = null; t0 = last = late = seen = 0; ask(); } /* back from the intro: the letters come up once more */ });
   };
   if (gl) try { start(); } catch (e) { console.error(e); view.hidden = true; }
   view.addEventListener('webglcontextlost', () => { document.body.classList.remove('drawn'); view.hidden = true; if (Intro.on) Intro.stop(); });

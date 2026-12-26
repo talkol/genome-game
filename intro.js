@@ -125,12 +125,18 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     vec3 e=vec3(.175,.140,.135)*(.35+1.1*l)*(1.+.5*n);float g=smoothstep(-.25,1.05,f);e+=vec3(1.,.30,.05)*g*.85+vec3(1.,.72,.30)*pow(g,2.6)*.95+vec3(1.,.34,.06)*.8*smoothstep(.10,.0,abs(n+.12*k))*smoothstep(-.9,.3,f);
     if(vG>.5)e=vec3(1.,.66,.24);c=mix(c,clamp(e,0.,1.),uHeat);}
   o=vec4(c,1);}`;
-  let G = null;
-  function tools() { // the programs above, made when Play is pressed for the first time
-    if (G) return G; const { gl, program } = Title, full = '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}', all = [...ROCK.parts, { ...ROCK.core, yaw: 0 }], v = [], ix = [];
+  let G = null, tried = false; const made = {};
+  function tools(some) { // the programs above. Each takes a phone a moment, so they are made one by one while the title is looked at (some: only the next one), or all that are left when Play is pressed
+    if (G) return true; const { gl, program } = Title, full = '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}', all = [...ROCK.parts, { ...ROCK.core, yaw: 0 }], v = [], ix = [];
     for (const s of all) { const o = v.length / 7, C = Math.cos(s.yaw), S = Math.sin(s.yaw), d = s.data, out = s.name === 'core' ? 0 : .035; for (let i = 0; i < d.length; i += 16) { const x = d[i] + out, y = d[i + 1]; v.push(C * x - S * y, S * x + C * y, d[i + 2], C * d[i + 4] - S * d[i + 5], S * d[i + 4] + C * d[i + 5], d[i + 6], d[i + 11] === 7 ? 1 : 0); } for (const i of s.index) ix.push(i + o); }
+    for (const [k, vs, fs] of [['cloud', full, CLOUD_FS], ['tail', FLAT_VS, TAIL_FS], ['flat', FLAT_VS, FLAT_FS], ['rock', ROCK_VS, ROCK_FS]]) if (!made[k]) { made[k] = program(vs, fs); if (some) return false; }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); [[3, 0], [3, 12], [1, 24]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, at); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindVertexArray(null);
-    return G = { cloud: program(full, CLOUD_FS), tail: program(FLAT_VS, TAIL_FS), flat: program(FLAT_VS, FLAT_FS), rock: program(ROCK_VS, ROCK_FS), vao, n: ix.length };
+    G = { ...made, vao, n: ix.length }; return true;
+  }
+  // a program is only really finished when it is first used, which can stop the picture for a moment. So each is used once on a single point, right before the title is drawn over it
+  function tryOut() {
+    if (tried || !G) return; tried = true; const { gl } = Title, s = Title.size(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    over(true); clouds(s, [0, 6], AT.full, 1, [0, 0, 1, 1]); rock(s, 1, { at: [0, 0], r: s.w, dir: [.5, .8], heat: .5, long: 5 }); over(true); for (const k of [1, 2, 3, 4]) flat(s, k, [0, 0], [s.w, 0], [-1, -1, 1, 1], { age: .5 }); over(false); gl.disable(gl.SCISSOR_TEST);
   }
   const over = on => { const { gl } = Title; gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND); };
   function clouds(s, part, T, air, fire) {
@@ -156,29 +162,41 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   function target(clock) { let best = [0, 0], most = -9; for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const x = i * .055 - .04, y = j * .055 + .02, r = Math.hypot(x, y); if (r > .46) continue; const g = GROUND(x, y, clock), green = g.h > .03 ? Math.min(.1, g.h) * 4 + clamp((g.wet + g.h * .4) * 5, -.6, .4) - Math.max(0, g.h + g.wet * .1 - .085) * 9 : g.h * 6 - .8, v = green - r * .7 - Math.max(0, Math.abs(g.y) - .6) * 4; if (v > most) { most = v; best = [x, y]; } } return best; }
 
   // ---- the forest
-  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shadeFS', 'plainFS', 'aoFS', 'paintFS', 'puffFS', 'hazeFS', 'mistFS', 'tubeFS', 'boxFS'] /* what a forest never uses. Making those programs would only take time */;
+  const NEED = ['genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'puff', 'haze', 'mist', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
   const place = new URL('playground/', document.baseURI).href; let list = null, getting = null, F = null;
   // the playground's own page says which version of its files is the newest
   const files = () => list ||= fetch(place).then(r => { if (!r.ok) throw Error('The playground did not answer.'); return r.text(); }).then(t => { const at = {}; for (const [, k, v = ''] of t.matchAll(/<script src="([\w-]+)\.js(\?v=\w+)?"/g)) at[k] = `${place}${k}.js${v}`; for (const k of NEED) at[k] ||= `${place}${k}.js`; return at; }).catch(e => { list = null; throw e; });
-  const warm = () => files().then(at => { for (const k of NEED) fetch(at[k], { priority: 'low' }).catch(() => { }); }, () => { }); // while the title is looked at, so that Play has nothing to wait for
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = ok; s.onerror = () => no(Error(src + ' did not load')); document.head.append(s); });
   // the slow work, away from the page, so that the film does not stutter: the land as it is, the land as it was before anything fell there, and Mother's skin
   const WORK = () => {
     onmessage = e => {
       const { what, files, look } = e.data; importScripts(...files); if (what === 'mother') { const b = { ...Bloom.build(look).body }; delete b.rig; for (const k in b) if (typeof b[k] === 'function') delete b[k]; return postMessage(b); }
-      const plan = Biome.FOREST, M = plan.mother, give = ({ n, half, moss, water, sun, cover, things }) => ({ n, half, moss, water, sun, cover, things: things.map(t => ({ ...t, shape: t.shape || Flora.get(t.kind, t.i) })) });
+      const plan = Biome.FOREST, M = plan.mother, both = new Map(), full = s => { if (!both.has(s)) both.set(s, { ...s, thin: Flora.light && s.name !== 'threads' ? Flora.light(s) : undefined }); return both.get(s); } /* thin: with fewer triangles, for shadows and for the view from high above */, give = ({ n, half, moss, water, sun, cover, things }) => ({ n, half, moss, water, sun, cover, things: things.map(t => ({ ...t, shape: full(t.shape || Flora.get(t.kind, t.i)) })) });
       postMessage({ M, now: give(Biome.ground(plan)), once: give(Biome.ground({ ...plan, mother: { ...M, foot: .01, circle: 0 }, thick: [...plan.thick, [M.x, M.y, M.circle + 1]] })) });
     };
   };
+  // The forest is made ready while the title is looked at, in steps that are short enough not to be noticed. If Play is pressed before that, the rest is done at once, and the film waits in the clouds for it
+  const rest = ms => new Promise(ok => setTimeout(ok, on ? 0 : ms)), tick = () => new Promise(ok => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); setTimeout(ok); }); });
+  // the playground's renderer, but its programs are made one after another
+  const patient = () => class extends Renderer {
+    prog(vs, fs) { return { vs, fs }; }
+    async ready() {
+      const { gl } = this, ext = gl.getExtension('KHR_parallel_shader_compile'), make = ([k, j]) => [k, super.prog(j.vs, j.fs)], left = this.jobs.filter(([k, j]) => { if (!SPARE.includes(k)) return true; Object.defineProperty(this.p, k, { configurable: true, get: () => { const v = this.link(make([k, j])[1]); Object.defineProperty(this.p, k, { value: v }); return v; } }); return false; }), busy = [];
+      while (left.length || busy.length) { while (left.length && busy.length < (on ? 99 : 1)) busy.push(make(left.shift())); for (let i = busy.length; i--;) { const [k, j] = busy[i]; if (ext && !gl.isContextLost() && !gl.getProgramParameter(j.p, ext.COMPLETION_STATUS_KHR)) continue; this.p[k] = this.link(j); busy.splice(i, 1); } await new Promise(ok => setTimeout(ok, 16)); }
+      return this;
+    }
+  };
   async function prepare() {
-    const at = await files(); await Promise.all(NEED.map(k => script(at[k])));
+    const at = await files(); for (const k of NEED) { await script(at[k]); await rest(20); }
     try { Trek.init({ calm: () => false }); } catch { } // the panel that it looks for does not exist here. Only how the forest looks is wanted (LOOK, AIR)
     const L = Trek.LOOK(), look = { ...L, bg: 0, bgA: L.groundCol.map(v => lerp(v, 1, .42)), ao: 0, dof: 0, vignette: Math.min(L.vignette, .12) }, url = URL.createObjectURL(new Blob([`(${WORK})()`], { type: 'text/javascript' }));
     const ask = (what, names) => new Promise((ok, no) => { const w = new Worker(url); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = e => { w.terminate(); no(Error(what + ': ' + e.message)); }; w.postMessage({ what, files: names.map(k => at[k]), look }); });
-    const land = ask('land', ['roam', 'senses', 'flora', 'biome']), body = ask('mother', ['genome', 'body', 'bloom']); for (const k of SPARE) if (Shaders[k]) Shaders[k] = Shaders.floraShadowFS;
-    const cv = $('land'); cv.width = cv.height = 8; const R = new Renderer(cv); await R.ready(); await R.more(); const [{ M, now, once }, skin] = await Promise.all([land, body]);
+    const land = ask('land', ['roam', 'senses', 'flora', 'biome']), body = ask('mother', ['genome', 'body', 'bloom']); land.catch(() => { }); body.catch(() => { });
+    const cv = $('land'); cv.width = cv.height = 8; const R = new (patient())(cv); await R.ready(); await R.more(); while (!tools(true)) await rest(60); if (!on) Title.early = tryOut;
+    const { M, now, once } = await land; await rest(60); const skin = await body; await rest(60);
     const build = Body.build; let mum; Body.build = () => skin; try { mum = Bloom.build(look); } finally { Body.build = build; } // the skin comes from the worker, so what is left to do is quick
-    F = stage(R, cv, look, Trek.AIR, M, now, once, mum); F.draw(AT.full, 1 / 30, Title.size()); return F; // the first picture is slow. It is drawn while there are only clouds to see
+    await rest(60); const f = stage(R, cv, look, Trek.AIR, M, now, once, mum); for (const T of [AT.full, AT.hit + .02, AT.hit + .4, lerp(AT.grow, AT.grown, .3), lerp(AT.grow, AT.grown, .9), AT.end]) { await rest(60); f.draw(T, 1 / 30, Title.size(), 48); } // whatever is used for the first time takes a moment. So everything is, on a tiny picture
+    if (!on) await f.gauge(); if (!on) f.rest(); return F = f;
   }
   const pulse = (x, a, long) => x < a || x > a + long ? 0 : Math.sin(Math.PI * Math.pow((x - a) / long, .55)), pop = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
   const hers = T => clamp((T - AT.grow) / (AT.grown - AT.grow), 0, 1); // how far Mother has grown. Bloom says what that looks like, and when her heart beats meanwhile
@@ -194,7 +212,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
         const run = b.of ? b.of.front - b.start : b.long * 1.02 * (x => x * (1.45 - .45 * x))(clamp((g - .13 - .07 * b.late) / .60, 0, 1)), f = b.front = Math.min(run, b.long * 1.02); let k = 1; while (k < b.line.length - 1 && b.line[k][3] < f) k++; const p = b.line[k - 1], q = b.line[k], e = clamp((f - p[3]) / (q[3] - p[3]), 0, 1), tip = [0, 1, 2].map(j => lerp(p[j], q[j], e)), way = Math.atan2(q[1] - p[1], q[0] - p[0]), sway = .16 * Math.sin(g * 46 + b.seed) * (1 - soft(.85, 1, f / b.long)), full = lerp(.5, 1, soft(.3, .9, g));
         for (let i = b.from; i < b.to; i++) { const o = S * i, a = f - V[o + 12]; if (a <= 0) { data[o] = tip[0] - Math.sin(way) * sway; data[o + 1] = tip[1] + Math.cos(way) * sway; data[o + 2] = f <= 0 ? -1 : tip[2]; continue; } const w = Math.pow(Math.min(1, a / 1.9), .7) * lerp(full, 1, g), h = sway * Math.max(0, 1 - a / 1.3) ** 2, c = 3 * i; data[o] = mid[c] + (V[o] - mid[c]) * w - Math.sin(way) * h; data[o + 1] = mid[c + 1] + (V[o + 1] - mid[c + 1]) * w + Math.cos(way) * h; data[o + 2] = mid[c + 2] + (V[o + 2] - mid[c + 2]) * w; } // thin at its end, and feeling its way
       }
-      const o = R.shapes && R.shapes.get(own), gl = R.gl; if (o) { gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); } // the renderer keeps shapes as they first were
+      const o = R.shapes && R.shapes.get(own), gl = R.gl; if (o) { gl.bindBuffer(gl.ARRAY_BUFFER, o.vbo); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); } // the renderer keeps shapes as they first were. All of it anew: to change what the last picture may still be drawn from would mean to wait for it
     } };
   }
 
@@ -205,12 +223,13 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     const web = creeping((now.things.find(t => t.kind === 'threads') || { shape: Flora.threads(M.circle, M.foot * .8, 5) }).shape); for (const t of now.things) { const d = away(t.x, t.y); if (HERS.includes(t.kind)) add(t.kind === 'threads' ? { ...t, shape: web.shape } : t, { hers: t.kind, late: (Math.atan2(t.y - M.y, t.x - M.x) / TAU + 1.3) % 1 }); else if (STAY.includes(t.kind) || d > M.circle + .3) add(t); } for (const t of once.things) { const d = away(t.x, t.y); if (d <= M.circle + .3 && !HERS.includes(t.kind) && !STAY.includes(t.kind)) add(t, { gone: d, a: Math.atan2(t.y - M.y, t.x - M.x), fast: .7 + .6 * r2() }); }
     const pieces = ROCK.parts.map((s, i) => add({ shape: s, x: M.x, y: M.y, s: 1, yaw: s.yaw, seed: i / 7 }, { piece: i, fast: .8 + .4 * r2() })), core = add({ shape: ROCK.core, x: M.x, y: M.y, s: 1 }, { core: true }), rim = add({ shape: wall(), x: M.x, y: M.y, s: 1 }, { rim: true }), heap = add({ shape: mound(), x: M.x, y: M.y, s: 1 }, { heap: true }), lumps = [clod(2), clod(9)];
     for (let i = 0; i < 46; i++) { const a = r2() * TAU, q = r2(); add({ shape: lumps[i % 2], x: M.x, y: M.y, s: .1 + .2 * q * q, seed: r2(), tint: mix([.8, .8, .8], [1.2, 1.15, 1.1], r2()) }, { clod: a, fast: 2 + 6.4 * r2(), high: 4 + 5 * r2(), spin: 9 * (r2() - .5) }); }
-    for (const g of by.values()) g.f = new Float32Array(12 * g.all.length); const groups = [...by.values()];
+    for (const g of by.values()) { g.f = new Float32Array(12 * g.all.length); g.whole = g.shape; g.thin = g.shape.thin; } const groups = [...by.values()];
     // the land as a picture for the renderer: moss, water, sunlight, dimness. It changes from once to now while the blast runs over it
     const bytes = L => { const d = new Uint8Array(4 * n * n); for (let i = 0; i < n * n; i++) { const x = (i % n + .5) / n * 2 * HALF - HALF, y = (Math.floor(i / n) + .5) / n * 2 * HALF - HALF; d[4 * i] = 255 * L.moss[i] * (L === now ? soft(M.circle, M.circle + 3, away(x, y)) : 1); d[4 * i + 1] = clamp(127.5 + L.water[i] / 8 * 255, 0, 255); d[4 * i + 2] = 255 * L.sun[i]; d[4 * i + 3] = 255 * L.cover[i]; } return d; };
     const A = bytes(now), Z = bytes(once), D = A.slice(), spots = []; for (let i = 0; i < n * n; i++) { const x = (i % n + .5) / n * 2 * HALF - HALF - M.x, y = (Math.floor(i / n) + .5) / n * 2 * HALF - HALF - M.y, d = Math.hypot(x, y), a = Math.atan2(y, x); if (d < M.circle + 4) spots.push([4 * i, d, d + 2.2 * (noise(Math.cos(a) * 3 + 5, Math.sin(a) * 3 + 5, d * .5) - .5), clamp((noise(Math.cos(a) * 8 + 9, Math.sin(a) * 8 + 9, 1) - .5) * 4, 0, 1) * soft(7.5, 2, d) * .6 + soft(3, 1.5, d) * .9]); }
+    const part = [n, n, 0, 0]; for (const [o] of spots) { const x = o / 4 % n, y = Math.floor(o / 4 / n); part[0] = Math.min(part[0], x); part[1] = Math.min(part[1], y); part[2] = Math.max(part[2], x); part[3] = Math.max(part[3], y); } // the part of the land that changes
     let state = null, tex = null; const seen = R.field(null, new Uint8Array(32).fill(255), 4, true);
-    function field(T) { const run = clamp((T - AT.hit) * 15, -2, M.circle + 7), burnt = 1 - soft(.05, .7, hers(T)), key = run + '/' + burnt; if (key === state) return tex; state = key; for (const [o, d, e, dark] of spots) { const k = soft(e + 1.2, e + 2.4, run) , j = k * (d < M.circle + 3.4 ? 1 : 0) || +(d >= M.circle + 3.4); for (let c = 0; c < 3; c++) D[o + c] = lerp(Z[o + c], A[o + c], j); D[o + 3] = Math.max(lerp(Z[o + 3], A[o + 3], j), 255 * dark * burnt * k); } return tex = R.field(tex, D, n); }
+    function field(T) { const run = clamp((T - AT.hit) * 15, -2, M.circle + 7), burnt = Math.round(60 * (1 - soft(.05, .7, hers(T)))) / 60, key = run + '/' + burnt; if (key === state) return tex; state = key; for (const [o, d, e, dark] of spots) { const k = soft(e + 1.2, e + 2.4, run) , j = k * (d < M.circle + 3.4 ? 1 : 0) || +(d >= M.circle + 3.4); for (let c = 0; c < 3; c++) D[o + c] = lerp(Z[o + c], A[o + c], j); D[o + 3] = Math.max(lerp(Z[o + 3], A[o + 3], j), 255 * dark * burnt * k); } if (!tex) return tex = R.field(null, D, n); const gl = R.gl; gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, part[0]); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, part[1]); gl.texSubImage2D(gl.TEXTURE_2D, 0, part[0], part[1], part[2] - part[0] + 1, part[3] - part[1] + 1, gl.RGBA, gl.UNSIGNED_BYTE, D); for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(k, 0); return tex; }
     const mumN = 12 * mum.rig.count, bones = new Float32Array(3840), slot = R.slot(); R.load(slot, mum.body);
     function mother(T) { // her rig says how she stands and grows. Here she is put in her place
       const g = hers(T), u = T * .5 % 1, hit = (t, w) => Math.exp(-((u - t) ** 2) / w), calm = soft(AT.grown, AT.grown + .8, T), beat = lerp(heart(T), hit(.12, .004) + .6 * hit(.34, .005), calm);
@@ -233,17 +252,22 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
       if (t <= 0) return 0; const h = heart(T), open = soft(0, 1, (T - AT.crack) / .8), sink = soft(.10, .42, g); if (o.core) { const k = soft(.02, .20, g); if (k >= 1) return 0; o.tint = mix([1, 1, 1], [.85, .66, .5], soft(AT.crack + .3, AT.grow + 1.2, T)); o.Zz = .26 - .5 * k; return SIZE * (1 + .05 * h) * (1 - .45 * k); } // what was inside the rock goes into the ground, and she comes up there
       if (sink >= 1) return 0; const a = o.yaw, out = .035 + .06 * h * (1 - open) + (.75 * open + .5 * sink) * o.fast; o.X = M.x + Math.cos(a) * out; o.Y = M.y + Math.sin(a) * out; o.tint = mix([1, 1, 1], [.72, .52, .42], soft(AT.crack + .2, AT.grow + 1.6, T)); o.Zz = .26 - .22 * open - 1.1 * sink; o.TX = .75 * open * o.fast + .5 * sink; return SIZE;
     }
-    let fine = 1;
+    // How fine it is drawn, as a part of 2 dots for each point of the page. During the fall there is far more to draw, and everything moves fast, so it may be coarser than what follows. It changes in the flash of the crash, where nobody can see it
+    const fine = { fall: .75, grow: .85 }, ROOM = { fall: 17, grow: 22 } /* ms that one picture may take, of the 33 there are */, now2 = T => T < AT.hit ? 'fall' : 'grow';
     return {
-      camera, fall, SIZE, coarser() { if (fine > .5) fine *= .8; }, rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
-      draw(T, dt, s) {
-        const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * dpr * fine), h = Math.round(H * dpr * fine); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      camera, fall, SIZE, fine, gl: R.gl, size: () => [R.W, R.H], rest() { R.size(2, 2); cv.width = cv.height = 8; }, // gives back the memory of its pictures
+      coarser(T, by) { const k = now2(T); fine[k] = Math.max(.45, fine[k] * by); if (k === 'fall') fine.grow = Math.min(fine.grow, Math.max(.45, fine[k] * 1.2)); },
+      async gauge() { // tries how fast this device is, before anything can be seen: the slowest moment of each part, up to three times, because a phone needs a moment to get going
+        const s = Title.size(), old = { ...fine }; for (const [k, T] of [['fall', AT.out + .6], ['grow', AT.grown]]) { let best = 1e9; fine[k] = 1; for (let i = 0; i < 4 && best > ROOM[k] && (i < 2 || best < 90); i++) { await tick(); if (on) return void (fine[k] = old[k]); const t = await Title.took(R.gl, () => this.draw(T, 1 / 30, s)); if (i || t > 90) best = Math.min(best, t || 1e9); } fine[k] = best > 1e8 ? old[k] : clamp(Math.sqrt(ROOM[k] / best), .5, 1); }
+      },
+      draw(T, dt, s, tiny) {
+        const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), w = tiny || Math.round(W * dpr), h = tiny || Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
         const c = camera(T, s), { at, cp, sp, hx, hy, far, dist } = c, p = fall(T), t = T - AT.hit, before = t < 0, g1 = hers(T), there = g1 > 0, beat = there ? mother(T) : .8 * heart(T), flora = []; if (g1 > .13) web.grow(g1, R);
-        for (const g of groups) { g.n = 0; const r0 = Math.max(g.shape.r, .3), high = g.shape.high; for (const o of g.all) { o.X = o.x; o.Y = o.y; o.Zz = o.z; o.W = o.yaw; o.TX = o.tx; const k = o.gone === undefined && o.clod === undefined && !o.hers && !o.rim && !o.heap && !o.core && o.piece === undefined ? o.s : pose(o, T); if (!k) continue; const r = r0 * k, u = o.X - at[0], v = (o.Y - at[1]) * sp + (o.Zz + high * k / 2) * cp; if (Math.abs(u) > hx + r + 2.5 || Math.abs(v) > hy + r * sp + high * k * cp + 2) continue; g.f.set([o.X, o.Y, o.Zz, k, o.W, o.TX, o.ty, o.seed, ...o.tint, 1], 12 * g.n++); } g.g = g.f; if (g.n) flora.push(g); }
+        for (const g of groups) { g.n = 0; g.shape = before && g.thin || g.whole; const r0 = Math.max(g.shape.r, .3), high = g.shape.high; for (const o of g.all) { o.X = o.x; o.Y = o.y; o.Zz = o.z; o.W = o.yaw; o.TX = o.tx; const k = o.gone === undefined && o.clod === undefined && !o.hers && !o.rim && !o.heap && !o.core && o.piece === undefined ? o.s : pose(o, T); if (!k) continue; const r = r0 * k, u = o.X - at[0], v = (o.Y - at[1]) * sp + (o.Zz + high * k / 2) * cp; if (Math.abs(u) > hx + r + 2.5 || Math.abs(v) > hy + r * sp + high * k * cp + 2) continue; g.f.set([o.X, o.Y, o.Zz, k, o.W, o.TX, o.ty, o.seed, ...o.tint, 1], 12 * g.n++); } g.g = g.f; if (g.n) flora.push(g); }
         // the light: of the fire as it comes down, of the blast, and then of Mother
         const flash = before ? 0 : Math.exp(-3.2 * t), her = .30 * soft(AT.crack, AT.grow + 1, T) + .25 * soft(.2, .55, g1) + .45 * soft(.58, .92, g1), ember = before ? 0 : .3 + .9 * heart(T), lamp = before ? [p[0], p[1], p[2] * .5 + 1, 9 + p[2] * .4] : [M.x, M.y, 2.2, lerp(6.4 + 8 * flash, 6.4, her)], glow = before ? mix([0, 0, 0], [1.5, .72, .26], soft(20, 2, p[2])) : AIR.glow.map((v, i) => v * lerp(ember, 1 + lerp(.5, .12, g1) * beat, her) + [3.4, 2, .9][i] * flash);
         const blow = clamp(t * 17, 0, 15) * (1 - soft(.5, 1.3, t)), push = new Float32Array(16); if (blow > .1) push.set([M.x, M.y, blow + 2, 3]); const roots = lerp(-3, M.circle, soft(.2, .85, g1)), ring = !before && t < .7 ? [...c.spot(M.x, M.y).map((v, i) => v / [s.w, s.h][i]), t * .95, .014 * (1 - t / .7)] : null, up = 9;
-        R.draw({ yaw: 0, pitch: c.pitch, dist, at, pan: [0, 0], flat: true }, look, { time: T, dpr: dpr * fine, ss: 1, sample: -1, full: c.base * .75, scale: Math.max(12, far * .5), base: at, reach: Math.min(1.35 * far, 60), near: dist - far * cp - up, far: dist + far * cp + up, ripple: ring, flora, soil: [at[0], at[1], -.05, 3 * far], cast: there ? [{ slot, bones, airy: true, fade: 1, young: g1 < 1 ? { fresh: 0, look } : undefined /* her parts are not yet as large as each other */ }] : [],
+        R.draw({ yaw: 0, pitch: c.pitch, dist, at, pan: [0, 0], flat: true }, look, { time: T, dpr, ss: tiny ? 1 : fine[now2(T)], sample: -1, full: c.base * .75, scale: Math.max(12, far * .5), base: at, reach: Math.min(1.35 * far, 60), near: dist - far * cp - up, far: dist + far * cp + up, ripple: ring, flora, soil: [at[0], at[1], -.05, 3 * far], cast: there ? [{ slot, bones, airy: true, fade: 1, young: g1 < 1 ? { fresh: 0, look } : undefined /* her parts are not yet as large as each other */ }] : [],
           land: { half: HALF, a: field(T), b: seen, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow, lamp, mum: [M.x, M.y, roots, M.foot], rings: null, push, open: 1, calm: false } });
       },
       // dust and fire over the forest, on the picture on top
@@ -257,6 +281,8 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   }
   // the dust of the crash: a ring that rolls outwards, and a column over the hole
   const PUFFS = (() => { const r = dice(21), all = []; for (let i = 0; i < 34; i++) all.push({ a: (i + r()) / 34 * TAU, far: 4 + 5.5 * r(), wide: 1, up: .5 + 1.3 * r(), r: .9 + 1.2 * r(), late: .03 * r(), long: 1.2 + .8 * r() }); for (let i = 0; i < 9; i++) all.push({ a: r() * TAU, far: .8, wide: .7, up: 2 + 5 * r(), r: 1 + 1 * r(), late: .04 + .05 * i, long: 1 + .7 * r() }); for (const q of all) { const k = r(); q.seed = r(); q.lit = mix([.80, .70, .56], [.88, .79, .66], k); q.dim = mix([.50, .41, .34], [.60, .50, .43], k); } return all.sort((a, b) => Math.sin(b.a) - Math.sin(a.a)); })();
+
+  const CLEAN = AT.hit + Math.max(...PUFFS.map(q => q.late + .86 * q.long)); // when the last of the dust is gone
 
   // ---- the film. T is its time, air that of the clouds, which go on while the film waits
   let on = null;
@@ -281,7 +307,8 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   function show(T, dt, air) { // one moment of the film
     const { gl } = Title, s = Title.size(), under = T >= AT.out; if (!on.knock) begin(performance.now()); $('land').hidden = !under;
     if (T >= AT.end) return true;
-    if (under) F.draw(T, dt, s); let a; const c = F && T > AT.full - .3 ? F.camera(T, s) : null;
+    if (under && (T > AT.out + .25 || !on.seen || on.held !== undefined)) { on.seen = true; F.draw(T, dt, s); } // at first the clouds still hide nearly all of it, and one picture does
+    const bare = T > CLEAN; if (bare !== on.bare) { on.bare = bare; $('view').style.visibility = bare ? 'hidden' : ''; } if (bare) return false; let a; const c = F && T > AT.full - .3 ? F.camera(T, s) : null;
     if (!under) a = space(T, s); else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, s.w, s.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
     // the asteroid on the screen
     const m = Math.min(s.w, s.h), dir = [.48, .877]; let k = null; if (T > AT.rock && T < AT.hit) {
@@ -292,20 +319,22 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
     if (k) rock(s, T, k); over(true); clouds(s, [4, 6], T, air, fire); if (under) F.dust(T, s); over(false); return false;
   }
 
-  let last = 0, slow = 0, count = 0, wait = 0;
+  let last = 0, gaps = [], wait = 0;
   function frame(now) {
     const b = on; if (!b) return; if (b.held !== undefined) { if (b.drawn !== b.held) { if (b.held > AT.full && !F) return; show(b.held, 1 / 30, b.held); b.drawn = b.held; } return; } // for the tests
-    const gap = last ? now - last : 16; if (b.T > AT.out && gap < 28) return; last = now; const dt = Math.min(gap / 1000, .1); // the forest is drawn 30 times a second, as in the playground
+    const gap = last ? now - last : 33; if (gap < Title.PACE) return; last = now; const dt = Math.min(gap / 1000, .1); // 30 pictures a second from the start to the end, as in the playground
+    if (F && !b.awake && (b.T < .5 || b.T >= AT.full)) { b.awake = true; F.draw(AT.out, 1 / 30, Title.size()); } // the first picture at its full size takes longer. It is drawn while the menu fades or the clouds are closed
     b.air += dt; if (b.T + dt < AT.full + .1 || F) b.T += dt; else if ((wait += dt) > PATIENCE) return stop(); else b.T = AT.full + .1 - 1e-3;
-    if (F && gap < 250) { slow += gap; if (++count === 16) { if (slow / count > 38) if (b.T > AT.out) F.coarser(); else Title.coarser(); slow = count = 0; } } // too slow: it draws fewer points
-    try { if (show(b.T, dt, b.air)) stop(); } catch (e) { console.error(e); stop(); }
+    if (gap < 250 && F) { gaps.push(gap); if (gaps.length === 9) { const mid = gaps.sort((x, y) => x - y)[4]; if (mid > 40) if (b.T > AT.out) F.coarser(b.T, clamp(Math.sqrt(31 / mid), .7, .92)); else Title.coarser(); gaps = []; } } // slow all the time, and not only once: it draws fewer points
+    const from = performance.now(); try { if (show(b.T, dt, b.air)) stop(); else if (Title.meter) Title.meter.film(b.T, gap, b.T < AT.out ? null : F, from); } catch (e) { console.error(e); stop(); }
   }
+  const begun = () => { getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); }); };
   function play(done) {
     if (on) return; if (!Title.gl || Title.still.matches || Title.gl.isContextLost()) { on = { done }; return void (on.timer = setTimeout(stop, Title.gl && Title.still.matches ? 0 : 600)); } // no picture, or no movement wanted: only the end
-    on = { done, T: 0, air: 0 }; last = slow = count = wait = 0; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); });
+    on = { done, T: 0, air: 0 }; last = wait = 0; gaps = []; Title.early = null; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; begun();
   }
-  function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('land').hidden = true; $('skip').hidden = true; if (F) F.rest(); b.done(); }
+  function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('view').style.visibility = ''; $('land').hidden = true; $('skip').hidden = true; if (F) F.rest(); if (Title.meter) Title.meter.end(); b.done(); }
 
-  if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => { if (Title.gl && !Title.still.matches) warm(); }, 1500));
-  return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, get T() { return on ? on.T : -1; }, hold(T) { if (T === undefined) on.T = on.air = on.held; on.held = T; } }; // for the tests: shows one moment, or goes on from there
+  if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => { if (Title.gl && !Title.still.matches && !getting) begun(); }, 1800)); // once the letters have come up
+  return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, get fine() { return F && F.fine; }, get T() { return on ? on.T : -1; }, hold(T) { if (T === undefined) on.T = on.air = on.held; on.held = T; } }; // for the tests: shows one moment, or goes on from there
 })();
