@@ -12,11 +12,12 @@ const Battle = (() => {
   // R: the two records, known: what they have learned (learning.js), who: 'player' or 'computer', for each of the two. where: 'land' or 'water'
   // first: who has sneaked up on the other and strikes once before the battle begins, if one of them has. slain: who falls at the first strike, if there is nothing to decide. Then it is a scene without words and bars, and the player can skip it
   // place: where in the world they meet, if they do (scenery in trek.js), seen by a flat camera like that of the maps: { look(): how it is drawn, pitch: how much higher the camera stands than on bare ground, draw(shot, L, cast, dt): the picture, with that place around them, spot(p): where a point of the battle is there }. Without it they stand on the bare ground of the style chosen under Rendering
+  // hits: how many times as hard the second one hits (fight.js)
   // quit(): the player leaves, or is done with it. done(end): it has ended, with a winner or because one of them has got away (over in fight.js), and what follows is up to who asked for it. Without it a panel says who has won. ui: light or dark, if the place has a light of its own
-  function enter({ R, known, who, where = 'land', first = null, slain = null, place = null, quit, done, ui }) {
+  function enter({ R, known, hits, who, where = 'land', first = null, slain = null, place = null, quit, done, ui }) {
     app.enter({ frame, restore, skip: slain !== null && skip }); const L = place ? place.look() : app.base(), name = R.map(r => r.name); if (name[0] === name[1]) { name[0] += ', left'; name[1] += ', right'; }
     const actors = R.map((r, i) => Arena.actor(r, known[i], Body.build(Genome.develop(Genome.parse(r.text), { curl: L.pose > .5 && !app.plain(r) }), L), i));
-    B = { R, known, where, name, actors, who, first, slain, place, quit, done, now: 0, T: 0, clock: 0, waits: [], tweens: [], dark: 1, dim: null, show: [], plan: [{}, {}], open: false, shot: null, out: null, room: null, spot: [null, null], words: [], cards: [], phase: '' }; restore();
+    B = { R, known, hits, where, name, actors, who, first, slain, place, quit, done, now: 0, T: 0, clock: 0, waits: [], tweens: [], dark: 1, dim: null, show: [], plan: [{}, {}], open: false, shot: null, out: null, room: null, spot: [null, null], words: [], cards: [], phase: '' }; restore();
     if (ui) $('stage').dataset.ui = ui; $('bt').hidden = false; $('bt').toggleAttribute('data-scene', slain !== null); $('bt-leave').hidden = !quit; $('stage').dataset.mode = 'battle'; play(B);
   }
   function restore() { const R = app.renderer; for (const a of B.actors) { a.slot = R.slot(); R.load(a.slot, a.body); } }
@@ -25,7 +26,7 @@ const Battle = (() => {
 
   // ---- the course of a battle
   async function play(b) {
-    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; b.round = null; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand();
+    const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where, b.hits); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; b.round = null; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand();
     if (b.slain !== null) { const i = 1 - b.slain, out = Fight.slay(st, i); if (out) await strike(b, i, out); if (alive()) finish(b); return; } // no battle at all
     const a = b.first !== null && Fight.strongest(st, b.first); if (a) { await strike(b, b.first, Fight.ambush(st, b.first, a, rnd)); if (!alive()) return; const end = Fight.over(st); if (end) return over(end); await calmly(); } else { say(`${b.name[0]} meets ${b.name[1]}`); await fade(0, .8); } if (!alive()) return; round(); await pass(TOLL + .1);
     while (alive()) {

@@ -33,10 +33,10 @@ const Fight = (() => {
     const attacks = r.moves.filter(m => m.kind === 'attack' && fits(m)).map(pack), defences = r.moves.filter(m => m.kind === 'defence' && fits(m)).map(pack), glands = {}, legs = ways(r, arena).filter(m => m.clip.loop && !m.params.climb).sort((a, b) => !!a.params.air - !!b.params.air || b.params.speed - a.params.speed)[0]; for (const o of [...attacks, ...defences]) if (o.gland) glands[o.gland] = max[o.gland] = points(100);
     return { result: r, mass: b.mass, size: b.length, armour: (b.armour || 0) / 100, weak: b.weak, agility: agility(r, arena), attacks, defences, flee: legs ? { name: 'Flee', flees: true, cost: 0, move: legs } : null /* in place of an attack, for whoever can move there at all */, full: max, rest: points(REST * (b.recovery || 1)), idle: points(IDLE * (b.recovery || 1)), refill: points(REFILL), health: max.health, energy: max.energy, glands, marks: {}, dosed: {}, acted: false, rested: true };
   }
-  const start = (a, b, arena) => ({ arena, turn: 1, side: [fighter(a, arena), fighter(b, arena)] });
+  const start = (a, b, arena, hits = 1) => ({ arena, turn: 1, side: [{ ...fighter(a, arena), hits: 1 }, { ...fighter(b, arena), hits }] }); // hits: how many times as hard the second one hits, for the levels of difficulty (balance.js)
 
   // health lost to a blow of so many joules, in hundredths of what the other has when unhurt. Between equals, 10 J for every kilogram of body costs about a fifth. How hard a creature hits for its weight counts for less than how much it weighs next to the other
-  const share = (J, me, foe, type) => clamp(20 * Math.pow(10, .26 * lg(J / (10 * me.mass)) + .36 * lg(me.mass / foe.mass)) * (1 - foe.armour * (type === 'mind' ? 0 : type === 'pierce' ? .25 : type === 'poison' || type === 'shock' || type === 'acid' ? .1 : .5)), 0, 400), harm = (J, me, foe, type) => share(J, me, foe, type) / 100 * foe.full.health;
+  const share = (J, me, foe, type) => clamp(20 * Math.pow(10, .26 * lg(J / (10 * me.mass)) + .36 * lg(me.mass / foe.mass)) * (1 - foe.armour * (type === 'mind' ? 0 : type === 'pierce' ? .25 : type === 'poison' || type === 'shock' || type === 'acid' ? .1 : .5)), 0, 400), harm = (J, me, foe, type) => share(J, me, foe, type) / 100 * foe.full.health * (me === foe ? 1 : me.hits);
   // What is lifted falls by its own weight: the heavier it is, the harder. And no shell, shield or raised arm keeps a thought out
   const blow = (a, me, foe) => harm(a.force * (a.heft ? clamp(foe.mass / me.mass, .05, 60) : 1), me, foe, a.type), shield = (a, d) => d && !a.mind ? d.block : 0;
   // a confused creature may strike itself: how often, and what that does to it. It holds back a little, and its glands stay shut
@@ -74,7 +74,7 @@ const Fight = (() => {
     out.part = part(out.damage, foe); out.backPart = part(out.back, me); if (d && (d.mark === 'dazzled' || d.mark === 'blinded') && me.health > 0) put(me, i, d.mark); return out;
   }
   // the end of a turn: poison and wounds do their work, then what was held back wears off
-  function finish(st) { const out = []; st.side.forEach((f, i) => { for (const k of Object.keys(f.marks)) { if (MARKS[k][2] && f.health > 0) out.push([i, k, wound(f, Math.max(1, Math.round((DOSE[k] ? f.dosed[k] : MARKS[k][2]) / 100 * f.full.health)))]); if (--f.marks[k] <= 0) delete f.marks[k]; } }); if (!over(st)) st.turn++; return out; }
+  function finish(st) { const out = []; st.side.forEach((f, i) => { for (const k of Object.keys(f.marks)) { if (MARKS[k][2] && f.health > 0) out.push([i, k, wound(f, Math.max(1, Math.round((DOSE[k] ? f.dosed[k] : MARKS[k][2]) / 100 * f.full.health * st.side[1 - i].hits)))]); if (--f.marks[k] <= 0) delete f.marks[k]; } }); if (!over(st)) st.turn++; return out; }
   // ---- before the first round, and instead of it
   const strongest = (st, i) => st.side[i].attacks.filter(o => usable(st.side[i], o)).map(o => { const e = expect(st, i, o); return [e.chance * e.damage, o]; }).sort((x, y) => y[0] - x[0]).map(x => x[1])[0] || null;
   // whoever has sneaked up on the other strikes once before the battle begins. The other does not see it coming, so it neither defends itself nor strikes back, and the strike takes no energy
@@ -84,7 +84,8 @@ const Fight = (() => {
   // a whole battle between two computers, from how it stands now. most: rounds, if nobody falls. Says how it ended (over), or null
   function run(st, rnd, most = 80) { let end = over(st); while (!end && st.turn < most) { const picks = [0, 1].map(i => choose(st, i, rnd)), f = order(st, rnd); for (const i of [f, 1 - f]) if (!end) { act(st, i, picks, rnd); end = over(st); } if (!end) { finish(st); if (!(end = over(st))) recover(st); } } return end; }
   // how likely a is to win against b, from so many such battles. The luck is always the same, so the same two always get the same answer
-  function odds(a, b, arena, times = 1000) { let s = 7, won = 0; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; for (let n = 0; n < times; n++) { const end = run(start(a, b, arena), rnd); if (end && end.winner === 0) won++; } return won / times; }
+  function odds(a, b, arena, times = 1000, hits = 1) { let s = 7, won = 0; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; for (let n = 0; n < times; n++) { const end = run(start(a, b, arena, hits), rnd); if (end && end.winner === 0) won++; } return won / times; }
+  const SURE = .08, foregone = p => p < SURE ? 0 : p > 1 - SURE ? 1 : null; // who is killed at one strike, because the battle would only show what is clear before. p: how likely side 0 is to win
   // how it has ended, or null. winner: 0 or 1, -1 when both have fallen, null when one of them has got away. fled: that one
   const over = st => { if (st.fled !== undefined) return { winner: null, fled: st.fled }; const d = st.side.map(f => f.health <= 0); return d[0] || d[1] ? { winner: d[0] && d[1] ? -1 : d[0] ? 1 : 0 } : null; };
   // the pause between turns. Whoever is tied up struggles instead of catching its breath, and whoever was thrown about catches less of it
@@ -103,6 +104,6 @@ const Fight = (() => {
     const spare = d => d ? T * (1 - (1 - d.evade) * (1 - d.block) * (1 - .5 * d.scare)) + (danger.some(x => x[1]) ? .5 * ((d.back ? part(Math.min(foe.health, harm(d.back, me, foe, 'poison')), foe) : 0) + (DOSE[d.mark] ? after(d, part(foe.health, foe)) : 0)) : 0) + (d.mark === 'blinded' ? after(d, 1) : 0) : 0;
     let best = null, top = -1e9; for (const a of A) for (const d of D) { const cost = (a ? a.cost : 0) + (d ? d.cost : 0); if (cost > me.energy || a && d && a.gland && a.gland === d.gland && me.glands[a.gland] < a.dose + d.dose) continue; const v = (gain(a) + spare(d)) * (.75 + .5 * rnd()) - (worth(me, me.energy) - worth(me, me.energy - cost)); if (v > top) { top = v; best = { attack: a, defence: d }; } } return best;
   }
-  return { DOSE, start, order, act, finish, over, recover, choose, strongest, ambush, slay, run, odds, escape, expect, chance, usable, why, lives, full, part, MARKS };
+  return { DOSE, start, order, act, finish, over, recover, choose, strongest, ambush, slay, run, odds, foregone, escape, expect, chance, usable, why, lives, full, part, MARKS };
 })();
 if (typeof module !== 'undefined') module.exports = Fight;

@@ -1,0 +1,30 @@
+// The parameters of the balance: how hard the game is, for each level of difficulty and in each biome. The game and the test suites read them here and nowhere else.
+// Written by the balancing suite (tools/balance). Don't change a number here by hand: it would be gone after the next decision. Fix it in tools/balance/targets.json instead. Why each one is what it is stands in spec/balance.md.
+const Balance = {
+  // the same in every biome, with a value for each level of difficulty
+  levels: {
+    damage: { creative: 1, easy: 1, normal: 1, hard: 1 }, // how hard animals hit in a fight
+    needs: { creative: 0, easy: 0.6, normal: 1, hard: 1.5 }, // how fast hunger and thirst come. At 0 only another creature can kill
+    hunters: { creative: 0.6, easy: 0.6, normal: 1, hard: 1.5 }, // how fast hunters notice a creature
+    cost: { creative: 0, easy: 1, normal: 1, hard: 1 }, // what growing a creature costs. At 0 it is free
+    back: { creative: 80, easy: 100, normal: 80, hard: 80 }, // how many percent of that Mother gets back when she absorbs it
+    prey: { creative: 40, easy: 40, normal: 40, hard: 40 }, // how many percent of what it would cost to grow a killed animal is worth to Mother
+    belly: { creative: 2, easy: 1.5, normal: 1, hard: 1 }, // how much food for Mother fits into a creature
+    regrow: { creative: 1, easy: 1, normal: 1, hard: 1 }, // how long food takes to grow back
+    again: { creative: 200, easy: 200, normal: 200, hard: 200 } // seconds until another animal lives where one was killed
+  },
+  // of one biome, the same on every level
+  biomes: {
+    forest: {
+      dry: 17, // seconds in full sun until a creature that dries out like the worm is dry
+      slow: 420, // the same in the shade
+      starve: 400, // seconds until a full creature that keeps moving has starved
+      store: 12, // biomass that Mother has at the start
+      circle: 8.5, // cells that her roots reach, where no hunter comes
+      hunters: { frog: { sees: 7.5, leaps: 5.6 } }, // how many cells away it sees what moves, and how far it leaps
+      foods: { berry: { energy: 0.5, water: 0.35, back: 100, home: 300 }, mushroom: { back: 160, home: 520 } }, // energy and water: what one gives to whoever eats it, as a part of all that fits in. back: seconds until it has grown again, home: the same within Mother's circle
+      many: { caterpillar: 4, snail: 3, frog: 2, berry: 11, mushroom: 11 } // how many of each there are. Where they are is up to the design of the biome
+    }
+  }
+};
+if (typeof module !== 'undefined') module.exports = Balance;

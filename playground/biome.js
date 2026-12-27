@@ -3,15 +3,16 @@
 // Walking, smells and senses are the rules of the Senses map (roam.js, senses.js). New here are the shape of the land, drying out and drinking, what Mother sees, what she remembers of the land, and how the creatures of the place behave.
 // No drawing here, that is trek.js. Also runs in Node. Lengths are in cells, x to the right, y away from the camera as it first looks, angles in radians.
 const Biome = (() => {
-  const need = (name, file) => typeof require !== 'undefined' && typeof module !== 'undefined' ? require(file) : name(), Ro = need(() => Roam, './roam.js'), Se = need(() => Senses, './senses.js'), Fl = need(() => Flora, './flora.js');
+  const need = (name, file) => typeof require !== 'undefined' && typeof module !== 'undefined' ? require(file) : name(), Ro = need(() => Roam, './roam.js'), Se = need(() => Senses, './senses.js'), Fl = need(() => Flora, './flora.js'), Ba = need(() => Balance, './balance.js'), OWN = Ba.biomes.forest;
   const { TAU, clamp, lerp, soft, near } = typeof module !== 'undefined' ? require('./kit.js') : Kit, far = Math.hypot;
 
   // ---- the first biome: the damp, mossy floor of a forest, seen from close by. The worm that Mother grows here for free dries out in the sun
+  // Whatever sets how hard it is comes from the balance file (balance.js): OWN
   // half: cells from the middle to the edge of the land where anyone can be. more: the forest goes on that far behind it, only to be looked at, so that the view never meets an end
   // scale: how much larger and quicker everything is drawn than on the Senses map, because everyone here is tiny. most: the largest that anyone is drawn, in cells, for visitors from the library. smell: how many times further a smell carries, for the same reason
   const FOREST = {
     id: 'forest', name: 'Mossy Forest', note: 'Damp, dim, and home to small things.', file: 'forest.json', free: 'worm', seed: 11, half: 27, more: 23, scale: 3.5, most: 4.2, smell: 2.5,
-    mother: { x: -5, y: -4, foot: 1.9, circle: 8.5, room: 100, store: 12 }, // circle: as far as her roots reach, and she sees everything there. room: how much biomass fits into her store, store: how much is in it at the start (womb.js). It is just too little for an offspring of the worm: the two mushrooms inside the circle make it enough
+    mother: { x: -5, y: -4, foot: 1.9, circle: OWN.circle, room: 100, store: OWN.store }, // circle: as far as her roots reach, and she sees everything there. room: how much biomass fits into her store, store: how much is in it at the start (womb.js). It is just too little for an offspring of the worm: the two mushrooms inside the circle make it enough
     edge: [24, 25, 23.5, 22, 24, 25, 24, 22.5, 24, 25, 23, 22, 24.5, 25.5, 24.5, 23], // how far the land reaches, in 16 directions
     pools: [[[-1.2, -8.6, 1.35], [.2, -9.3, 1]], [[17, -4.5, 2.5], [18.8, -2.6, 2.2], [15.4, -6.3, 1.5]], [[-17.2, 10.6, 1.7], [-18.6, 9.2, 1.4]], [[8.4, -18.6, 1.6], [10, -18, 1.4]], [[7.5, 18, 1.5]]],
     suns: [[[8.6, -5.4, 3.7], [10.4, -1.2, 3.2], [7.4, -9.6, 2.5], [10.8, -9, 2.6]], [[-14.6, 16, 2.9], [-11, 18.4, 2.6]], [[-16.5, -12.5, 2.8], [-13, -15.2, 2.7]], [[1.5, -18, 2.4], [-2.4, -19.6, 2.1]], [[18.5, 10.5, 3], [16.6, 14, 2.3]], [[1, 13.2, 2], [3.4, 14.6, 1.7]]], // clearings where the light falls through
@@ -28,8 +29,8 @@ const Biome = (() => {
     // load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home (roam.js). As much of each of the four kinds as is in one piece, in points of biomass (womb.js)
     // back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells. shape: which one of flora.js, wide: the size of that one, tint: its colour, falls: it falls from the leaves above. Everything else grows out of the ground
     foods: {
-      berry: { name: 'berries', gut: ['sugar', 'plant'], energy: .5, water: .35, back: 100, home: 300, r: .2, shape: 'fruit', wide: .27, tint: [.86, .17, .27], falls: true, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
-      mushroom: { name: 'mushrooms', gut: ['plant'], load: [.4, .05, .1, .45], back: 160, home: 520, r: .3, shape: 'edible', wide: .43, tint: [1, 1, 1], scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
+      berry: { ...OWN.foods.berry, name: 'berries', gut: ['sugar', 'plant'], r: .2, shape: 'fruit', wide: .27, tint: [.86, .17, .27], falls: true, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
+      mushroom: { ...OWN.foods.mushroom, name: 'mushrooms', gut: ['plant'], load: [.4, .05, .1, .45], r: .3, shape: 'edible', wide: .43, tint: [1, 1, 1], scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
     },
     // and where. The first berry is where the worm is born, so eating is learned before anything else, and another one lies just outside the circle, where only its smell can be noticed
     food: [
@@ -37,18 +38,18 @@ const Biome = (() => {
       { kind: 'berry', x: -3.4, y: -14.8 }, { kind: 'berry', x: 9.6, y: -2.6 }, { kind: 'berry', x: -14.2, y: -9.4 }, { kind: 'berry', x: 1, y: 11.2 }, { kind: 'berry', x: 16.4, y: 8.4 }, { kind: 'berry', x: -9.6, y: 18.4 }, { kind: 'berry', x: 17.4, y: -10.4 }, { kind: 'berry', x: 9.4, y: -14.6 }, { kind: 'berry', x: -19.6, y: 1.2 },
       { kind: 'mushroom', x: 3.4, y: -11.8 }, { kind: 'mushroom', x: -8.2, y: 6.4 }, { kind: 'mushroom', x: 10.6, y: 10.8 }, { kind: 'mushroom', x: 13.4, y: 2.2 }, { kind: 'mushroom', x: -20.6, y: 6 }, { kind: 'mushroom', x: 16.8, y: 13.6 }, { kind: 'mushroom', x: -2.2, y: 16.8 }, { kind: 'mushroom', x: -7.6, y: -20 }, { kind: 'mushroom', x: 20.4, y: -5.6 }
     ],
-    dry: 17, slow: 420, drink: 2.6, // seconds in full sunlight until the worm is dry, in the shade, and seconds to drink its fill
-    starve: 400, young: .4 // seconds until a full creature that keeps moving has starved, and how full it is at first: hungry enough to want the first berry
+    dry: OWN.dry, slow: OWN.slow, drink: 2.6, // seconds in full sunlight until the worm is dry, in the shade, and seconds to drink its fill
+    hunters: OWN.hunters, starve: OWN.starve, young: .4 // seconds until a full creature that keeps moving has starved, and how full it is at first: hungry enough to want the first berry
   };
   const ALL = [FOREST];
-  // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there.
-  // belly: how many times as much food for Mother fits into it. needs: how fast it gets hungry and thirsty. At 0 only another creature can kill it. hunters: how fast they notice it. free: whether growing costs nothing. back: how many percent of what went into a creature come back when Mother absorbs it, if it is not what womb.js says
+  // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there. What each number means stands in the balance file, for example needs: how fast it gets hungry and thirsty
   const LEVELS = {
-    creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.', belly: 2, needs: 0, hunters: .6, free: true },
-    easy: { name: 'Easy', note: 'Your creatures get hungry and thirsty more slowly, hunters take longer to notice them, and they carry more food to Mother.', belly: 1.5, needs: .6, hunters: .6, back: 100 },
-    normal: { name: 'Normal', note: 'The game as it is meant to be.', belly: 1, needs: 1, hunters: 1 },
-    hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.', belly: 1, needs: 1.5, hunters: 1.5 }
+    creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.' },
+    easy: { name: 'Easy', note: 'Your creatures get hungry and thirsty more slowly, hunters take longer to notice them, and they carry more food to Mother.' },
+    normal: { name: 'Normal', note: 'The game as it is meant to be.' },
+    hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.' }
   };
+  for (const id in LEVELS) { for (const [k, by] of Object.entries(Ba.levels)) LEVELS[id][k] = by[id]; LEVELS[id].free = !LEVELS[id].cost; }
 
   // ---- the land, as fields of numbers: FINE of them for each cell, read with at()
   const FINE = 4, WAY = 2 /* the same for finding a way */, KNOW = 3 /* and for what is remembered */;
@@ -151,7 +152,7 @@ const Biome = (() => {
     const K = plan.scale, M = plan.mother, w = { t: 0, rnd, senses, scale: K, half: plan.half, plan, land, rules: LAND, me: null, wild: [], puffs: [], sounds: [], jolts: [], blocks: [], full: new Uint8Array(4 * Ro.HALF * Ro.HALF), still: 1, water: 1, over: null, said: {}, know: 2 * plan.half * KNOW };
     w.known = new Float32Array(w.know * w.know); w.now = new Float32Array(w.know * w.know); w.home = w.known.map((_, o) => 1 - soft(M.circle - 1, M.circle + .7, far((o % w.know + .5) / KNOW - w.half - M.x, (Math.floor(o / w.know) + .5) / KNOW - w.half - M.y))); w.looked = 0;
     w.food = plan.food.map((f, i) => { const [x, y] = closest(land, [f.x, f.y], .35), k = plan.foods[f.kind]; return { ...k, kind: f.kind, x, y, i, back: far(x - M.x, y - M.y) < M.circle ? k.home : k.back, ripe: 1 /* from 0, just eaten, to 1 */, left: 1 /* of the one that is there */, puff: 3 * rnd() }; }); w.gone = []; w.met = null; w.store = 0; w.gifts = []; lead(w, me, senses); // store: how many pieces Mother has got. gifts: the last of them, until somebody asks for them (trek.js). energy, water: how fed and how wet the creature is
-    for (const f of plan.folk) { const a = group[f.who]; if (!a) continue; const c = Object.assign(being(w, a), { who: f.who, home: [f.x, f.y], roams: f.roam || 0, look: f.look || 0, mind: MINDS[a.mind], wait: 4 * rnd(), shown: 0, aware: 0, alert: 0, x: f.x, y: f.y }); [c.x, c.y] = closest(land, [f.x, f.y], wide(c)); c.home = [c.x, c.y]; c.dir = a.mind === 'lurk' ? f.look + Math.PI - (Ro.head(c) - c.dir) - Math.PI : c.dir; w.wild.push(c); }
+    for (const f of plan.folk) { const a = group[f.who]; if (!a) continue; const c = Object.assign(being(w, a), { who: f.who, home: [f.x, f.y], roams: f.roam || 0, look: f.look || 0, mind: MINDS[a.mind], eyes: plan.hunters[f.who], wait: 4 * rnd(), shown: 0, aware: 0, alert: 0, x: f.x, y: f.y }); [c.x, c.y] = closest(land, [f.x, f.y], wide(c)); c.home = [c.x, c.y]; c.dir = a.mind === 'lurk' ? f.look + Math.PI - (Ro.head(c) - c.dir) - Math.PI : c.dir; w.wild.push(c); }
     sight(w, 0, true); return w;
   }
   function level(w, id) { w.level = LEVELS[id] || w.level || LEVELS.normal; Ro.fits(w.me, w.level.belly); if (!w.level.needs && !w.over) w.energy = w.water = 1; return w; } // also in the middle of a walk
@@ -172,9 +173,9 @@ const Biome = (() => {
   const sneaked = (w, o) => behind(o, w.me) && !(o.aware > 0) && !(o.alert > .35), beside = w => w.over || w.met || w.me.air || w.me.flight ? [] : w.wild.filter(o => !o.air).map(o => [bodies(w.me, o), o]).filter(q => q[0] < REACH).sort((a, b) => a[0] - b[0]).map(q => q[1]); // beside: whom it could strike from where it is, the nearest first
   function strike(w, o) { w.met = { by: w.me, on: o, free: sneaked(w, o) }; }
   // what is left of an animal that was killed. It lies there as food for Mother, to be carried home like any other, and is gone after a while. load: what it is worth to her, by kinds (womb.js). After some minutes another one lives where it did, once nobody is near
-  const LIES = 150, BACK_IN = 200, SAFE = 1.6 /* so many times longer within Mother's circle, like the food there */;
+  const LIES = 150, SAFE = 1.6 /* so many times longer within Mother's circle, like the food there */;
   function settle(w, dead, load) { // dead: the animal, if it has fallen
-    w.met = null; for (const o of w.wild) { o.aware = o.alert = 0; o.rest = Math.max(o.rest || 0, 3); } if (!dead) return null; const M = w.plan.mother, [hx, hy] = dead.home; w.wild = w.wild.filter(o => o !== dead); w.gone.push({ o: dead, at: w.t + BACK_IN * (far(hx - M.x, hy - M.y) < M.circle ? SAFE : 1) });
+    w.met = null; for (const o of w.wild) { o.aware = o.alert = 0; o.rest = Math.max(o.rest || 0, 3); } if (!dead) return null; const M = w.plan.mother, [hx, hy] = dead.home; w.wild = w.wild.filter(o => o !== dead); w.gone.push({ o: dead, at: w.t + w.level.again * (far(hx - M.x, hy - M.y) < M.circle ? SAFE : 1) });
     const f = { kind: 'body', name: dead.name, who: dead.who, load, gut: [], x: dead.x, y: dead.y, i: 0, r: .22 * dead.size, ripe: 1, left: 1, puff: 0, back: 1, until: w.t + LIES, scent: { food: true, meat: true, hue: 8, strength: 1.3 } }; w.food.push(f); return f;
   }
   const FREE = 3.5; // the creature has got away from an animal: it is so far from it now, with its back to it, and nobody comes after it. A hunter needs a while before it leaps again
@@ -210,8 +211,8 @@ const Biome = (() => {
       if (!c.goal && (c.wait -= dt) <= 0) { for (let i = 0; i < 12; i++) { const a = w.rnd() * TAU, r = c.roams * Math.sqrt(w.rnd()), p = [c.home[0] + Math.cos(a) * r, c.home[1] + Math.sin(a) * r]; if (at(w.land, w.land.wall, ...p) < .5 || at(w.land, w.land.sun, ...p) > .3 || at(w.land, w.land.water, ...p) > -.2) continue; c.goal = p; c.keen = true; break; } c.wait = 3 + 7 * w.rnd(); } return false;
     },
     lurk(w, c, dt) { // it sits and waits. Its eyes see what moves, so whoever keeps still is safe. It leaps, rests, and goes back to its place
-      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */, sees = prey && !w.over && !safe && d < 7.5 && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && c.aware > 0 && !w.over;
-      c.alert = clamp(c.alert + (touch || sees ? w.level.hunters * (touch ? 3 : 1.5 - d / 7.5) : -.45) * dt, 0, 1.2); if (c.alert > .35 && !w.over) { const to = near(Math.atan2(dy, dx) - h); c.dir = near(c.dir + clamp(to, -3 * dt, 3 * dt)); c.goal = null; c.v = 0; c.w = Math.max(0, c.w - dt / .3); if (c.alert >= 1 && c.rest <= 0 && !safe && d < 5.6 && Math.abs(to) < .25) { const t = .3 + .07 * d, p = [P.x + Math.cos(P.dir) * P.v * t * .8, P.y + Math.sin(P.dir) * P.v * t * .8], out = far(p[0] - M.x, p[1] - M.y), k = Math.max(1, (M.circle + .2) / out); p[0] = M.x + (p[0] - M.x) * k; p[1] = M.y + (p[1] - M.y) * k; /* never into the circle */ c.leap = { from: [c.x, c.y], to: at(w.land, w.land.wall, ...p) > .1 ? p : [P.x, P.y], t: 0, long: t, high: .5 + .22 * d }; } return true; }
+      const P = w.me, M = w.plan.mother, dx = P.x - c.x, dy = P.y - c.y, d = far(dx, dy); if (c.leap) return leap(w, c, dt); c.rest = Math.max(0, (c.rest || 0) - dt); const safe = far(P.x - M.x, P.y - M.y) < M.circle + .4, h = Ro.head(c), prey = P.mass < 3 * c.mass /* what it can swallow */, sees = prey && !w.over && !safe && d < c.eyes.sees && P.v > .12 && Math.abs(near(Math.atan2(dy, dx) - h)) < 1.9 && LAND.shows(w, c) > 0, touch = prey && c.aware > 0 && !w.over;
+      c.alert = clamp(c.alert + (touch || sees ? w.level.hunters * (touch ? 3 : 1.5 - d / c.eyes.sees) : -.45) * dt, 0, 1.2); if (c.alert > .35 && !w.over) { const to = near(Math.atan2(dy, dx) - h); c.dir = near(c.dir + clamp(to, -3 * dt, 3 * dt)); c.goal = null; c.v = 0; c.w = Math.max(0, c.w - dt / .3); if (c.alert >= 1 && c.rest <= 0 && !safe && d < c.eyes.leaps && Math.abs(to) < .25) { const t = .3 + .07 * d, p = [P.x + Math.cos(P.dir) * P.v * t * .8, P.y + Math.sin(P.dir) * P.v * t * .8], out = far(p[0] - M.x, p[1] - M.y), k = Math.max(1, (M.circle + .2) / out); p[0] = M.x + (p[0] - M.x) * k; p[1] = M.y + (p[1] - M.y) * k; /* never into the circle */ c.leap = { from: [c.x, c.y], to: at(w.land, w.land.wall, ...p) > .1 ? p : [P.x, P.y], t: 0, long: t, high: .5 + .22 * d }; } return true; }
       const off = far(c.x - c.home[0], c.y - c.home[1]); if (off > .6 && c.rest <= 0 && !c.goal) c.goal = c.home; if (off < .6 && !c.goal) c.dir = near(c.dir + clamp(near(c.look - h), -1.5 * dt, 1.5 * dt)); return false;
     }
   };
@@ -231,7 +232,7 @@ const Biome = (() => {
   function seen(w, c) { const M = w.plan.mother; return Math.max(1 - soft(M.circle - .6, M.circle + .9, far(c.x - M.x, c.y - M.y)), Math.min(1, c.shown)); }
 
   function fare(w, c, dt) { // food grows and smells, the creature gets hungry, and Mother takes what it brings
-    const M = w.plan.mother, home = far(c.x - M.x, c.y - M.y); for (const f of w.food.filter(f => spent(w, f))) { f.rots = f.ripe === 1; w.food.splice(w.food.indexOf(f), 1); } for (const f of w.food) { if (f.ripe < 1) { f.ripe = Math.min(1, f.ripe + dt / f.back); f.left = 1; continue; } if (far(f.x - c.x, f.y - c.y) < 15 && (f.puff -= dt) <= 0) { f.puff = 1.3 + .4 * w.rnd(); const a = w.rnd() * TAU, d = .5 * w.rnd(); w.puffs.push({ x: f.x + d * Math.cos(a), y: f.y + d * Math.sin(a), t: w.t, by: f, r: .7, life: 11, dx: .12 * (w.rnd() - .5), dy: .12 * (w.rnd() - .5), n: Math.floor(w.rnd() * 1e6) }); } }
+    const M = w.plan.mother, home = far(c.x - M.x, c.y - M.y); for (const f of w.food.filter(f => spent(w, f))) { f.rots = f.ripe === 1; w.food.splice(w.food.indexOf(f), 1); } for (const f of w.food) { if (f.ripe < 1) { f.ripe = Math.min(1, f.ripe + dt / (f.back * w.level.regrow)); f.left = 1; continue; } if (far(f.x - c.x, f.y - c.y) < 15 && (f.puff -= dt) <= 0) { f.puff = 1.3 + .4 * w.rnd(); const a = w.rnd() * TAU, d = .5 * w.rnd(); w.puffs.push({ x: f.x + d * Math.cos(a), y: f.y + d * Math.sin(a), t: w.t, by: f, r: .7, life: 11, dx: .12 * (w.rnd() - .5), dy: .12 * (w.rnd() - .5), n: Math.floor(w.rnd() * 1e6) }); } }
     if (w.over) return; if (!w.fasts /* a visitor that finds nothing to eat here does not starve either, as long as there is no hunting */) w.energy = Math.max(0, w.energy - w.level.needs * dt / w.plan.starve * (c.v < .1 ? .45 : c.gait ? 1.5 : 1)); if (w.energy === 0) lost(w, 'hungry');
     const gift = Ro.haul(c, home - M.foot, dt); if (gift) { w.store++; w.gifts.push(gift); } if (w.energy < .15) c.quick *= .75; // hunger makes it weak
   }

@@ -56,8 +56,9 @@ const Womb = (() => {
   function abandon(m) { if (!m.grown) return false; m.grown = null; return true; }
   const piece = (r, mix) => mix.map(v => r.bite * v / sum(mix)); // a piece of food on her own map. mix: what it is made of, by kinds. How it gets to her is in roam.js
   const feed = (m, f) => gain(m, gives(f, m.rules));
+  const suit = (m, l) => { change(m, 'growth', RULES.growth[4] * (l.cost || 1)); change(m, 'back', l.back); change(m, 'prey', l.prey); }; // to a level of difficulty (balance.js). Where growing is free she takes nothing at all (grow)
   function change(m, k, v) { m.rules = rules({ ...m.rules, [k]: v }); m.store = add(m, NONE); }
 
-  return { RULES, KEYS, KINDS, START, plain, rules, sum, split, read, price, prey, gives, refund, back, yields, after, lacks, total, start, grow, step, absorb, abandon, piece, gain, feed, change };
+  return { RULES, KEYS, KINDS, START, plain, rules, sum, split, read, price, prey, gives, refund, back, yields, after, lacks, total, start, grow, step, absorb, abandon, piece, gain, feed, change, suit };
 })();
 if (typeof module !== 'undefined') module.exports = Womb;

@@ -53,7 +53,7 @@ const Trek = (() => {
       shown(a, dt) { const to = B.mode === 'world' || a.rich /* Mother has it */ || a.t < 3.4 ? 1 : Biome.spied(B.w, a.c); return a.clear = dt && a.clear !== undefined ? a.clear + (to - a.clear) * (1 - Math.exp(-dt * 3)) : to; }
     };
   }
-  const tune = b => { Biome.level(b.w, Settings.level); b.mode = Settings.view; Womb.change(Mother.store, 'back', b.w.level.back ?? Womb.plain().back); }; // what is chosen in the settings
+  const tune = b => { Biome.level(b.w, Settings.level); b.mode = Settings.view; Womb.suit(Mother.store, b.w.level); }; // what is chosen in the settings
 
   // ---- on the stage
   function enter(guest, F) {
@@ -89,7 +89,6 @@ const Trek = (() => {
 
   // ---- fights. Walking past an animal is none. One begins with the claws at the bottom, a double tap on the animal or the leap of a hunter (strike and leap in biome.js), and the land waits until it is over
   // Whoever has no real chance falls at one strike, and that is shown as a short scene. Everything else is a battle like those of the Battle panel (battle.js), at the place where the two have met
-  const SURE = .08; // a chance below this is none
   const everyone = b => { b.all = [...(b.me ? [b.me] : []), ...b.folk.filter(a => b.w.wild.includes(a.c) || (a.seen = 0))]; }, actor = (b, c) => b.folk.find(a => a.c === c);
   // what a body can do in a fight takes a moment to learn. The animals of the place do that one after another, while the first creature still grows
   function lore(b, text) { let p = b.lore.get(text); if (!p) { const k = Learning.get(text), t = k ? null : Learning.teach(text, () => { }); if (t) b.tasks.push(t); b.lore.set(text, p = k ? Promise.resolve(k) : t.done.catch(() => null)); } return p; }
@@ -103,8 +102,8 @@ const Trek = (() => {
   async function clash(b) { // side 0 of the battle is the player's creature, side 1 the animal
     b.clash = true; b.order = {}; const { w, me } = b, { by, on, free } = w.met, mine = by === w.me, o = mine ? on : by, R = [me.r, folk[o.who]], K = await Promise.all(R.map(r => lore(b, r.text))); if (B !== b || b.me !== me) return;
     if (K.includes(null)) { b.clash = false; Biome.settle(w); return; } // one of them could not learn anything, so nothing comes of it
-    const p = Fight.odds(...K, 'land'), slain = p < SURE ? 0 : p > 1 - SURE ? 1 : null, map = Walk.host(); app.veil(420, map.paint);
-    Battle.enter({ R, known: K, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); aftermath(b, o, end || { winner: null }); } });
+    const hits = w.level.damage, slain = Fight.foregone(Fight.odds(...K, 'land', undefined, hits)), map = Walk.host(); app.veil(420, map.paint);
+    Battle.enter({ R, known: K, hits, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); aftermath(b, o, end || { winner: null }); } });
   }
   async function aftermath(b, o, { winner: won, fled }) { // won: 0 the creature, 1 the animal, -1 neither of them, null: nobody has fallen. fled: 0 if the creature has got away
     const { w } = b, r = folk[o.who]; if (fled === 0) Biome.flee(w, o); else if (won === 0 || won === -1) {
