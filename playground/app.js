@@ -175,7 +175,7 @@
   }
   const next = () => { if (film() && dna.seen > 1.2) { $('fm-next').style.visibility = 'hidden'; Change.hush(); dna.end(); } }; // on from the picture, once its clouds are there
   function cut() {
-    const v = $('film'), seen = dna && dna.seen, mode = dna && dna.mode; if (seen) v.style.cssText = `right:auto;bottom:auto;width:${v.clientWidth}px;height:${v.clientHeight}px;pointer-events:none`; else veil(700); const gone = () => { v.hidden = true; v.removeAttribute('style'); delete v.dataset.seen; if (page) page.clear(); };
+    const v = $('film'), seen = dna && dna.seen, mode = dna && dna.mode; if (seen) v.style.cssText = `right:auto;bottom:auto;width:${v.clientWidth}px;height:${v.clientHeight}px;pointer-events:none`; else veil(700); const gone = () => { if (film()) return; /* the next one has begun already */ v.hidden = true; v.removeAttribute('style'); delete v.dataset.seen; if (page) page.clear(); };
     dna = S.dna ? helix() : null; delete $('app').dataset.film; if (mode) $('stage').dataset.mode = mode; /* a map goes on where it was */ else delete $('stage').dataset.mode; document.querySelectorAll('aside').forEach(a => { a.inert = false; }); if (seen) v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-in-out' }).onfinish = gone; else gone(); $('fx').getContext('2d').clearRect(0, 0, 9999, 9999); key(); size(); refit(); touch(); }
   function drawDna(L, sample) {
     const v = $('view'), W = v.clientWidth, H = v.clientHeight, asp = W / H, ty = Math.tan(13 * Math.PI / 180) * Math.max(asp, 1) / asp; let s, at, strands, reach, up, halo = [], pitch = cam.pitch, pan = [0, 0];
