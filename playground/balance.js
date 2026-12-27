@@ -30,6 +30,18 @@ const Balance = {
       foods: { berry: { energy: 0.5, water: 0.35, back: 100, home: 300 }, mushroom: { back: 160, home: 520, load: [0.35, 0.1, 0.15, 0.4] } }, // load: how much protein, fat, minerals and fiber a piece brings to Mother, together 1 biomass. energy and water: what one gives to whoever eats it, as a part of all that fits in. back: seconds until it has grown again, home: the same within Mother's circle
       passes: 1, // how many times as often as today its animals should pass on their traits. The game doesn't read this: it is for whoever writes their genes, and is 1 again when that is done
       many: { caterpillar: 4, snail: 3, frog: 2, berry: 11, mushroom: 11 } // how many of each there are. Where they are is up to the design of the biome
+    },
+    brook: {
+      dry: 30, // these mean the same as in the forest. The air by the water is damp, so a creature lasts longer in the sun here
+      slow: 600,
+      starve: 400,
+      store: 6, // biomass that Mother has once she has been planted
+      circle: 8,
+      plant: 9, // biomass that a creature has to bring to become a Mother, counted as when one absorbs it
+      hunters: { heron: { sees: 8.5, strikes: 5, slow: 3 }, crayfish: { sees: 5.5, leaps: 2.6, high: 0.12 }, grasshopper: { sees: 4.5, rests: 7 } }, // slow: seconds until it is sure of what it sees. high: how high it leaps, 1 is like the frog. rests: seconds until it can leap away again
+      foods: { cloudberry: { energy: 0.5, water: 0.35, back: 110, home: 300 }, nut: { back: 160, home: 420, load: [0.35, 0.15, 0.15, 0.35] } },
+      passes: 1,
+      many: { grub: 3, grasshopper: 3, crayfish: 2, heron: 1, cloudberry: 10, nut: 12 }
     }
   }
 };

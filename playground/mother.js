@@ -10,7 +10,7 @@ const Mother = (() => {
   // free(r): whether a body costs nothing. redo: how many percent of the embryos with nothing useful are bred again (litter.js). reach: how far her roots reach. bodies(r), being(r, f): the body of a creature and itself on the map
   // learned(a, r): it knows how to move. r: what it has learned (learning.js), or its own record if it is one of the biome and always knew, or null if it can't. door(c): where a new one grows up, if that is not beside her
   // out(a, taken): a creature is out on the map now, or nobody is, because Mother has taken the last one in or for another reason. menu(a): the names of what it eats there. state(a): more for its status page. page(a): its body there
-  // shown(a, dt): how clearly the player sees a body that lies there
+  // shown(a, dt): how clearly the player sees a body that lies there. asleep: she is not there yet. Her scene and her library are, and she is planted later (wake)
   const OWN = {
     free: () => false, redo: 0, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
     learned(a, r) { a.c.mind = () => !!a.pile; /* it stays where it eats */ const eats = m => Roam.table(m, a.body, a.k, a.c.size); if (r === a.r) { a.c.moves = r.moves; a.eats = eats(r.eat); return; } if (r) { a.c.moves = Roam.gaits(r); a.c.fly = Roam.wings(r); a.c.quiet = Roam.quiet(r); } a.eats = eats(r && r.moves.find(m => m.kind === 'eat')); },
@@ -21,11 +21,14 @@ const Mother = (() => {
 
   // ---- her library, and the family tree of what is bred here. Both are her own: they begin with the creatures of the first biome when the map opens, or in that biome with its free creature alone, are never stored, and are gone when the map closes. The library of the playground is of no use here
   let kin = null /* her family (breeding.js), while the map is open */, wild = [] /* the creatures it begins with, the free one first */, bodies = [] /* the genomes of whoever is on the map, which are stored with it */; const gene = id => kin ? kin.any(id) : bodies.find(r => r.id === id), shelf = () => [...wild, ...kin.shelf], fill = (box, find, now, pick, note) => app.fill(box, find, now, pick, note, shelf());
-  const present = () => [...new Set([W.child, W.grown, ...P.left].filter(Boolean).map(b => b.id))], bare = ({ img, moves, eat, guard, saved, ...r }) => r;
-  const native = r => ({ ...r, view: [-.5, .3], img: app.fresh(`${FIRST.id}-${r.id}.jpg`) }); // a creature of the biome, as the lists show it
-  function stock(L) { wild = L; kin = Breeding.family(id => wild.find(r => r.id === id)); const id = wild[0].id; Q = { base: id, donor: null, grow: id, prey: wild[1 % wild.length].id, born: null }; }
+  const present = () => [...new Set([W.child, W.grown, ...P.left].filter(Boolean).map(b => b.id))], bare = ({ img, of, moves, eat, guard, saved, ...r }) => r;
+  const native = (r, of = r.of) => ({ ...r, view: [-.5, .3], img: app.fresh(`${of}-${r.id}.jpg`) }); // a creature of a biome, as the lists show it. of: the biome it comes from
+  function stock(L, bred = []) { // bred: creatures of the player's own, from another place. Each has the ids of its parents, and gets one of its own here
+    wild = L; kin = Breeding.family(id => wild.find(r => r.id === id)); const id = wild[0].id, now = new Map(); for (const k of bred) { const was = k.id; Object.assign(k, { base: now.get(k.base) || k.base, donor: now.get(k.donor) || k.donor, saved: true }); kin.join(k); kin.weigh(k); now.set(was, k.id); }
+    Q = { base: id, donor: null, grow: id, prey: wild[1 % wild.length].id, born: null };
+  }
   function begin(folk) {
-    stock(Object.values(folk).map(native));
+    stock(Object.values(folk).map(r => native(r)));
     kin.B.loose = bodies.filter(r => !wild.some(w => w.id === r.id)); kin.B.count = Math.max(0, ...bodies.map(r => /^b\d+$/.test(r.id) ? +r.id.slice(1) : 0)); // whoever is still on the map keeps its genome, but it is not in the library
   }
 
@@ -133,7 +136,7 @@ const Mother = (() => {
   // ---- the stage. X.o is where she stands on it, X.turn the way she is turned. Her own is the map of the Senses item (prowl.js, roam.js) with her in its middle, and the one creature she has grown, which the player leads
   const BIG = 2.5 /* how large her body is on the map */, HOME = 1.8 /* the part of it that nobody walks through, to each side */, BED = 3 /* the loose earth around her */, BEAN = 3 / 24 /* the stage of growth (body.js) up to which a body is a smooth bean */, HATCH = .35 /* the part of the growing that happens in her chamber */, REACH = 8.5 /* as far as her roots reach. They are those of a biome (threads in flora.js), and where they end is seen, so nothing else marks it */, N = 24, map = () => Prowl.map, TURN = -1.02 + Math.PI / 2, FRONT = TURN + Math.PI; // she is turned towards the camera. FRONT: the way her chamber opens
   const style = L => [L.blend, L.flow, L.pose, L.xray > .01].join(), about = (way, d) => [Math.cos(way) * d, Math.sin(way) * d];
-  const scene = (o, turn, m) => ({ o, turn, mum: m, one: null, kid: null, fallen: [] /* the bodies of her creatures */, going: [], motes: [], dust: [], gift: 0, flash: 0, light: 'food' /* what lights her up, see LIGHT */, heat: .3, time: 0, mood: moods() }), apart = (x, c) => [c.x - x.o[0], c.y - x.o[1]]; // apart: where something is, as seen from her
+  const scene = (o, turn, m) => ({ o, turn, mum: m, asleep: false, risen: 1 /* how far she has grown out of the earth */, one: null, kid: null, fallen: [] /* the bodies of her creatures */, going: [], motes: [], dust: [], gift: 0, flash: 0, light: 'food' /* what lights her up, see LIGHT */, heat: .3, time: 0, mood: moods() }), apart = (x, c) => [c.x - x.o[0], c.y - x.o[1]]; // apart: where something is, as seen from her
   const spot = (way, c) => about(way, HOME / Math.max(Math.abs(Math.cos(way)), Math.abs(Math.sin(way))) + .5 * c.size + .8), DOOR = FRONT - .55, FEAST = FRONT + .95; // places right beside her: where a bean comes to rest and grows up, and where prey comes down
   function actor(r) {
     const f = Womb.read(r.text), c = at.being(r, f), set = at.bodies(r); set.get(0); const a = Object.assign(map().actor(c, set, 0), { r, f, T: 1, out: 1, shut: 0, gone: -1, way: null, knows: false }); dress(a); return a;
@@ -169,6 +172,12 @@ const Mother = (() => {
   function perish() { // her creature has died out on the land. Nothing comes back, and nobody is out until the player grows the next one
     const a = X.one; if (!a) return; Womb.abandon(W); leaves(a); free(a); settle();
   }
+  function arrive(id, belly, [x, y, dir]) { // one of these comes to the place and is led there: the first one, where she has not been planted yet. belly: the food it carries, piece by piece
+    const r = gene(id), { total, needs } = price(r), a = actor(r); W.child = null; W.grown = { id, paid: total, needs, belly, gut: [0, 0, 0, 0], at: null }; Object.assign(a.c, { x, y, dir }); out(a); settle();
+  }
+  // a creature becomes a Mother (rooting.js). gives: it curls up and goes into the earth, with all that it carries. wake: she stands there from now on, and it is gone
+  function gives() { const a = X.one; if (!a) return; W.grown = null; melt(a, true); }
+  function wake() { gives(); for (const a of X.going) free(a); Object.assign(X, { asleep: false, risen: 1, going: [] }); settle(); }
   function school() { // it learns to walk, already while it grows. Until then it stands where it is
     const x = X; if (!x || x.task) return; const a = x.kid || x.one; if (!a || a.knows) return; const use = r => { a.knows = true; at.learned(a, r); }, known = skill(a); if (known) { use(known); return school(); }
     const task = x.task = Learning.teach(a.r.text, () => { }), next = () => { if (X === x && x.task === task) { x.task = null; school(); } }; task.for = a; task.done.then(use, () => use(null)).then(next);
@@ -180,7 +189,7 @@ const Mother = (() => {
   }
   // one of the place has been killed out on the land. She learns its genome on the spot, wherever that was. r: its record, c: it on the map, food: what is left of it to be eaten (settle in biome.js). Returns the body if the genome is new to her: that is worth a scene (gain.js)
   function slain(r, c, food) {
-    const a = actor(r), news = !gene(r.id); if (news) wild.push(native(r)); Object.assign(a.c, { x: c.x, y: c.y, dir: Roam.head(c), alt: 0 }); a.turn = heading(a); try { lay(a, .01 * a.f.length); } catch { return free(a); } a.t = a.limp.seconds; a.food = food; a.dry = .5; /* as pale as in the scene of its death, see battle.js */ X.fallen.push(a); return news ? a : null;
+    const a = actor(r), news = !gene(r.id); if (news) wild.push(native(bare(r), r.of)); /* what it knows is for the life it had there. One that she grows learns all that its body can do */ Object.assign(a.c, { x: c.x, y: c.y, dir: Roam.head(c), alt: 0 }); a.turn = heading(a); try { lay(a, .01 * a.f.length); } catch { return free(a); } a.t = a.limp.seconds; a.food = food; a.dry = .5; /* as pale as in the scene of its death, see battle.js */ X.fallen.push(a); return news ? a : null;
   }
   function leaves(a, taken) { if (a.c.meal && !a.c.meal.had) a.c.meal.food.left = 1; if (X.one === a) out(null, taken); if (X.task && X.task.for === a) { X.task.stop(); X.task = null; } }
   function drop(a, eat) { // it goes limp where it is. eat: Mother absorbs the body, and this is what happens then. Without it the body stays there
@@ -262,7 +271,7 @@ const Mother = (() => {
   const SOAK = 4.4 /* seconds */, dwindle = (a, u) => [lerp(1, clamp(.42 / a.c.size, .08, .22), soft(0, .76, u)), 1 - soft(.78, 1, u)]; // how Mother takes in a body, u: 0 to 1. It shrinks until it is tiny, and only then it fades. Its size, and how much of it can be seen
   // she, whoever grows in her or beside her, and the bodies that lie there or that she takes back. All of it goes into cast, for the renderer. L: how it is drawn, now: what tend said, herself: more about her own body, or null if she is not in the picture
   function depict(dt, now, L, cast, ray, herself = {}) {
-    const x = X, { mum: m, time: t } = x, still = app.calm(), feel = mood(dt, now), show = (a, ...how) => { if (herself) cast.push(sprig(a, L, t, ...how)); }; put(m, m.rig.pose(feel), m.n, x.turn, m.k, m.at, [...x.o, 0]); if (herself) cast.push({ slot: loaded(m), bones: m.bones, airy: true, ...herself });
+    const x = X, { mum: m, time: t } = x, still = app.calm(), feel = mood(dt, now), show = (a, ...how) => { if (herself) cast.push(sprig(a, L, t, ...how)); }; put(m, m.rig.pose({ ...feel, grown: x.risen }), m.n, x.turn, m.k, m.at, [...x.o, 0]); if (herself && !x.asleep) cast.push({ slot: loaded(m), bones: m.bones, airy: true, ...herself });
     const orb = m.heart = world(m, m.rig.tip(m.orb, .5)), r = m.r * (1 + feel.beat), bob = still ? 0 : .04 * r * Math.sin(t * 1.4), c = W.child, a = x.kid; m.wide = r; x.glows = c && a && a.out < .1 ? .5 + .26 * x.mood.hit : 0;
     if (a && (c || a.done)) {
       const to = due(a); if (still) { a.v = to; if (to > HATCH) a.out = 1; } else if (a.v < HATCH) a.v = Math.min(to, HATCH, a.v + dt * HATCH / 2.2); else if (!a.out) { a.shut += dt; if (a.shut > .95) { a.out = 1e-4; x.flash = 1; a.turn = side(a, t); } /* first she closes, then she throws her leaves open */ } else if (a.out < 1) a.out = Math.min(1, a.out + dt / 2.3); else a.v = Math.min(to, a.v + dt * (1 - HATCH) / (1 - BEAN) / Body.GROW); // outside it grows up as fast as under Creatures
@@ -284,7 +293,7 @@ const Mother = (() => {
   }
   // over the picture: the light in her chamber, dust, and the grains. pr: where a place is on the screen, cell: how large one is there, idle: how bright her chamber is while nothing grows in it
   function shimmer(G, dt, pr, cell, dark, idle) {
-    const x = X, m = x.mum, o = pr(m.heart), px = m.wide * cell, t = x.time; x.orb = [o[0], o[1], px]; x.heat = lerp(x.heat, x.glows || idle, 1 - Math.exp(-dt * 3)); if (x.heat + x.flash > .02) shine(G, o, px, x.heat, x.flash, x.light);
+    const x = X, m = x.mum, o = pr(m.heart), px = m.wide * cell, t = x.time; if (x.asleep) idle = 0; x.orb = [o[0], o[1], px]; x.heat = lerp(x.heat, x.glows || idle, 1 - Math.exp(-dt * 3)); if (x.heat + x.flash > .02) shine(G, o, px, x.heat, x.flash, x.light);
     for (const q of x.dust) { q.t += dt / .7; const z = pr(q.p), d = cell * (.1 + .3 * q.t); G.globalAlpha = .3 * Math.max(0, 1 - q.t); G.fillStyle = dark ? '#c9b8a4' : '#8f7863'; G.beginPath(); G.ellipse(z[0], z[1] - .1 * d, d, .6 * d, 0, 0, TAU); G.fill(); } G.globalAlpha = 1; x.dust = x.dust.filter(q => q.t < 1);
     for (const q of x.motes) { q.t += dt; const u = q.t / q.life; if (u >= 1) continue; const y = u * u * (3 - 2 * u), p = q.a.map((v, i) => lerp(v, q.b[i], y)); p[2] += q.up * Math.sin(Math.PI * u); p[1] += .2 * Math.sin(q.w + u * 5) * Math.sin(Math.PI * u); const z = pr(p), d = Math.max(3, q.r * cell) * (1 + .3 * Math.sin(q.w + t * 6)); G.globalAlpha = Math.min(1, 6 * u, 5 * (1 - u)); G.drawImage(glow(q.k), z[0] - 2 * d, z[1] - 2 * d, 4 * d, 4 * d); } G.globalAlpha = 1; x.motes = x.motes.filter(q => q.t < q.life);
   }
@@ -316,15 +325,15 @@ const Mother = (() => {
   function lines() {
     const { one: a, kid: k, fallen } = X, c = W.child; if (!a) return c || k ? [c ? gene(c.id).name : k.r.name, `Growing, ${Math.floor(100 * (k ? k.v : c.paid / c.price))}%`, 'none'] : ['', fallen.some(a => a.rich) ? '' : `${twice('Mother')} to grow a creature.`, 'none'];
     const { moves, fly } = a.c, seen = k => P.seen.includes(k); if (!moves.length && !fly) return [a.r.name, a.knows ? 'It cannot walk.' : 'Learning to walk', 'still']; if (!Walk.knows) return ['', Walk.how(a.c), 'how'];
-    return !seen('ate') && at.menu(a).length ? ['', 'It eats the food it comes across.', 'ate'] : a.c.bag.length && !seen('gave') ? ['', `${fine() ? 'Click' : 'Tap'} Mother to give her the food.`, 'gave'] : ['', '', ''];
+    if (X.asleep) return ['', '', '']; return !seen('ate') && at.menu(a).length ? ['', 'It eats the food it comes across.', 'ate'] : a.c.bag.length && !seen('gave') ? ['', `${fine() ? 'Click' : 'Tap'} Mother to give her the food.`, 'gave'] : ['', '', ''];
   }
   // ---- the status of her creature or of herself (status.js). The map waits meanwhile, and so does whatever grows
   function mine(a) { const menu = at.menu(a); return [Status.bag(a.c.room, a.c.bag), ...(menu.length ? [['Can eat', all(menu)]] : [])]; } // besides its health and energy: what it carries, and what it can eat
   function hers() { const c = young(), done = c && (X.kid ? X.kid.v : c.paid / c.price); return [Status.store(W.rules.room, W.store), ...(c ? [[`Growing ${gene(c.id).name}`, Math.floor(100 * done) + '%', done, 'grows']] : [])]; }
   const ABOUT = 'She grows creatures out of biomass.', FACE = { yaw: -Math.PI / 2, pitch: .24 };
   function status(who) { // 'one': her creature, 'mum': herself
-    const x = X; if (!x || busy || Status.on || who !== 'mum' && !x.one) return; if (part) show(null); save(); const h = Walk.host(), o = { ...h, back() { if (part) show(null); h.back(); } };
-    if (who !== 'mum') { const a = x.one; return Status.creature({ ...o, r: a.r, c: a.c, set: at.page(a), rows: mine(a), acts: [parting()], ...at.state(a) }); }
+    const x = X; if (!x || busy || Status.on || (who === 'mum' ? x.asleep : !x.one)) return; if (part) show(null); save(); const h = Walk.host(), o = { ...h, back() { if (part) show(null); h.back(); } };
+    if (who !== 'mum') { const a = x.one; return Status.creature({ ...o, r: a.r, c: a.c, set: at.page(a), rows: mine(a), acts: x.asleep ? [] : [parting()], ...at.state(a) }); }
     const m = at === OWN ? x.mum : x.face ||= mum(), s = map().sitter(m.body, m.at, m.rig.count); s.sway = .3; s.m = m; /* in the style of the viewer, which a biome does not have */ x.place = null; Status.open({ ...o, name: 'Mother', rows: hers(), acts: ACTS, s, view: FACE, draw: sit, under: () => !!part || busy, tap() { if (part && phone.matches) show(null); } });
   }
   // where she is on her page: what an open dialog leaves free. She glides there
@@ -353,11 +362,11 @@ const Mother = (() => {
   function restore() { for (const a of [X.mum, X.kid, X.prey, X.one, ...X.fallen, ...X.going]) if (a) a.slots = []; }
   function leave() { turn++; write(); if (part) show(null); if (!X) return; if (X.prey && X.prey.eat) X.prey.eat(); app.veil(420, () => paint(0)); const x = X; if (x.task) x.task.stop(); Walk.end(); app.leave(); X = kin = null; Q = {}; for (const a of [x.mum, x.kid, x.prey, x.one, ...x.fallen, ...x.going]) free(a); $('mu-go').focus(); }
 
-  // ---- another place takes over from her own map, until depart: a biome. p: the place (see OWN), with o and turn: where and how she stands, look: how she is drawn, wild: the creatures that she knows there, the free one first, store and room: her biomass and how much of it she can keep. All of it begins anew each time
-  function dwell(p) { turn++; Object.assign(OWN, { W, P }); at = p; W = Womb.start({ rules: { ...Womb.plain(), room: p.room }, store: p.store }); P = blank(); stock(p.wild); X = { ...scene(p.o, p.turn, mum(p.look)), heat: 0 }; return X; }
+  // ---- another place takes over from her own map, until depart: a biome. p: the place (see OWN), with o and turn: where and how she stands, look: how she is drawn, wild: the creatures that she knows there, the free one first, bred: those that the player brings along (stock), store and room: her biomass and how much of it she can keep. All of it begins anew each time
+  function dwell(p) { turn++; Object.assign(OWN, { W, P }); at = p; W = Womb.start({ rules: { ...Womb.plain(), room: p.room }, store: p.store }); P = blank(); stock(p.wild, p.bred); X = { ...scene(p.o, p.turn, mum(p.look)), heat: 0, asleep: !!p.asleep, risen: p.asleep ? 0 : 1 }; return X; }
   function depart() { if (at === OWN) return; turn++; if (part) show(null); const x = X; if (x.task) x.task.stop(); X = kin = null; Q = {}; for (const a of [x.mum, x.face, x.kid, x.one, ...x.fallen, ...x.going]) free(a); at = OWN; ({ W, P } = OWN); }
 
-  return { BIG, LIGHT, native, dwell, raise, perish, slain, depart, tend, ripen, depict, shimmer, grain, stream, given, learnt, lines, whom,
+  return { BIG, LIGHT, native, dwell, raise, arrive, gives, wake, perish, slain, depart, tend, ripen, depict, shimmer, grain, stream, given, learnt, lines, whom,
     greet, halt() { if (!X) turn++; app.host(null); lift(); } /* her panel is closed, maybe before the map has opened */, state, get store() { return W; }, get scene() { return X; }, get host() { return E; }, get busy() { return busy; }, get part() { return part; }, get kin() { return kin; }, get picks() { return Q; }, status,
     init(a, kept) {
       app = a; load(kept); addEventListener('pagehide', () => { if (X) write(); }); for (const k in WHICH) $('ma-' + k).onclick = () => pick(k); for (const b of tools()) b.onclick = () => show(part === b.dataset.k ? null : b.dataset.k);

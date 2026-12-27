@@ -1,24 +1,20 @@
-// Mother learns the genome of a creature that has fallen: a short scene without words, which fills the screen. Light gathers in the body, its DNA (dna.js) rises out of it, and a light runs over it from one end to the other. Then it sinks into Mother's heart, and she lights up. All of that light is purple, since yellow stands for food (LIGHT in mother.js).
+// Mother learns the genome of a creature that has fallen: a scene (scene.js). Light gathers in the body, its DNA (dna.js) rises out of it, and a light runs over it from one end to the other. Then it sinks into Mother's heart, and she lights up. All of that light is purple, since yellow stands for food (LIGHT in mother.js).
 // Every place where that can happen plays it here (trek.js). Whether she knew the genome already is decided in mother.js.
 const Gain = (() => {
   const { $, clamp, lerp, soft } = Kit;
   let app, G = null;
 
   // the hours of the scene, in seconds. Until CUT it shows the body, from then on Mother
-  const WAKE = [.3, 1.4], RISE = [.8, 2.4], READ = [2.4, 3.9], GO = [3.8, 4.8], CUT = 4.5, SINK = [4.5, 6.1], HIT = 6.7, END = 7.9, DUSK = .7 /* it comes out of the dark in which the battle has ended */, SHUT = .35 /* and goes back into it when the player has seen enough. That also takes the second of two quick taps, which would send the creature somewhere */;
+  const WAKE = [.3, 1.4], RISE = [.8, 2.4], READ = [2.4, 3.9], GO = [3.8, 4.8], CUT = 4.5, SINK = [4.5, 6.1], HIT = 6.7, END = 7.9;
   const DIM = .5 /* how much darker it is around the light */, TILT = .36 /* how far the camera looks down, in radians */, GAP = .12 /* between the body and the helix over it, in parts of the picture */;
 
-  // text: the genome. body: where it lies: { x, y, turn: which way, size, tall }. draw(view, { strands, lamp, glow, purple, dim }, dt): draws the place from close by, and says how that camera sees it (sight in prowl.js). map: what Walk.host says. Resolves when it is over. skip ends it early: she knows the genome already
-  const play = ({ text, body, draw, map }) => new Promise(done => { app.enter({ frame, restore: map.lost, skip }); $('stage').dataset.mode = 'gain'; Mother.scene.light = 'gene'; G = { dna: Dna.view(text), body, draw, map, done, t: 0, home: false, hit: false, shut: null /* seconds since that tap */ }; });
-  function end() { G = null; } // the map is left in the middle of it
-  function skip() { if (G && G.t > DUSK) G.shut ??= 0; }
-
-  function frame(dt) {
-    const g = G; if (!g) return; g.t += dt; if (g.shut !== null) g.shut += dt; Mother.tend(dt); if (!g.home && g.t >= CUT) { app.veil(700, () => paint(g, 0)); g.home = true; } if (!g.hit && g.t >= HIT) { g.hit = true; Mother.scene.flash = 1; }
-    if (g.t >= END || g.shut >= SHUT) { app.veil(700, () => paint(g, 0)); Mother.scene.takes = false; Mother.scene.light = 'food'; end(); g.map.back(); g.done(); } else paint(g, dt);
+  // text: the genome. body: where it lies: { x, y, turn: which way, size, tall }. draw(view, { strands, lamp, glow, purple, dim }, dt): draws the place from close by, and says how that camera sees it (sight in prowl.js). map: what Walk.host says. alone: she is not here yet, so the scene is only about the body. Resolves when it is over (scene.js). It comes out of the dark in which the battle has ended. She knows the genome already, whenever it ends
+  function play({ text, body, draw, map, alone }) {
+    const g = G = { dna: Dna.view(text), body, draw, t: 0, home: false, hit: false }; Mother.scene.light = 'gene';
+    return Scene.play({ long: alone ? CUT : END, dark: true, map, paint: (t, dt) => (g.home ? hers : its)(g, app.calm() ? g.home ? SINK[1] : RISE[1] : t /* without motion both pictures stand still, each at its best moment */, dt), end() { Mother.scene.takes = false; Mother.scene.light = 'food'; G = null; },
+      step(t, dt) { g.t = t; Mother.tend(dt); if (!g.home && t >= CUT && !alone) { Scene.cut(); g.home = true; } if (!g.hit && t >= HIT) { g.hit = true; Mother.scene.flash = 1; } } });
   }
-  const shape = () => $('view').clientWidth / $('view').clientHeight, when = g => app.calm() ? g.home ? SINK[1] : RISE[1] : g.t; // without motion both pictures stand still, each at its best moment
-  function paint(g, dt) { const { g: G2, W, H } = (g.home ? hers : its)(g, when(g), dt), dark = Math.max(1 - soft(0, DUSK, g.t), Math.min(1, (g.shut || 0) / SHUT)); if (dark > 0) { G2.globalAlpha = dark; G2.fillStyle = '#0b0709'; G2.fillRect(0, 0, W, H); G2.globalAlpha = 1; } }
+  const shape = () => $('view').clientWidth / $('view').clientHeight;
 
   // how the helix stands there. k: how long a rung is, z: the height of its lower end, light(i): how bright its rung i is
   const helix = (g, t, [x, y, z], k, light) => Dna.put(g.dna.frame(-1.7 * t - 5 * (1 - soft(...RISE, t)), 0, light), k, [x, y, z + k * (g.dna.n + 1.4) / 2]);
@@ -38,5 +34,5 @@ const Gain = (() => {
     gleam(G2, spot([mx, my, z + .5 * k * n]), Math.max(14 * k * u, 1.8 * r * u * e), .75 * len, .2); if (g.hit && t < HIT + .6 && Math.random() < dt * 90) { const a = 6.3 * Math.random(); Mother.grain([mx, my, mz], [mx + 3 * r * Math.cos(a), my + 3 * r * Math.sin(a), 0], .9, .8 * r, .8, 'gene'); } return seen;
   }
 
-  return { play, end, get on() { return !!G; }, get now() { return G; }, init(a) { app = a; } };
+  return { play, get on() { return !!G && Scene.on; }, get now() { return G; }, init(a) { app = a; } };
 })();

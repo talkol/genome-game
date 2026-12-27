@@ -296,7 +296,7 @@
       ready: () => !!(R && R.body && fit && !$('stage').hasAttribute('aria-busy')), dots: () => ratio() * Math.min(1, fineness(-1)), base: () => ({ ...vals(), ground: val('ground') || .8, pebbles: val('pebbles') }), get cam() { return cam; }, get renderer() { return R; } }, from = k => Object.defineProperty(Object.create(hub), 'leave', { value: () => leave(k) });
     Picker.init(hub); Breeding.init(hub, s && s.kin);
     if (!find(S.id)) S.id = 'c-reedwalker'; const roomy = !phone.matches, before = ['breed', 'learn', 'battle', 'senses', 'mother', 'right'].filter(k => s && s[k] && roomy); if (before.some(k => USES.includes(k))) own();
-    Learning.init(hub); Battle.init(hub); Gain.init(hub); Match.init(hub); Walk.init(hub); Status.init(hub); Prowl.init(from('senses')); Trek.init(from('biomes')); Mother.init(from('mother'), s && s.mom); Breeding.tidy();
+    Learning.init(hub); Battle.init(hub); Scene.init(hub); Gain.init(hub); Match.init(hub); Walk.init(hub); Status.init(hub); Prowl.init(from('senses')); Trek.init(from('biomes')); Mother.init(from('mother'), s && s.mom); Breeding.tidy();
     buildSettings(); buildList(); wire(); if (s ? s.left && roomy : innerWidth > 1180) panel('left', true); for (const k of before) panel(k, true); syncLook(true);
     say('Preparing the shaders'); await wait(); const boot = async () => { const n = new Renderer($('view')); await n.ready((k, t) => say(`Preparing the shaders, ${k} of ${t}`)); R = n; };
     try { await boot(); } catch (e) { say(e.message.slice(0, 300)); return; }

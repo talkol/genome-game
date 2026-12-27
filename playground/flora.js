@@ -135,6 +135,26 @@ const Flora = (() => {
   function pebbles(seed) {
     const m = mesh(), R = dice(seed), L = [], n = 5 + Math.floor(R() * 4); for (let i = 0, k = 0; i < n && k < 60; k++) { const r = i < 2 ? .16 + .08 * R() : .05 + .08 * R(), a = R() * TAU, d = .75 * Math.sqrt(R()), x = Math.cos(a) * d, y = Math.sin(a) * d; if (L.some(q => Math.hypot(q[0] - x, q[1] - y) < (q[2] + r) * .95)) continue; L.push([x, y, r]); const c = R(), b = R(); lump(m, [x, y, r * .2], [r, r * (.7 + .25 * R()), r * (.5 + .15 * R())], mul(c < .7 ? [.38, .39, .41] : c < .93 ? [.38, .33, .29] : [.47, .46, .44], .75 + .4 * b), STONE + .5, { rough: .12, seed: seed + i * 5, rows: 8, around: 14, low: -.6, gloss: .25 }); i++; } return m.done('pebbles');
   }
+  // ---- by a brook. A flat stone that the water has made smooth: whoever stands on it stands TOP times its radius above the ground
+  const TOP = .25; function slab(seed) {
+    const m = mesh(); turned(m, [0, 0, 0], [[.98, -.5], [1.03, -.12], [1.04, .03], [1.0, .13], [.92, .2], [.78, .238], [.45, TOP], [0, TOP]], [1, 1, 1], STONE + .5, { around: 30, rough: .055, seed, gloss: .16 }); return m.done('slab');
+  }
+  function boulder(seed) { const m = mesh(), R = dice(seed); lump(m, [0, 0, .06], [1, .76 + .18 * R(), .56 + .16 * R()], [1, 1, 1], STONE + .5, { rough: .17, seed, rows: 14, around: 22, low: -.4, gloss: .14 }); return m.done('boulder'); }
+  // a low cushion of small leaves with many sky-blue flowers over it, five round petals each. Their hearts are white, since yellow stands for food
+  function posy(seed) {
+    const m = mesh(), R = dice(seed), n = 11, GREEN = [.33, .5, .24], BLUE = [.27, .58, .9]; for (let i = 0; i < 15; i++) { const a = (i + .7 * R()) / 15 * TAU * 2.6, l = .3 + .28 * R(), D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0], c = mix(GREEN, FRESH, .5 * R()); blade(m, u => add(mul(D, .06 + l * u), [0, 0, 1], .02 + l * (.75 * u - .62 * u * u)), () => S, u => l * .24 * Math.pow(Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)), .7), v => mix(mul(c, .7), c, v), { rows: 3, cols: 1, fold: .3, bend: t => .2 * t, gloss: .2 }); }
+    for (let i = 0; i < n; i++) { const a = i * 2.4 + R(), d = .5 * Math.sqrt((i + .4) / n), h = .24 + .2 * R() - .12 * d, o = [Math.cos(a) * d, Math.sin(a) * d, h], up = unit([o[0] * .9, o[1] * .9, .8]), X = unit(cross(up, [0, 1, .2])), Y = cross(up, X), r = .125 + .03 * R(), c = mix(BLUE, [.45, .72, .97], .7 * R()), t0 = R() * TAU; bar(m, [[o[0] * .5, o[1] * .5, 0], add(mul(o, .8), [0, 0, 1], .02), o], .011, GREEN, STEM, { around: 4, bend: u => .35 * u, ends: false });
+      for (let k = 0; k < 5; k++) { const g = t0 + k / 5 * TAU, D = add(mul(X, Math.cos(g)), Y, Math.sin(g)), S = add(mul(X, -Math.sin(g)), Y, Math.cos(g)); blade(m, u => add(add(o, D, .02 + r * u), up, .16 * r * Math.sin(u * 2.4)), () => S, u => r * .52 * Math.pow(Math.sin(Math.PI * clamp(.1 + .82 * u, 0, 1)), .6), v => mix([.8, .9, 1], c, soft(.05, .4, v)), { rows: 3, cols: 1, fold: .1, bend: .35, gloss: .1 }); } lump(m, add(o, up, .012), [.032, .032, .024], [.97, .97, .92], FRUIT, { rough: 0, rows: 4, around: 6, low: -1 }); }
+    return m.done('posy');
+  }
+  function cloudberry(seed) { // food: a berry of a dozen plump golden beads, on two small leaves
+    const m = mesh(), R = dice(seed), r = .2; for (let i = 0; i < 17; i++) { const z = 1 - 1.75 * (i + .5) / 17, a = i * 2.4, q = Math.sqrt(Math.max(0, 1 - z * z)), k = .078 + .012 * R(); lump(m, [Math.cos(a) * q * r * .72, Math.sin(a) * q * r * .72, r * 1.02 + z * r * .7], [k, k, k], mix([1, .66, .2], [1, .52, .13], R()), FRUIT, { rough: .02, seed: seed + i, rows: 6, around: 9, low: -1, gloss: .75 }); }
+    for (const a of [.5, 2.9]) { const D = [Math.cos(a), Math.sin(a), 0], S = [-D[1], D[0], 0]; blade(m, u => add(mul(D, .06 + .3 * u), [0, 0, 1], .03 + .1 * u - .1 * u * u), () => S, u => .13 * Math.pow(Math.sin(Math.PI * clamp(.08 + .9 * u, 0, 1)), .7), [.42, .5, .22], { rows: 4, cols: 1, fold: .2, gloss: .15 }); } return m.done('cloudberry');
+  }
+  function barrow(seed) { // a mound of loose, bare earth, as wide as Mother's foot, where nobody stands yet. A ring of small stones lies around it
+    const m = mesh(), R = dice(seed); turned(m, [0, 0, 0], [[2.5, -.06], [2.24, .06], [2, .3], [1.72, .66], [1.36, 1], [.9, 1.2], [.45, 1.28], [0, 1.3]], t => mix([.66, .64, .64], [1.22, 1.2, 1.16], soft(.1, .8, t)), EARTH + .3, { around: 34, rough: .07, seed }); for (let i = 0; i < 26; i++) { const a = R() * TAU, d = .3 + 1.7 * Math.sqrt(R()), k = .05 + .07 * R(), z = 1.27 * Math.pow(Math.max(0, 1 - (d / 2.3) ** 2), .95); lump(m, [Math.cos(a) * d, Math.sin(a) * d, z], [k, k * .8, k * .7], [.92, .9, .9], EARTH, { rough: .3, seed: seed + i, rows: 5, around: 7, low: -.6 }); }
+    for (let i = 0; i < 13; i++) { const a = (i + .25 * R()) / 13 * TAU, d = 2.42 + .12 * R(), k = .15 + .07 * R(); lump(m, [Math.cos(a) * d, Math.sin(a) * d, .03], [k, k * .8, k * .62], mul([.74, .7, .64], .85 + .3 * R()), STONE + .5, { rough: .13, seed: seed + 40 + i, rows: 7, around: 10, low: -.6, gloss: .15 }); } return m.done('barrow');
+  }
   function fruit(seed) { // a small wild plum, with the dimple where it hung
     const m = mesh(), r = .3; turned(m, [0, 0, r * .92], [[0, -r * .95], [r * .5, -r * .84], [r * .87, -r * .45], [r, 0], [r * .9, r * .48], [r * .58, r * .82], [r * .22, r * .88], [0, r * .76]], [1, 1, 1], FRUIT, { around: 20, gloss: .8, rough: .03, seed }); bar(m, [[0, 0, r * 1.7], [.02, 0, r * 2], [.08, .02, r * 2.35]], .014, [.4, .3, .2], WOOD, { around: 5 }); return m.done('fruit');
   }
@@ -201,7 +221,8 @@ const Flora = (() => {
   const SHAPES = {
     fern: [1, 2, 3].map(s => () => fern(s * 17, { fronds: 8 + s % 3 })), small: [1, 2].map(s => () => fern(s * 31, { fronds: 6, long: 1.7, high: 1.1, pairs: 9, young: .25 })), crozier: [1, 2].map(s => () => crozier(s * 5)), sorrel: [1, 2, 3].map(s => () => sorrel(s * 11)), broad: [1, 2].map(s => () => broad(s * 7)), cushion: [1, 2, 3, 4].map(s => () => cushion(s * 3)), mound: [1, 2, 3, 4, 5].map(s => () => mound(s * 41, s === 2 || s === 5)), pebbles: [1, 2, 3, 4].map(s => () => pebbles(s * 59)),
     boletes: [1, 2].map(s => () => mushrooms(s * 19, [.66, .4, .22], { many: 3 + s, size: .85, flat: .62 })), russet: [1, 2].map(s => () => mushrooms(s * 23, [.8, .42, .2], { many: 5, size: .5, flat: .38 })), bonnets: [1, 2].map(s => () => bonnets(s * 29)), brackets: [1, 2].map(s => () => brackets(s * 37)),
-    twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], nut: [() => nut(3)], egg: [() => egg(5)], bone: [() => bone(7)], bud: [1, 2].map(s => () => bud(s * 53))
+    twig: [1, 2].map(s => () => twig(s * 43)), stone: [1, 2, 3].map(s => () => stone(s * 47, s === 3 ? .4 : .85)), fruit: [() => fruit(1)], edible: [() => plump(5)], nut: [() => nut(3)], egg: [() => egg(5)], bone: [() => bone(7)], bud: [1, 2].map(s => () => bud(s * 53)),
+    slab: [1, 2, 3, 4].map(s => () => slab(s * 61)), boulder: [1, 2, 3, 4].map(s => () => boulder(s * 67)), posy: [1, 2, 3].map(s => () => posy(s * 71)), cloudberry: [() => cloudberry(3)], barrow: [() => barrow(9)]
   }, made = new Map();
   function get(kind, i = 0) { const L = SHAPES[kind], k = kind + i % L.length; if (!made.has(k)) made.set(k, L[i % L.length]()); return made.get(k); } // worked out when it is first asked for
   // the same shape with about a third of its triangles, for shadows and for a view from far away. Every part of a shape is a net of rows and columns. Of these only every second one stays, and the points of the others move onto it
@@ -214,6 +235,6 @@ const Flora = (() => {
     const at = new Int32Array(n).fill(-1), data = [], index = [], put = i => { if (at[i] < 0) { at[i] = data.length / STRIDE; for (let k = 0; k < STRIDE; k++) data.push(V[STRIDE * i + k]); } return at[i]; }; for (let i = 0; i < s.index.length; i += 3) { const a = to[s.index[i]], b = to[s.index[i + 1]], c = to[s.index[i + 2]]; if (a !== b && b !== c && a !== c) index.push(put(a), put(b), put(c)); }
     const o = { ...s, data: new Float32Array(data), index: new Uint32Array(index) }; lighter.set(s, o); return o;
   }
-  return { STRIDE, SHAPES, get, light, log, root, threads, noise, dice };
+  return { STRIDE, TOP, SHAPES, get, light, log, root, threads, noise, dice };
 })();
 if (typeof module !== 'undefined') module.exports = Flora;

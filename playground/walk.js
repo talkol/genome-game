@@ -13,7 +13,7 @@ const Walk = (() => {
   //   keys: those held down, mark: when the last order was given, moved: when the player gave the first one, note: what has just happened, zoom: see lens
   // me(): the led creature on the map, or nothing. frame, paint, restore, view: for the stage (enter in app.js). leave(): back to the panel. status(who): the page of 'one', the led creature, or of 'mum'
   // lines(): the words while nothing has happened: [who it is about, what it says, what kind of words these are]
-  // acts(): what the creature can do where it stands: { k: which of ACTS, go(): it does it }, the first also by the space bar. beasts(): the animals that a tap can mean
+  // acts(): what the creature can do where it stands: { k: which of ACTS, go(): it does it, full: 0 to 1, if that takes something and it may have too little of it }, the first also by the space bar. beasts(): the animals that a tap can mean
   // near, far: how much the view can be zoomed. And if there is any of it: more: the other buttons it has, of mode, set, map and tools. settings(): what the gear does. mum: where Mother stands. ui: its own light. space(): what the space bar does
   // foods(): the food that can be tapped, takes(food): whether the creature could eat that now. visit(food, run): the order that leads there, if the map wants more than to: the food. busy(): something else takes the keys, and no page opens. shut(): whether a tap has only closed something
   const MORE = ['mode', 'set', 'map', 'tools'];
@@ -22,17 +22,17 @@ const Walk = (() => {
     for (const k of MORE) $('pw-' + k).hidden = !(m.more || []).includes(k); $('pw-kinds').hidden = $('pw-say').hidden = $('pw-acts').hidden = true; $('pw').hidden = $('pw-me').hidden = false; addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); focus();
   }
   function enter() { app.enter({ frame: M.frame, restore: M.restore, view: M.view, tap, zoom: k => M.b.zoom.by(k) }); if (M.ui) $('stage').dataset.ui = M.ui; $('stage').dataset.mode = 'map'; }
-  function end() { Status.end(); Battle.end(); Gain.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); $('pw').hidden = true; if (M.ui) $('stage').dataset.ui = was; delete $('stage').dataset.mode; M = null; }
+  function end() { Status.end(); Battle.end(); Scene.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); $('pw').hidden = true; if (M.ui) $('stage').dataset.ui = was; delete $('stage').dataset.mode; M = null; }
   const host = () => { const m = M, cam = { ...app.cam }; return { ui: m.ui && was, paint: () => m.paint(0), lost: m.restore, back() { enter(); Object.assign(app.cam, cam); focus(); } }; }, focus = () => $('view').focus({ preventScroll: true }); // host: what a page over the map (status.js), or a battle, has to know of it. back(): the map again, as it was
 
   // ---- where to go
   const KEYS = { w: [0, 1], a: [-1, 0], s: [0, -1], d: [1, 0], arrowup: [0, 1], arrowleft: [-1, 0], arrowdown: [0, -1], arrowright: [1, 0] }, goes = c => !!c && (c.moves.length > 0 || !!c.fly), runs = c => c.moves.length > 1, drop = () => { if (M) M.b.keys.clear(); };
   function send(order) { const { b } = M; b.order = order; b.mark = b.time; b.moved ??= b.time; }
   function key(e) {
-    if (Status.on || Battle.on || Gain.on || M.busy && M.busy() || e.ctrlKey || e.metaKey || e.altKey) return; const { b } = M, k = e.key.toLowerCase(), c = M.me(), way = KEYS[k], stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (Status.on || Battle.on || Scene.on || M.busy && M.busy() || e.ctrlKey || e.metaKey || e.altKey) return; const { b } = M, k = e.key.toLowerCase(), c = M.me(), way = KEYS[k], stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.type === 'keyup') { b.keys.delete(k); if (k === 'shift' && b.keys.size) b.order.run = false; return; } if (k === 'escape') { stop(); return M.leave(); } // the panel under it stays open
     if (!e.repeat) { if (k === 'enter' && e.target === $('view')) { stop(); return status(); } if (k === 'm' && M.mum) { stop(); return status('mum'); } if (k === ' ' && !(e.target instanceof HTMLButtonElement)) { if (enough()) return stop(); const a = offers()[0], go = a ? a.go : M.space; if (go) { stop(); return go(); } } }
-    if (!goes(c)) return; if (k === 'shift' && b.keys.size) b.order.run = runs(c); if (k === 'f' && !e.repeat && c.fly && !c.soft) { const go = Roam.ahead(b.w, c); if (go) { stop(); send({ go, run: false }); } return; }
+    if (!goes(c)) return; if (k === 'shift' && b.keys.size) b.order.run = runs(c); if (k === 'f' && !e.repeat && (c.fly || c.spring) && !c.soft) { const go = Roam.ahead(b.w, c); if (go) { stop(); send({ go, run: false }); } return; }
     if (!way || k.startsWith('arrow') && e.target.closest && e.target.closest('[role=radiogroup]')) return; stop(); if (b.keys.has(k)) return; b.keys.add(k); send({ go: null, run: e.shiftKey && runs(c) });
   }
   function steer(dt) { // before each step: which way the keys lead that are held down, as seen on the screen. The view follows the hand
@@ -73,8 +73,9 @@ const Walk = (() => {
   function status(who = M.me() ? 'one' : 'mum') { if (M.busy && M.busy()) return; drop(); M.status(who); }
 
   // ---- what it can do where it stands. The round buttons come and go with what it stands beside. d: the picture, about 48 wide
-  const ACTS = { // attack: the marks of three claws, eat: an apple with a bite taken out of it, like the one over its back (signs)
+  const ACTS = { // attack: the marks of three claws, eat: an apple with a bite taken out of it, like the one over its back (signs), plant: Mother's heart between two leaves, and her roots
     attack: ['Attack', '<path d="M17 5C18.500 17 15 30 5 41 18 34 24.500 20 22.500 6.500 21 5 19 4.500 17 5zM29 4C30.500 18 27 33 16 45.500 30 37 37 21 34.500 5.500 33 4 31 3.500 29 4zM40.500 9C41.500 20 38.500 31 29.500 41 41 34 47 21.500 45.500 10.500 44 9 42 8.500 40.500 9z"/>'],
+    plant: ['Plant Mother', '<path d="M24 3.500C29.500 8 32 13 32 17.500 32 22.500 28.500 26 24 26 19.500 26 16 22.500 16 17.500 16 13 18.500 8 24 3.500z"/><path d="M25.500 34.500C26.500 27.500 33.500 23.500 42.500 24 41 31.500 34 36.500 25.500 34.500zM22.500 34.500C21.500 27.500 14.500 23.500 5.500 24 7 31.500 14 36.500 22.500 34.500z"/><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M24 28V44M24 37C20 38.500 16 40 12.500 44M24 37C28 38.500 32 40 35.500 44"/>'],
     eat: ['Eat', '<path d="M24 15C34 9.500 40 20 38.700 28.500 37.300 38.500 30 43 24 43 18.500 43 12.500 39.500 10.200 32.500A6.200 6.200 0 0 0 14.500 24.500 6.200 6.200 0 0 0 13.500 14.400C16.500 12.300 20.300 13 24 15z"/><path d="M22.600 13.500C22.600 9 25 5 30 3.500L31.200 6C27.500 7.500 25.700 10 25.600 13.600z"/>']
   };
   // Food that lies beside it is one of these things. By itself it only eats what its mouth meets, and that is not easy to hit. The button leads its mouth there. Nothing while it eats, or is on its way there already
@@ -83,8 +84,9 @@ const Walk = (() => {
   const ring = dark => { const f = dish(); return f && { at: [f.x, f.y, f.r + .3, .9], col: dark ? [1, .76, .28] : [.78, .45, 0] }; }; // around that food, for the renderer. dark: the land there is
   const offers = () => { const f = dish(); return [...(M.acts ? M.acts() : []), ...(f ? [{ k: 'eat', go: () => dine(f, false) }] : [])]; };
   function act() { // with every picture
-    const { b } = M, L = offers(), now = L.map(a => a.k).join(); if (b.offers === now) return; b.offers = now; const box = $('pw-acts'); box.hidden = !L.length; box.replaceChildren(...L.map(({ k }) => { const [t, d] = ACTS[k], e = el('button', { innerHTML: `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`, onclick() { const a = offers().find(a => a.k === k); if (a) a.go(); } }); e.dataset.k = k; e.setAttribute('aria-label', t); return e; }));
+    const { b } = M, L = offers(), now = L.map(a => a.k + (a.full === undefined ? '' : Math.floor(24 * a.full + 1e-6))).join(); if (b.offers === now) return; b.offers = now; const box = $('pw-acts'); box.hidden = !L.length; box.replaceChildren(...L.map(({ k, full }) => { const [t, d] = ACTS[k], e = el('button', { innerHTML: `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`, onclick() { const a = offers().find(a => a.k === k); if (a) a.go(); } }); e.dataset.k = k; e.setAttribute('aria-label', full < 1 ? `${t}, ${Math.floor(100 * full)}% of what it takes` : t); if (full !== undefined) { e.style.setProperty('--full', full); e.classList.toggle('short', full < 1); } return e; }));
   }
+  function refuse(k) { const e = $('pw-acts').querySelector(`[data-k=${k}]`); if (!e || app.calm()) return; e.classList.remove('no'); void e.offsetWidth; e.classList.add('no'); } // it can't do that yet: the button shakes its head
 
   // ---- the words. say: something has happened. It stays for some seconds, and then the lines of the map are back. A tap on them puts them away until they are of another kind
   function say(t, seconds = 6) { const { b } = M; b.note = t ? { t, till: b.time + seconds } : null; }
@@ -96,7 +98,7 @@ const Walk = (() => {
   const knows = () => M.b.moved !== null && M.b.time > M.b.moved + 2; // whether the player has found out how to get about. The words stay a little longer
   function how(c) { // that is what they say until then
     const mouse = fine(), run = runs(c), view = mouse ? 'Drag to turn the view, scroll to zoom.' : 'Drag to turn the view, pinch to zoom.', keys = 'W\u00a0A\u00a0S\u00a0D'; if (c.fly && !c.soft) return `${mouse ? 'Click' : 'Tap'} inside the ring to fly there, outside it to walk${run ? ', twice to run' : ''}. Flying is tiring, and it rests on the ground. ${mouse ? `Or use ${keys}, and F to fly ahead. ` : ''}${view}`;
-    return mouse ? `Click on the ground to go there${run ? ', double-click to hurry' : ''}. Or use ${keys}${run ? ', with Shift to hurry' : ''}. ${view}` : `Tap the ground to go there${run ? ', tap twice to hurry' : ''}. ${view}`;
+    return mouse ? `Click on the ground to go there${run ? ', double-click to hurry' : ''}. Or use ${keys}${run ? ', with Shift to hurry' : ''}${c.spring ? ', and F to leap' : ''}. ${view}` : `Tap the ground to go there${run ? ', tap twice to hurry' : ''}. ${view}`;
   }
 
   // ---- what the led creature shows of itself. a: it on the map (actor in prowl.js)
@@ -117,7 +119,7 @@ const Walk = (() => {
   }
 
   return {
-    begin, enter, end, host, focus, steer, send, goal, ring, say, words, act, how, belly, signs, lifted, get on() { return !!M; }, get knows() { return knows(); },
+    begin, enter, end, host, focus, steer, send, goal, ring, say, words, act, refuse, how, belly, signs, lifted, get on() { return !!M; }, get knows() { return knows(); },
     init(a) { app = a; $('pw-leave').onclick = () => M.leave(); $('pw-me').onclick = () => status(); $('pw-set').onclick = () => { if (M.busy && M.busy()) return; drop(); M.settings(); }; $('pw-hush').onclick = hush; }
   };
 })();

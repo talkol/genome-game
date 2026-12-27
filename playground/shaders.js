@@ -280,7 +280,7 @@ in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
 uniform float uFlat,uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
-uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing[2];uniform vec3 uGoalCol,uRingCol[2],uBed;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
+uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing[3];uniform vec3 uGoalCol,uRingCol[3],uBed;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
@@ -344,12 +344,21 @@ vec3 bg(vec2 u,float open){vec2 p=(u-.5)*vec2(uRes.x/uRes.y,1.);
   return uBgA;}
 #ifdef LAND
 // the ground of a biome (biome.js, trek.js). uLand: moss, how far inside water (.5 is its edge, 8 cells for the whole range), sunlight, dimness under plants. uKnown: see veilFS
-uniform sampler2D uLand;uniform float uHalf;uniform vec3 uSunCol,uShade,uLampCol;uniform vec4 uLamp,uMum;uniform int uRings;uniform vec4 uRip[8];
+uniform sampler2D uLand;uniform float uHalf;uniform vec3 uSunCol,uShade,uLampCol;uniform vec4 uLamp,uMum;uniform int uRings;uniform vec4 uRip[8];uniform float uStream; // uStream: how fast the water runs along x, in cells a second. 0 is a place with still pools, as the forest. Where it runs, the moss of uLand says under water how much it foams
 vec4 field(vec2 g){return texture(uLand,g/(2.*uHalf)+.5);}
 // how much sun reaches a place, from 0 to 1. The light falls at a slant, and the leaves above let its edge tremble
 float sunAt(vec3 P){vec2 g=P.xy-uL.xy/max(uL.z,.3)*max(P.z,0.);float b=field(g).b;if(b<.06)return 0.;if(b>.92)return 1.; /* too far from an edge for the trembling to matter */float f=vn2(g*1.3+vec2(uTime*.16,-uTime*.11))*.6+vn2(g*3.7+vec2(-uTime*.21,uTime*.13))*.4-.5;return smoothstep(.36,.62,b+f*.6*smoothstep(0.,.3,b)*smoothstep(1.25,.7,b));}
 vec3 lampAt(vec3 P){float d=length(P-uLamp.xyz)/uLamp.w;return uLampCol*exp(-d*d*2.5);}
 float cellPx(){return 2.*uTan.x*uCam/uRes.x*uDpx;} // the length of one point of the screen, in cells
+// the shore of a brook: pebbles of two sizes that lie close together, washed pale
+vec3 gravel(vec2 g,float px){vec3 c=mix(vec3(.36,.32,.26),vec3(.47,.42,.34),vn2(g*5.));vec2 l=normalize(uL.xy);for(int o=0;o<2;o++){float f=o==0?4.6:2.1,best=9.;vec2 id=floor(g*f+float(o)*3.7),at=vec2(0);vec3 who=vec3(0);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 n=id+vec2(i,j);vec3 h=h3(n+float(o)*31.);if(o==1&&h.z<.45)continue;vec2 d=(g*f+float(o)*3.7-n-.5-(h.xy-.5)*.55)*vec2(1.,1.+.35*h.x);float q=length(d)/(.36+.16*h.y);if(q<best){best=q;at=d;who=h;}}
+    float e=px*f*2.2+.02,on=smoothstep(1.+e,1.-e,best);vec3 col=mix(vec3(.52,.51,.49),vec3(.80,.76,.67),fract(who.x*9.7));col=mix(col,vec3(.62,.50,.42),step(.86,fract(who.y*7.3)));col*=.80+.30*smoothstep(-.6,.7,dot(at,l)/max(best,.2))+.10*(1.-best);c=mix(c*(1.-.45*smoothstep(1.7,1.,best)*(1.-on)),col,on);}return c;}
+// running water. w: how far inside it, foam: how much it foams there, bed: what lies under it
+vec3 running(vec2 g,float w,float foam,vec3 bed,float sn,vec3 light,float dim,vec2 n){float t=uTime*uStream;vec2 q=g+.55*(vec2(vn2(g*.4+3.),vn2(g*.4+40.))-.5)+n*.6;
+  float a=vn2(vec2(q.x*.34-t*.34,q.y*1.35)),b=vn2(vec2(q.x*.75-t*.86,q.y*2.6+9.)),d=vn2(vec2(q.x*1.7-t*2.1,q.y*4.4+20.)),run=a*.46+b*.34+d*.2,deep=smoothstep(.0,2.6,w);
+  vec3 c=mix(vec3(.30,.52,.46),vec3(.10,.29,.28),deep);c=mix(c,c*1.32+.035,.75*smoothstep(.50,.57,run));c=mix(c,c*.80,.6*smoothstep(.43,.36,run));c=mix(bed*vec3(.62,.84,.76),c,.30+.62*smoothstep(0.,1.5,w));
+  c=c*mix(light,vec3(1),.5)*(1.-.35*dim);float mid=smoothstep(.9,2.6,w),lace=b*.55+d*.45,f=.62*mid*smoothstep(.655,.70,run);f=max(f,.8*smoothstep(.46,.60,lace+.55*foam-.28)*smoothstep(.02,.3,foam));f=max(f,.72*smoothstep(.40,.52,lace+.2-.9*w)*step(w,.42));
+  return mix(c,vec3(.93,.97,.94)*mix(light,vec3(1),.72),f)+uSunCol*.30*sn*smoothstep(.70,.76,d*.6+b*.4)*(1.-f);}
 // moss on the ground: domes of all sizes that stand on the earth, close together in some places and with bare earth between them in others. The eye looks along v and meets the highest of them first, so they hide each other like real ones.
 // Returns colour and cover. dark: how much of the light they keep from the earth beside them
 // Whatever cannot be seen is left out before it is worked out: this is the most costly part of a biome's picture
@@ -368,20 +377,26 @@ vec4 mossy(vec2 g,float has,float px,out float dark){dark=0.;if(has<.1)return ve
   float k=vn2(w*8.+9.)*.62+vn2(w*17.)*.38,k2=vn2((w+l*.05)*8.+9.)*.62+vn2((w+l*.05)*17.)*.38,up=top/max(high,.1),lit=clamp(.12+.88*dot(normalize(n),uL)+.85*(k-k2)*fine,0.,1.15);
   vec3 c=mix(vec3(.075,.10,.04),mix(vec3(.325,.39,.155),vec3(.44,.49,.21),smoothstep(.3,.7,vn2(g*.5+60.)*.6+.4*own)),lit)*(.45+.55*smoothstep(0.,.8,up));c*=1.+(leaf-.5)*.7*fine;c=mix(c,c*vec3(1.26,1.22,1.15)+vec3(.02,.02,.005),.55*smoothstep(.55,.72,leaf)*lit*fine);
   return vec4(mix(thin,c,on),max(on,.92*young));}
-vec3 floorAt(vec2 g,float s){float px=cellPx(),b=fb2(g*3.9+11.),home=length(g-uMum.xy),dark;vec4 f=field(g),moss=mossy(g,f.r+(b-.5)*.12,px,dark);float m=moss.a;vec3 c=moss.rgb;
+vec3 floorAt(vec2 g,float s){float px=cellPx(),b=fb2(g*3.9+11.),home=length(g-uMum.xy),dark=0.;vec4 f=field(g),moss=uStream>0.&&f.g>.5?vec4(0):mossy(g,f.r+(b-.5)*.12,px,dark);float m=moss.a;vec3 c=moss.rgb;
   if(m<1.){float a=fb2(g*.8+3.);c=mix(vec3(.25,.185,.14),vec3(.37,.28,.205),smoothstep(.3,.7,a))*(.72+.56*b);vec2 k=g*6.,id=floor(k),q=fract(k)-.5;float h=h2(id+5.),d=length(q-(vec2(h2(id+1.),h2(id+8.))-.5)*.6)-.06-.16*h2(id+3.);c=mix(c,mix(vec3(.16,.12,.1),vec3(.55,.44,.32),h2(id+17.)),step(h,.42)*smoothstep(.06,-.02,d)*.8); // crumbs of earth and wood
     c=mix(c*(1.-.62*dark),moss.rgb,m);}
   float w=(f.g-.5)*8.;if(w>-1.25-2.*px)w+=(fb2(g*2.1+7.)-.5)*.5; // far from the water it does not matter how its edge runs
   if(home<uMum.z+1.){float an=atan(g.y-uMum.y,g.x-uMum.x),th=abs(fb2(vec2(an*7.+.6*sin(home*1.3),home*.5)+90.)-.5);c=mix(c,vec3(.52,.47,.54),.34*smoothstep(.016,.004,th)*smoothstep(uMum.z+.3,uMum.z-.8,home)*(1.-.5*m));c=mix(c,vec3(.93,.70,.36),.35*smoothstep(.13,.02,abs(home-uMum.z+.18*(vn2(g*2.)-.5)))*smoothstep(.35,.6,vn2(g*3.3)));} // Mother's finest roots, and where they end
-  float shore=smoothstep(-.75,-.02,w);c*=mix(vec3(1),vec3(.56,.54,.52),shore); // wet earth
+  if(uStream>0.){float k=smoothstep(-1.9,-.9,w+1.5*(b-.5));if(m<1.)c=mix(c*1.16,c,m);if(k>0.)c=mix(c,gravel(g,px),k);} // by a brook the ground is lighter, and pebbles lie along the shore
+  float shore=smoothstep(uStream>0.?-.3:-.75,-.02,w);c*=mix(vec3(1),uStream>0.?vec3(.70,.70,.68):vec3(.56,.54,.52),shore); // wet earth
   float sn=sunAt(vec3(g,0));vec3 light=mix(uShade*(1.-.34*s),uSunCol,sn*(1.-.85*s));float dim=f.a*(.62-.3*sn);
   if(w>0.){vec2 n=vec2(vn2(g*2.6+uTime*.22)-vn2(g*2.6+9.-uTime*.18),vn2(g*2.6+17.-uTime*.2)-vn2(g*2.6+31.+uTime*.16))*.5;for(int i=0;i<uRings;i++){vec4 v=uRip[i];vec2 e=g-v.xy;float l=length(e),z=(l-v.z)/.13;n+=e/max(l,.05)*v.w*(exp(-z*z)*z*2.+.6*exp(-pow(z+2.6,2.))*(z+2.6));}
+    if(uStream>0.)return mix(running(g,w,f.r,c,sn,light,dim,n),uInkCol,.6*smoothstep(px*1.5,px*.4,w)*uLines);
     float deep=smoothstep(0.,1.5,w);vec3 bed=c*mix(vec3(.72,.82,.72),vec3(.30,.42,.40),deep);vec2 e=g*.5+n*.9+vec2(.03*uTime,0);float gap=fb2(e)+.35*(vn2(e*3.1)-.5),sky=smoothstep(.52,.66,gap),leaf=smoothstep(.42,.30,gap);
     vec3 r=mix(vec3(.17,.27,.25),vec3(.55,.70,.69),sky);r=mix(r,vec3(.09,.16,.15),.6*leaf);c=mix(bed,r,.42+.22*deep+.1*sky);c=c*mix(light,vec3(1),.55)*(1.-.35*dim);c+=uSunCol*.5*sn*smoothstep(.62,.7,vn2(g*5.+n*4.+uTime*.3));
     c*=1.-.38*smoothstep(.34,0.,w+.16*dot(normalize(uL.xy),vec2(field(g+vec2(.3,0)).g-field(g-vec2(.3,0)).g,field(g+vec2(0,.3)).g-field(g-vec2(0,.3)).g))*8.);c=mix(c,vec3(.80,.89,.86),.34*smoothstep(.05+px,.02,abs(w-.11)));}
   else{vec3 alb=c;c*=light*(1.-dim)*mix(vec3(1),vec3(.62,.71,.76),m*sn);c+=alb*lampAt(vec3(g,0));}
   return mix(c,uInkCol,.75*smoothstep(px*1.5,px*.4,abs(w))*uLines);}
 #endif
+// what is marked on the land, on the ground and on top of stones: how far the led creature can leap or fly now, or what a button is about, as a line around it, and the land inside a little lighter or darker. And the place that is walked to, a mark that whoever comes steps over: a dot in a ring, in two for a run, or in a ring of dots for going quietly
+// g: the place, f: how much of a cell one dot of the screen is. uRing: where, how far, how clear. uGoal: where, how large the rings are, and 1 for a run, -1 for quiet
+vec3 marked(vec3 c,vec2 g,vec2 dx,vec2 dy){for(int i=0;i<3;i++)if(uRing[i].w>0.){vec2 e=g-uRing[i].xy;float l=max(length(e),1e-4),q=l-uRing[i].z,f=length(vec2(dot(dx,e),dot(dy,e)))/l+1e-5;c=mix(c,uRingCol[i],uRing[i].w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
+  if(uGoal.z>0.){vec2 e=g-uGoal.xy;float q=length(e),f=length(vec2(dot(dx,e),dot(dy,e)))/max(q,1e-4)+1e-5,r=abs(q-.34*uGoal.z);if(uGoal.w>.5)r=min(r,abs(q-.52*uGoal.z));if(uGoal.w<-.5){float a=atan(e.y,e.x)*1.90986;r=max(0.,length(vec2(q-.34*uGoal.z,(fract(a)-.5)*.5236*q))-uDpx*.5*f);}c=mix(c,uGoalCol,.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,min(r,max(q-.05,0.))/f));}return c;}
 vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,code);float kind=floor(mod(code+.3,8.));
   vec3 a=grade(c0.rgb),N=vec3(c1.xy,sqrt(max(0.,1.-dot(c1.xy,c1.xy))));float z=c1.z*uR+uCam;vec3 vp=vec3((uv*2.-1.)*uTan*(uFlat>.5?uCam:z),-z),P=(uInvV*vec4(vp,1)).xyz,n=mat3(uInvV)*N,V=uFlat>.5?vec3(0,0,1):normalize(-vp);
   float nl=dot(n,uL);bool web=kind==3.;if(web)nl=abs(nl)*.75+.25;
@@ -413,6 +428,7 @@ vec4 shade(vec4 c0,vec4 c1,vec4 c2,float ao){float code=c2.z*16.,glow=step(7.9,c
   if(glow>.5){float pu=.85+.15*sin(uTime*2.4);c=mix(c,a*1.25+.25,.85)*(1.15+.9*pu*uNight);drawn=1.;}
 
 #ifdef LAND
+  if(uStream>0.&&c1.w>9999.){float w=(field(P.xy).g-.5)*8.;c*=mix(1.,.58,smoothstep(.13,.05,P.z)*smoothstep(-.1,.1,w));if(n.z>.8&&P.z>.1){float k=2.*uTan.x*uCam/uRes.x;c=marked(c,P.xy,vec2(k,0),vec2(0,k));}} // stones are wet where they meet the water
   if(P.z<-.015&&c1.w<8000.){float w=(field(P.xy).g-.5)*8.;c=mix(c,vec3(.16,.24,.21)*mix(uShade,uSunCol,.6*sn),smoothstep(0.,.1,w)*(.42+.5*smoothstep(0.,.45,-P.z)));} // what is under water
 #endif
   if(uNight>.5&&c0.a<.01&&kind<3.5){float v=fb(P/uR*9.);c+=uRimCol*.16*smoothstep(.6,.66,v)*(.6+.4*sin(uTime*1.5+v*30.));}
@@ -485,10 +501,7 @@ void main(){
       vec2 e=G.xy-uBed.xy;float q=length(e),k=vn(vec3(e*1.5,2.)),z=vn(vec3(e*5.5,7.)),r=uBed.z*(.74+.38*k)+.22*(z-.5),in1=smoothstep(r+.1,r-.1,q),crumb=smoothstep(.66,.74,vn(vec3(e*4.2,11.)))*smoothstep(r+.95,r,q)*(1.-in1);
       c=mix(c,bare*mix(vec3(.80,.74,.70),vec3(.66,.59,.56),smoothstep(.42,.62,z)*.75+.25*smoothstep(r,.3*r,q)),max(in1,crumb*.8));}
 #endif
-    for(int i=0;i<2;i++)if(uRing[i].w>0.){ // how far the led creature can fly now, or what a button is about: a line on the land around it, and the land inside a little lighter or darker. uRing: where, how far, how clear
-      float q=length(G.xy-uRing[i].xy)-uRing[i].z,f=length(vec2(dFdx(q),dFdy(q)))+1e-5;c=mix(c,uRingCol[i],uRing[i].w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
-    if(uGoal.z>0.){ // the place that is walked to, a mark on the land that whoever comes steps over: a dot in a ring, in two for a run, or in a ring of dots for going quietly. uGoal: where, how large the rings are, and 1 for a run, -1 for quiet
-      float q=length(G.xy-uGoal.xy),f=length(vec2(dFdx(q),dFdy(q)))+1e-5,r=abs(q-.34*uGoal.z);if(uGoal.w>.5)r=min(r,abs(q-.52*uGoal.z));if(uGoal.w<-.5){float a=atan(G.y-uGoal.y,G.x-uGoal.x)*1.90986;r=max(0.,length(vec2(q-.34*uGoal.z,(fract(a)-.5)*.5236*q))-uDpx*.5*f);}c=mix(c,uGoalCol,.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,min(r,max(q-.05,0.))/f));}
+    c=marked(c,G.xy,dFdx(G.xy),dFdy(G.xy));
     // vibrations: the part of each wave that reaches the feet of the led creature, as light and shadow on the land. uWave: the way it comes from times how strong, how far its crest still has to go, its width. uFeel: how long a piece of it shows
     for(int i=0;i<uWaves;i++){vec4 v=uWave[i];float amp=length(v.xy);vec2 d=v.xy/max(amp,1e-5),p=G.xy-uFeet;float side=dot(p,vec2(-d.y,d.x)),z=(16.-length(vec2(16.-dot(p,d),side))-v.z)/v.w; /* always bent as if from 16 cells away: the bend tells nothing */
       float e=z/mix(1.35,.65,smoothstep(.3,1.4,v.w)),b=side/uFeel,h=amp*sin(6.2832*z)*exp(-e*e-abs(b*b*b));c*=1.-max(h,0.)*vec3(.42,.47,.42);c+=max(-h,0.)*min((1.-c)*.8,c*.7+.02);}
