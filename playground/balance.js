@@ -1,6 +1,10 @@
 // The parameters of the balance: how hard the game is, for each level of difficulty and in each biome. The game and the test suites read them here and nowhere else.
 // Written by the balancing suite (tools/balance). Don't change a number here by hand: it would be gone after the next decision. Fix it in tools/balance/targets.json instead. Why each one is what it is stands in spec/balance.md.
 const Balance = {
+  // the same in every biome and on every level, because it is part of how a fight works
+  all: {
+    force: 2 // how many times as hard a blow counts between two creatures of 1 g as between two of 1 kg, and in between by their weight. The same for both sides, so it changes how long a battle takes and hardly who wins
+  },
   // the same in every biome, with a value for each level of difficulty
   levels: {
     damage: { creative: 0.95, easy: 0.95, normal: 0.95, hard: 1 }, // how hard animals hit in a fight
