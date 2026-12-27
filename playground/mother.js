@@ -249,7 +249,12 @@ const Mother = (() => {
 
   // ---- what every place does with her. tend: what grows goes on. Says how it stands
   function tend(dt) {
-    X.time += dt; X.flash = Math.max(0, X.flash - dt / 1.1); X.gift = Math.max(0, X.gift - dt); const now = Womb.step(W, dt); if (now === 'grown') { if (X.kid) X.kid.done = true; Q.base = W.grown.id; settle(); /* the last one she has grown is the base for breeding */ } else if (now) progress(W.child); return now;
+    X.time += dt; X.flash = Math.max(0, X.flash - dt / 1.1); X.gift = Math.max(0, X.gift - dt); return nourish(dt);
+  }
+  function nourish(dt) { const now = Womb.step(W, dt); if (now === 'grown') { if (X.kid) X.kid.done = true; Q.base = W.grown.id; settle(); /* the last one she has grown is the base for breeding */ } else if (now) progress(W.child); return now; }
+  const due = a => { const c = W.child, v = a.done ? 1 : c.paid / Math.max(1, c.price); return at.door && !a.knows ? Math.min(.985, v) /* there it has to know how to move before it is let out */ : v; }; // how far the one that grows may have come
+  function ripen() { // the player skips the growing: all that is left to pay goes in at once, and it lies there as large as it may be
+    const a = X && X.kid; if (!a) return; nourish(Infinity); a.out = 1; a.turn = place(a, 1).turn; a.v = due(a);
   }
   const stands = a => [a.body.center[0], a.body.center[1], a.body.ground], sized = (a, px) => { const s = map().slot(a, px * app.dots()); if (!a.set.has(a.level)) a.set.get(a.level); return s; }; // sized: with as much detail as its size on the screen needs
   const SOAK = 4.4 /* seconds */, dwindle = (a, u) => [lerp(1, clamp(.42 / a.c.size, .08, .22), soft(0, .76, u)), 1 - soft(.78, 1, u)]; // how Mother takes in a body, u: 0 to 1. It shrinks until it is tiny, and only then it fades. Its size, and how much of it can be seen
@@ -258,7 +263,7 @@ const Mother = (() => {
     const x = X, { mum: m, time: t } = x, still = app.calm(), feel = mood(dt, now), show = (a, ...how) => { if (herself) cast.push(sprig(a, L, t, ...how)); }; put(m, m.rig.pose(feel), m.n, x.turn, m.k, m.at, [...x.o, 0]); if (herself) cast.push({ slot: loaded(m), bones: m.bones, airy: true, ...herself });
     const orb = m.heart = world(m, m.rig.tip(m.orb, .5)), r = m.r * (1 + feel.beat), bob = still ? 0 : .04 * r * Math.sin(t * 1.4), c = W.child, a = x.kid; m.wide = r; x.glows = c && a && a.out < .1 ? .5 + .26 * x.mood.hit : 0;
     if (a && (c || a.done)) {
-      const to = at.door && !a.knows ? Math.min(.985, c ? c.paid / Math.max(1, c.price) : 1) /* there it has to know how to move before it is let out */ : a.done ? 1 : c.paid / Math.max(1, c.price); if (still) { a.v = to; if (to > HATCH) a.out = 1; } else if (a.v < HATCH) a.v = Math.min(to, HATCH, a.v + dt * HATCH / 2.2); else if (!a.out) { a.shut += dt; if (a.shut > .95) { a.out = 1e-4; x.flash = 1; a.turn = side(a, t); } /* first she closes, then she throws her leaves open */ } else if (a.out < 1) a.out = Math.min(1, a.out + dt / 2.3); else a.v = Math.min(to, a.v + dt * (1 - HATCH) / (1 - BEAN) / Body.GROW); // outside it grows up as fast as under Creatures
+      const to = due(a); if (still) { a.v = to; if (to > HATCH) a.out = 1; } else if (a.v < HATCH) a.v = Math.min(to, HATCH, a.v + dt * HATCH / 2.2); else if (!a.out) { a.shut += dt; if (a.shut > .95) { a.out = 1e-4; x.flash = 1; a.turn = side(a, t); } /* first she closes, then she throws her leaves open */ } else if (a.out < 1) a.out = Math.min(1, a.out + dt / 2.3); else a.v = Math.min(to, a.v + dt * (1 - HATCH) / (1 - BEAN) / Body.GROW); // outside it grows up as fast as under Creatures
       if (!a.out) { a.T = lerp(.03, BEAN, a.v / HATCH); show(a, true, held(a), side(a, t), stage(a, a.T), [orb[0], orb[1], orb[2] + bob]); }
       else if (a.out < 1) { const g = place(a, a.out), t = a.turn + Math.atan2(Math.sin(g.turn - a.turn), Math.cos(g.turn - a.turn)) * soft(0, .25, a.out); a.T = BEAN; a.lies = { k: a.lump, p: g.p, t }; show(a, a.out < .06, a.lump, t, stage(a, BEAN), g.p, g.q); if (a.out > .26 && a.out < .8 && Math.random() < dt * 14) x.dust.push({ p: [g.p[0], g.p[1], .05], t: 0 }); }
       else { const T = a.T = lerp(BEAN, 1, clamp((a.v - HATCH) / (1 - HATCH), 0, 1)), w = stage(a, T), s = stands(a), f = soft(BEAN, 1, T), k = Math.pow(a.lump * stage(a, BEAN)[3], 1 - f) * Math.pow(a.k * stage(a, 1)[3], f) / w[3], t = place(a, 1).turn, z = sole(a, T); a.lies = { k, p: [a.c.x, a.c.y, (w[2] - z) * k], t }; show(a, false, k, t, [lerp(w[0], s[0], f), lerp(w[1], s[1], f), z], [a.c.x, a.c.y, 0]); if (T >= 1) { a.c.dir += t - heading(a); a.lies = null; x.kid = null; out(a); if (part === 'grow') sync(); } } // on its feet, it is led at once
@@ -350,7 +355,7 @@ const Mother = (() => {
   function dwell(p) { turn++; Object.assign(OWN, { W, P }); at = p; W = Womb.start({ rules: { ...Womb.plain(), room: p.room }, store: p.store }); P = blank(); stock(p.wild); X = { ...scene(p.o, p.turn, mum(p.look)), heat: 0 }; return X; }
   function depart() { if (at === OWN) return; turn++; if (part) show(null); const x = X; if (x.task) x.task.stop(); X = kin = null; Q = {}; for (const a of [x.mum, x.face, x.kid, x.one, ...x.fallen, ...x.going]) free(a); at = OWN; ({ W, P } = OWN); }
 
-  return { BIG, native, dwell, raise, perish, slain, depart, tend, depict, shimmer, grain, stream, given, learnt, lines, whom,
+  return { BIG, native, dwell, raise, perish, slain, depart, tend, ripen, depict, shimmer, grain, stream, given, learnt, lines, whom,
     greet, halt() { if (!X) turn++; app.host(null); lift(); } /* her panel is closed, maybe before the map has opened */, state, get store() { return W; }, get scene() { return X; }, get host() { return E; }, get busy() { return busy; }, get part() { return part; }, get kin() { return kin; }, get picks() { return Q; }, status,
     init(a, kept) {
       app = a; load(kept); addEventListener('pagehide', () => { if (X) write(); }); for (const k in WHICH) $('ma-' + k).onclick = () => pick(k); for (const b of tools()) b.onclick = () => show(part === b.dataset.k ? null : b.dataset.k);
