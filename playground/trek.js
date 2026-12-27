@@ -104,10 +104,17 @@ const Trek = (() => {
     b.clash = true; b.order = {}; const { w, me } = b, { by, on, free } = w.met, mine = by === w.me, o = mine ? on : by, R = [me.r, folk[o.who]], K = await Promise.all(R.map(r => lore(b, r.text))); if (B !== b || b.me !== me) return;
     if (K.includes(null)) { b.clash = false; Biome.settle(w); return; } // one of them could not learn anything, so nothing comes of it
     const p = Fight.odds(...K, 'land'), slain = p < SURE ? 0 : p > 1 - SURE ? 1 : null, map = Walk.host(); app.veil(420, map.paint);
-    Battle.enter({ R, known: K, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); b.clash = false; aftermath(b, o, end || { winner: null }); } });
+    Battle.enter({ R, known: K, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); aftermath(b, o, end || { winner: null }); } });
   }
-  function aftermath(b, o, { winner: won, fled }) { // won: 0 the creature, 1 the animal, -1 neither of them, null: nobody has fallen. fled: 0 if the creature has got away
-    const { w } = b, r = folk[o.who]; if (fled === 0) Biome.flee(w, o); else if (won === 0 || won === -1) { const f = Biome.settle(w, o, Womb.gives(Womb.read(r.text), Mother.store.rules)); everyone(b); Mother.slain(r, o, f); if (won === 0) Walk.send({ go: [f.x, f.y], run: false }); /* it goes there and eats, if there is room in its belly */ } else Biome.settle(w); if (won === 1 || won === -1) lost(b);
+  async function aftermath(b, o, { winner: won, fled }) { // won: 0 the creature, 1 the animal, -1 neither of them, null: nobody has fallen. fled: 0 if the creature has got away
+    const { w } = b, r = folk[o.who]; if (fled === 0) Biome.flee(w, o); else if (won === 0 || won === -1) {
+      const f = Biome.settle(w, o, Womb.gives(Womb.read(r.text), Mother.store.rules)); everyone(b); const a = Mother.slain(r, o, f); if (a) { await Gain.play({ text: r.text, body: { x: o.x, y: o.y, turn: a.turn, size: o.size, tall: a.c.tall }, draw: (view, light, dt) => close(b, view, light, dt), map: Walk.host() }); if (B !== b) return; }
+      if (won === 0) Walk.send({ go: [f.x, f.y], run: false }); // it goes there and eats, if there is room in its belly
+    } else Biome.settle(w); b.clash = false; if (won === 1 || won === -1) lost(b);
+  }
+  function close(b, view, light, dt) { // the land from close by, with Mother and whoever lies there, for a scene (gain.js)
+    const m = map(), ray = m.sight(view.at, view), L = m.land({ ...b.L, inkWidth: b.L.inkWidth / .62 }), cast = [], { cam, opt } = m.shot(ray, 8, 1.35); Mother.depict(dt, null, L, cast, ray);
+    app.draw({ cam, opt: { ...opt, strands: light.strands, flora: backdrop(b, view, view.at, .5 * ray.hx), soil: [view.at[0], view.at[1], -.05, 3 * ray.far], land: ground(b, null, new Float32Array(16), 1, light) } }, L, cast); const [g] = app.layer(); Mother.shimmer(g, dt, ray.spot, ray.u, false, 0); return { ...ray, g };
   }
   // the place where they have met, seen from close by and from lower down, by a camera as flat as that of the map. A battle has a space of its own, in which both are true to size and face each other along x (arena.js). Here that is laid over the land
   function scenery(b, o) {
@@ -159,7 +166,7 @@ const Trek = (() => {
     const f = new Float32Array(32); b.rip.forEach((r, i) => f.set([r.x, r.y, .1 + .75 * r.t, r.a * (1 - r.t / 2.6) ** 1.5], 4 * i)); return { f, n: b.rip.length };
   }
 
-  const ground = (b, rings, push, open) => { const { w } = b, [a, k] = fields(b), M = plan.mother, x = Mother.scene; return { half: w.land.half, know: w.half, a, b: k, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow: AIR.glow.map(v => v * (1 + .12 * x.mood.hit + 1.1 * Math.max(b.gift, x.flash) + .6 * (x.glows || 0) + .35 * Womb.sum(Mother.store.store) / plan.mother.room)), lamp: [M.x, M.y, 2.2, 6.4], mum: [M.x, M.y, M.circle, M.foot], rings, push, open, calm: app.calm() }; }; // the land for the renderer
+  const ground = (b, rings, push, open, own) => { const { w } = b, [a, k] = fields(b), M = plan.mother, x = Mother.scene; return { half: w.land.half, know: w.half, a, b: k, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow: AIR.glow.map(v => v * (1 + .12 * x.mood.hit + 1.1 * Math.max(b.gift, x.flash) + .6 * (x.glows || 0) + .35 * Womb.sum(Mother.store.store) / plan.mother.room)), lamp: [M.x, M.y, 2.2, 6.4], mum: [M.x, M.y, M.circle, M.foot], rings, push, open, calm: app.calm(), ...(own && { sun: AIR.sun.map(v => v * (1 - own.dim)), shade: AIR.shade.map(v => v * (1 - own.dim)), lamp: own.lamp, glow: AIR.glow.map(v => v * own.glow) }) }; }; // the land for the renderer. own: another light, for a scene
 
   function paint(dt, now) {
     const b = B, w = b.w, me = w.me, m = map(), f = 1 - Math.exp(-dt * 5), M = plan.mother, home = [M.x, M.y - .6], [who, much] = Mother.whom(); [who && who.x, who && who.y].forEach((v, i) => { b.at[i] += (lerp(home[i], v, much) - b.at[i]) * f; }); const at = [b.at[0], b.at[1], 0], ray = b.ray = m.sight(at), { W, H, back, far, sp, u, spot } = ray, L = m.land({ ...b.L, inkWidth: b.L.inkWidth / .62 }, true), senses = b.mode === 'senses'; b.open = clamp(b.open + (senses ? -dt : dt) / .5, 0, 1); if (!dt) b.open = senses ? 0 : 1;

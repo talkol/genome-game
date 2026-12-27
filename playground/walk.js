@@ -22,7 +22,7 @@ const Walk = (() => {
     for (const k of MORE) $('pw-' + k).hidden = !(m.more || []).includes(k); $('pw-kinds').hidden = $('pw-say').hidden = $('pw-acts').hidden = true; $('pw').hidden = $('pw-me').hidden = false; addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); focus();
   }
   function enter() { app.enter({ frame: M.frame, restore: M.restore, view: M.view, tap, zoom: k => M.b.zoom.by(k) }); if (M.ui) $('stage').dataset.ui = M.ui; $('stage').dataset.mode = 'map'; }
-  function end() { Status.end(); Battle.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); $('pw').hidden = true; if (M.ui) $('stage').dataset.ui = was; delete $('stage').dataset.mode; M = null; }
+  function end() { Status.end(); Battle.end(); Gain.end(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); removeEventListener('blur', drop); $('pw').hidden = true; if (M.ui) $('stage').dataset.ui = was; delete $('stage').dataset.mode; M = null; }
   const host = () => { const m = M, cam = { ...app.cam }; return { ui: m.ui && was, paint: () => m.paint(0), lost: m.restore, back() { enter(); Object.assign(app.cam, cam); focus(); } }; }, focus = () => $('view').focus({ preventScroll: true }); // host: what a page over the map (status.js), or a battle, has to know of it. back(): the map again, as it was
 
   // ---- where to go

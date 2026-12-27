@@ -211,10 +211,10 @@ button.warn{background:var(--red);border-color:var(--red);color:#fff9ee}
 #ms-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}#ms-acts[hidden]{display:none}#ms-acts button{flex:1 1 0;min-height:48px;display:flex;justify-content:center;align-items:center;gap:8px;background:var(--glass);border-color:var(--gl);color:var(--on)}#ms-acts svg{width:22px;height:22px;margin:0}#ms-acts button:has(small){flex-direction:column;gap:0;min-height:52px;line-height:1.25}#ms-acts small{font-size:14px;opacity:.8}#ms-acts [aria-expanded=true]{background:var(--on);border-color:var(--on);color:var(--paper)}#stage[data-ui=dark] #ms-acts [aria-expanded=true]{color:#101c2c}
 #ms-rows .blend i{min-width:6px;cursor:pointer}#ms-rows .blend i:focus-visible{outline:2px solid var(--on);outline-offset:-2px}
 #ma-rules .row{grid-template-columns:1fr auto}#ma-plain{margin-top:10px}.sums small{font-size:14px}
-#stage[data-mode=status] :is(#top,#foot),#stage:is([data-mode=film],[data-mode=status],[data-mode=battle]) #pw,#stage[data-mode=film] #ms{display:none}@media(min-width:821px){#app[data-film] #mother{visibility:hidden}}
+#stage[data-mode=status] :is(#top,#foot),#stage:is([data-mode=film],[data-mode=status],[data-mode=battle],[data-mode=gain]) #pw,#stage[data-mode=film] #ms{display:none}@media(min-width:821px){#app[data-film] #mother{visibility:hidden}}
 /* her dialogs lie over the map, which keeps its size. The camera moves aside instead (look in mother.js) */
 #mother{position:absolute;z-index:1;left:env(safe-area-inset-left);top:env(safe-area-inset-top);bottom:0}@media(min-width:821px){#app:has(#mother:not([hidden])) :is(#pw,#ms){left:324px}}@media(min-width:1500px){#app:has(#mother:not([hidden])) :is(#pw,#ms){left:360px}}
-#stage[data-mode=battle] :is(#top,#foot){display:none}
+#stage:is([data-mode=battle],[data-mode=gain]) :is(#top,#foot){display:none}
 #bt{position:absolute;inset:0;overflow:hidden;pointer-events:none;--m:max(12px,env(safe-area-inset-bottom))}
 #bt :is(button,section){pointer-events:auto}
 #bt-words{position:absolute;inset:0;pointer-events:none}#bt[data-scene]>:not(#bt-dark){display:none}/* one strike, without words and bars */#bt-leave[hidden]{display:block!important;visibility:hidden}/* the other button stays in its corner */

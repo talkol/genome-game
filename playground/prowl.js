@@ -90,8 +90,9 @@ const Prowl = (() => {
 
   // ---- the map as a picture. Whatever is played on it uses these (mother.js does too)
   // the camera above the place at. A cell is always as large as it is on a map that fills the screen, also where a panel leaves only a part of it. hx and hy: half the width and height of the picture in cells, u: how long a cell is on the screen, wherever it is, spot(p): where a place is on it, far: from the middle to a corner, over the land
-  function sight(at) {
-    const v = $('view'), a = $('app'), W = v.clientWidth, H = v.clientHeight, asp = W / H, cell = a.clientWidth < a.clientHeight ? a.clientWidth / WIDE : a.clientHeight / TALL, { yaw, zoom } = app.cam, pitch = VIEW.pitch, base = Math.min(W, H) / cell / 2 / LINE, dist = base * zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp, cp = Math.cos(pitch), sp = Math.sin(pitch), { right, up, back } = facing(yaw, pitch);
+  // own: a camera for a scene instead: { yaw, pitch, high: half the height of the picture in cells }
+  function sight(at, own) {
+    const v = $('view'), a = $('app'), W = v.clientWidth, H = v.clientHeight, asp = W / H, cell = a.clientWidth < a.clientHeight ? a.clientWidth / WIDE : a.clientHeight / TALL, { yaw, pitch } = own || { yaw: app.cam.yaw, pitch: VIEW.pitch }, base = Math.min(W, H) / cell / 2 / LINE, dist = own ? own.high * asp / LINE / Math.max(asp, 1) : base * app.cam.zoom, hx = LINE * Math.max(asp, 1) * dist, hy = hx / asp, cp = Math.cos(pitch), sp = Math.sin(pitch), { right, up, back } = facing(yaw, pitch);
     const u = W / 2 / hx, spot = p => { const [x, y, z] = [p[0] - at[0], p[1] - at[1], (p[2] || 0) - at[2]]; return [W / 2 + u * (x * right[0] + y * right[1]), H / 2 - u * (x * up[0] + y * up[1] + z * up[2])]; }; return { at, right, up, back, hx, hy, W, H, yaw, pitch, base, dist, cp, sp, u, spot, far: Math.hypot(hx, hy / sp) };
   }
   const land = L => ({ ...bare(L), ao: 0, inkWidth: L.inkWidth * .62 }); // the bare land as the map draws it

@@ -40,7 +40,8 @@ const Dna = (() => {
   // ---- one helix. strands: the colours of its two sides, the creature's own or those of its parents
   const own = s => [s.tone, pale(s.tone, .3)];
   function view(text, from) { const s = read(text), c = from ? [own(read(from[0]))[0], own(read(from[1] || from[0]))[1]] : own(s), n = s.rungs.length;
-    return { n, frame(spin, lean = 0) { const o = bag(), F = { x: 0, top: (n - 1) / 2, spin, wind: TURN, mid: (n - 1) / 2, lean: lean ? [Math.sin(lean), Math.cos(lean)] : null }; for (const side of [-1, 1]) { spine(o, F, side, -OVER, n - 1 + OVER, c[side < 0 ? 0 : 1], side < 0 ? 1 : 2); s.rungs.forEach((r, i) => half(o, F, i, side, ink(r, side), 10 + 2 * i + (side > 0))); } return { solid: o.f, n: o.n, clear: o.f, m: 0 }; } }; }
+    return { n, frame(spin, lean = 0, light = () => 0) { const o = bag(), F = { x: 0, top: (n - 1) / 2, spin, wind: TURN, mid: (n - 1) / 2, lean: lean ? [Math.sin(lean), Math.cos(lean)] : null }; for (const side of [-1, 1]) { spine(o, F, side, -OVER, n - 1 + OVER, c[side < 0 ? 0 : 1], side < 0 ? 1 : 2); s.rungs.forEach((r, i) => half(o, F, i, side, ink(r, side), 10 + 2 * i + (side > 0), light(i))); } return { solid: o.f, n: o.n, clear: o.f, m: 0 }; } }; }
+  function put({ solid: f, n, clear, m }, k, p) { for (let o = 0; o < 20 * n; o += 20) for (let i = 0; i < 15; i++) if (i !== 11) f[o + i] = f[o + i] * k + (i < 8 && i % 4 < 3 ? p[i % 4] : 0); return { solid: f, n, clear, m }; } // a helix out in the world: k times as large, with its middle at p
 
   // how a helix leans to the side, so that a long one also fills a wide picture: the angle, and the size of one unit in pixels
   function pose(n, W, H, most, least = 0) { const l = n + 2.5, w = 2 * (R + BACK), of = a => Math.min(most / w, W / (l * Math.sin(a) + w * Math.cos(a)), H / (l * Math.cos(a) + w * Math.sin(a))); let best = [least, of(least)]; for (let a = least + .05; a < 1.3; a += .05) if (of(a) > best[1] * 1.03) best = [a, of(a)]; return best; }
@@ -95,6 +96,6 @@ const Dna = (() => {
     }
     return { len: T.end, T, frame, eye, fresh: fresh.length, reach: Math.max(nb, nd, N) / 2 + 4 };
   }
-  return { KIND, read, count, view, pose, film };
+  return { KIND, read, count, view, put, pose, film };
 })();
 if (typeof module !== 'undefined') module.exports = Dna;
