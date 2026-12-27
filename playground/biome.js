@@ -26,11 +26,11 @@ const Biome = (() => {
       { who: 'frog', x: 8, y: 9.4, look: -2.2 }, { who: 'frog', x: -18.6, y: 6.6, look: -.6 }
     ],
     // what can be eaten here. Every biome has foods of its own. name: what the status calls it, gut: what it takes to digest it, one of them is enough, energy and water: what it gives to whoever eats it, mix: what Mother gets from it if she absorbs the creature right after that, by kinds
-    // load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home (roam.js). As much of each of the four kinds as is in one piece, in points of biomass (womb.js)
+    // load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home (roam.js). As much of each of the four kinds as is in one piece, in points of biomass (womb.js). What it is made of stands in the balance file
     // back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells. shape: which one of flora.js, wide: the size of that one, tint: its colour, falls: it falls from the leaves above. Everything else grows out of the ground
     foods: {
       berry: { ...OWN.foods.berry, name: 'berries', gut: ['sugar', 'plant'], r: .2, shape: 'fruit', wide: .27, tint: [.86, .17, .27], falls: true, mix: [.05, .05, .1, .8], scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
-      mushroom: { ...OWN.foods.mushroom, name: 'mushrooms', gut: ['plant'], load: [.4, .05, .1, .45], r: .3, shape: 'edible', wide: .43, tint: [1, 1, 1], scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
+      mushroom: { ...OWN.foods.mushroom, name: 'mushrooms', gut: ['plant'], r: .3, shape: 'edible', wide: .43, tint: [1, 1, 1], scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
     },
     // and where. The first berry is where the worm is born, so eating is learned before anything else, and another one lies just outside the circle, where only its smell can be noticed
     food: [
@@ -45,7 +45,7 @@ const Biome = (() => {
   // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there. What each number means stands in the balance file, for example needs: how fast it gets hungry and thirsty
   const LEVELS = {
     creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.' },
-    easy: { name: 'Easy', note: 'Your creatures get hungry and thirsty more slowly, hunters take longer to notice them, and they carry more food to Mother.' },
+    easy: { name: 'Easy', note: 'Your creatures cost less to grow, get hungry and thirsty more slowly, and carry more food to Mother. Hunters take longer to notice them.' },
     normal: { name: 'Normal', note: 'The game as it is meant to be.' },
     hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.' }
   };
