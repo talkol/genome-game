@@ -47,7 +47,7 @@ const Biome = (() => {
     creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.' },
     easy: { name: 'Easy', note: 'Your creatures cost less to grow, get hungry and thirsty more slowly, and carry more food to Mother. Hunters take longer to notice them.' },
     normal: { name: 'Normal', note: 'The game as it is meant to be.' },
-    hard: { name: 'Hard', note: 'Your creatures get hungry and thirsty faster, and hunters notice them sooner.' }
+    hard: { name: 'Hard', note: 'Your creatures cost a little more to grow and get hungry and thirsty faster. Hunters notice them sooner.' }
   };
   for (const id in LEVELS) { for (const [k, by] of Object.entries(Ba.levels)) LEVELS[id][k] = by[id]; LEVELS[id].free = !LEVELS[id].cost; }
 
