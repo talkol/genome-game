@@ -46,7 +46,7 @@ const Trek = (() => {
     }
     return {
       first, wild: [first], store: M.store, room: M.room, o: [M.x, M.y], turn: .35 + Math.PI / 2, look: LOOK(), reach: M.circle,
-      free: r => r.id === first.id || !!B && !!B.w.level.free, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
+      free: r => r.id === first.id || !!B && !!B.w.level.free, get redo() { return B ? B.w.level.redo : 0; }, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
       learned(a, k) { a.me = k === a.r ? free : self(a.r, k, a.f); if (B.me === a) { const { x, y, dir } = a.c; led(a, [x, y, dir]); } },
       out(a, taken) { Promise.resolve().then(sync); if (a) return led(a, [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, order: {}, tapped: null }); everyone(B); Biome.nobody(B.w, taken); },
       menu: a => Object.values(plan.foods).filter(f => Biome.able(a.c, f)).map(f => f.name), state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,

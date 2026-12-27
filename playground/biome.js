@@ -44,8 +44,8 @@ const Biome = (() => {
   const ALL = [FOREST];
   // How hard it is, chosen in the settings (settings.js). It changes how much room a mistake leaves, never the land or who lives there. What each number means stands in the balance file, for example needs: how fast it gets hungry and thirsty
   const LEVELS = {
-    creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them.' },
-    easy: { name: 'Easy', note: 'Your creatures cost less to grow, get hungry and thirsty more slowly, and carry more food to Mother. Hunters take longer to notice them.' },
+    creative: { name: 'Creative', note: 'Growing new creatures is free. They never get hungry or thirsty and carry twice as much food to Mother, but other creatures can still kill them. With high variation, almost every embryo brings something useful.' },
+    easy: { name: 'Easy', note: 'Your creatures cost less to grow, get hungry and thirsty more slowly, and carry more food to Mother. Hunters take longer to notice them. With high variation, more embryos bring something useful.' },
     normal: { name: 'Normal', note: 'The game as it is meant to be.' },
     hard: { name: 'Hard', note: 'Your creatures cost a little more to grow and get hungry and thirsty faster. Hunters notice them sooner.' }
   };

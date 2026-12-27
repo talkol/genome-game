@@ -28,11 +28,12 @@ const Breeding = (() => {
 
     const mark = s => { let a = 2166136261, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b, 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }; // stands for a genome in the lists of what was tried
     const no = k => +k.tag.replace(/\D/g, ''), next = gen => Math.max(B.seq[gen] || 0, B.kids.filter(k => k.gen === gen).length, ...B.loose.filter(k => k.gen === gen).map(no)) + 1; // a dropped creature's name is not used again, nor that of one in the library
-    // an offspring of these two, d is optional. It is not in the family yet, and until it is, the next one can have its name
-    function embryo(b, d, level) {
+    // an offspring of these two, d is optional. It is not in the family yet, and until it is, the next one can have its name. redo: how many percent of those with nothing useful are bred again (litter.js), with high variation only. With less, the player asks for smaller differences, and hardly any of them is a new ability
+    function embryo(b, d, level, redo = 0) {
       const pair = mark(b.text) + (d ? '-' + mark(d.text) : ''), no = B.turned[pair] ||= {}; if (B.last && B.last.pair === pair && B.last.key) no[B.last.key] = (no[B.last.key] || 0) + 1; // asking the same parents again turns the last embryo down
-      const mum = B.kids.find(k => k.id === b.id), gen = mum ? mum.gen + 1 : 1, tag = letter(gen) + next(gen), line = mum ? mum.line : b.name, name = `${line} ${tag}`; let r;
-      for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; }
+      const mum = B.kids.find(k => k.id === b.id), gen = mum ? mum.gen + 1 : 1, tag = letter(gen) + next(gen), line = mum ? mum.line : b.name, name = `${line} ${tag}`;
+      const draw = () => { let r; for (let i = 0; i < 4; i++) { const n = B.tries[pair] = (B.tries[pair] || 0) + 1; r = Genetics.breed({ base: b.text, donor: d ? d.text : '', variance: level, attempt: n, memory: no, name: slug(name), donorName: d ? d.name : '' }); if (!B.kids.some(k => k.base === b.id && k.text === r.text)) break; } return r; };
+      const r = Litter.best(draw, b.text, level === 'high' ? redo : 0, r => { if (r.key) no[r.key] = (no[r.key] || 0) + 1; });
       const how = `Generation ${gen}. ${d && d.id !== b.id ? `${b.name} × ${d.name}` : `Mutation of ${b.name}`}, ${LEVEL[level][0].toLowerCase()} variation.`, k = { id: '', name, tag, line, gen, base: b.id, donor: d && d.id !== b.id ? d.id : null, level, text: r.text, how, blurb: how, view: b.view, float: b.float, plain: app.plain(b) }; B.last = { pair, key: r.key }; keep(); weigh(k); return { k, spontaneous: r.spontaneous };
     }
     function join(k) { // into the family. By now its name may be taken and its parents may have been dropped
@@ -115,9 +116,9 @@ const Breeding = (() => {
   function parents([base, donor, vars, go], b, d, level, pick) {
     Picker.face($(base), b); Picker.face($(donor), d, 'None', 'Mutate on its own'); $(donor).querySelector('small').textContent = d ? 'Donor' : 'Donor, optional'; radios($(vars), LEVELS, level, pick); $(go).textContent = !b || !d || d.text === b.text ? 'Mutate' : 'Breed';
   }
-  // an offspring of b and d for the family F, with the film of how it came about. joined(k): it is in the family now, and the film begins. still(): whether anyone still waits for it. If not, it is dropped
-  async function mate(F, b, d, level, joined, still = () => true) {
-    const { k, spontaneous } = F.embryo(b, d, level); k.img = await app.snap(k); if (!still()) return null; F.join(k); joined(k); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous, names: [b.name, k.donor ? d.name : '', k.name], sum: k.sum, view: k.view }); return k;
+  // an offspring of b and d for the family F, with the film of how it came about. joined(k): it is in the family now, and the film begins. still(): whether anyone still waits for it. If not, it is dropped. redo: as in embryo
+  async function mate(F, b, d, level, joined, still = () => true, redo = 0) {
+    const { k, spontaneous } = F.embryo(b, d, level, redo); k.img = await app.snap(k); if (!still()) return null; F.join(k); joined(k); await app.birth({ base: b.text, donor: k.donor ? d.text : '', child: k.text, spontaneous, names: [b.name, k.donor ? d.name : '', k.name], sum: k.sum, view: k.view }); return k;
   }
   function see(main, go, born) { const m = $(main), y = e => e.getBoundingClientRect(); if (y($(born)).bottom > y(m).bottom) m.scrollTo({ top: m.scrollTop + y($(go)).top - y(m).top - 12, behavior: app.calm() ? 'auto' : 'smooth' }); } // the panel scrolls to the offspring, from the button on. Only the panel: it may still be on its way back up
 

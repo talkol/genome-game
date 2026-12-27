@@ -7,7 +7,7 @@ const Balance = {
   },
   // the same in every biome, with a value for each level of difficulty
   levels: {
-    damage: { creative: 0.95, easy: 0.95, normal: 0.95, hard: 1 }, // how hard animals hit in a fight
+    damage: { creative: 0.85, easy: 0.95, normal: 0.95, hard: 1 }, // how hard animals hit in a fight
     needs: { creative: 0, easy: 0.6, normal: 1, hard: 1.7 }, // how fast hunger and thirst come. At 0 only another creature can kill
     hunters: { creative: 0.6, easy: 0.6, normal: 1, hard: 1.5 }, // how fast hunters notice a creature
     cost: { creative: 0, easy: 0.81, normal: 1, hard: 1.1 }, // what growing a creature costs. At 0 it is free
@@ -15,6 +15,7 @@ const Balance = {
     prey: { creative: 40, easy: 40, normal: 40, hard: 40 }, // how many percent of what it would cost to grow a killed animal is worth to Mother
     belly: { creative: 2, easy: 1.5, normal: 1, hard: 1 }, // how much food for Mother fits into a creature
     regrow: { creative: 1, easy: 1, normal: 1, hard: 1 }, // how long food takes to grow back
+    redo: { creative: 100, easy: 67, normal: 0, hard: 0 }, // how many percent of the embryos that bring nothing useful are bred again before the player sees them (litter.js)
     again: { creative: 200, easy: 200, normal: 200, hard: 200 } // seconds until another animal lives where one was killed
   },
   // of one biome, the same on every level
