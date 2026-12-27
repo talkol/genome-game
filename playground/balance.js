@@ -23,6 +23,7 @@ const Balance = {
       circle: 8.5, // cells that her roots reach, where no hunter comes
       hunters: { frog: { sees: 7.5, leaps: 5.6 } }, // how many cells away it sees what moves, and how far it leaps
       foods: { berry: { energy: 0.5, water: 0.35, back: 100, home: 300 }, mushroom: { back: 160, home: 520 } }, // energy and water: what one gives to whoever eats it, as a part of all that fits in. back: seconds until it has grown again, home: the same within Mother's circle
+      passes: 1, // how many times as often as today its animals should pass on their traits. The game doesn't read this: it is for whoever writes their genes, and is 1 again when that is done
       many: { caterpillar: 4, snail: 3, frog: 2, berry: 11, mushroom: 11 } // how many of each there are. Where they are is up to the design of the biome
     }
   }

@@ -9,7 +9,7 @@ const Mother = (() => {
   // ---- the place she stands in. OWN is her own map, and a biome brings another one (dwell). What differs between them is in here:
   // free(r): whether a body costs nothing. reach: how far her roots reach. bodies(r), being(r, f): the body of a creature and itself on the map
   // learned(a, r): it knows how to move. r: what it has learned (learning.js), or its own record if it is one of the biome and always knew, or null if it can't. door(c): where a new one grows up, if that is not beside her
-  // out(a): a creature is out on the map now, or nobody is. menu(a): the names of what it eats there. state(a): more for its status page. page(a): its body there
+  // out(a, taken): a creature is out on the map now, or nobody is, because Mother has taken the last one in or for another reason. menu(a): the names of what it eats there. state(a): more for its status page. page(a): its body there
   // shown(a, dt): how clearly the player sees a body that lies there
   const OWN = {
     free: () => false, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
@@ -80,7 +80,7 @@ const Mother = (() => {
   function growing() {
     const c = young(), r = gene(c ? c.id : Q.grow), f = Womb.read(r.text); $('ma-plan').hidden = !!c; $('ma-child').hidden = !c;
     if (c) { Picker.face($('ma-face'), r); $('ma-face').querySelector('p').textContent = `Growing to ${metre(f.length)} and ${kilo(f.mass)}.`; progress(c); }
-    else { const q = price(r), free = at.free(r), g = W.grown, have = funds(), more = free ? [] : q.needs.map((v, i) => [Math.ceil(v - have[i] - 1e-6), Womb.KINDS[i]]).filter(m => m[0] > 0), name = g && gene(g.id).name; $('ma-first').textContent = !g ? '' : atHome() ? `She absorbs your ${name} first${Womb.yields(W) ? `, which gives back ${whole(Womb.yields(W))}` : ''}.` : `Your ${name} is out of her reach. It will be abandoned, and nothing comes back.`; $('ma-first').classList.toggle('bad', !!g && !atHome()); Picker.face($('ma-grow'), r); $('ma-body').textContent = `Will grow to ${metre(f.length)} and ${kilo(f.mass)}.`; $('ma-cost').replaceChildren(...(free ? [] : [blend(q.needs), kinds(q.needs)])); $('ma-short').textContent = !more.length ? '' : q.total > W.rules.room ? 'Her store is too small for a body like this.' : `She cannot grow it yet. She needs ${all(more.map(([n, k]) => `${whole(n)} more ${k}`))}.`; $('ma-start').textContent = `Grow it for ${free ? 'free' : whole(q.total)}`; $('ma-start').disabled = busy || more.length > 0; }
+    else { const q = price(r), free = at.free(r), g = W.grown, have = funds(), more = free ? [] : q.needs.map((v, i) => [Math.ceil(v - have[i] - 1e-6), Womb.KINDS[i]]).filter(m => m[0] > 0), name = g && gene(g.id).name; $('ma-first').textContent = !g ? '' : atHome() ? `She absorbs your ${name} first${worth() ? `, which gives back ${worth()}` : ''}.` : `Your ${name} is out of her reach. It will be abandoned, and nothing comes back.`; $('ma-first').classList.toggle('bad', !!g && !atHome()); Picker.face($('ma-grow'), r); $('ma-body').textContent = `Will grow to ${metre(f.length)} and ${kilo(f.mass)}.`; $('ma-cost').replaceChildren(...(free ? [] : [blend(q.needs), kinds(q.needs)])); $('ma-short').textContent = !more.length ? '' : q.total > W.rules.room ? 'Her store is too small for a body like this.' : `She cannot grow it yet. She needs ${all(more.map(([n, k]) => `${whole(n)} more ${k}`))}.`; $('ma-start').textContent = `Grow it for ${free ? 'free' : whole(q.total)}`; $('ma-start').disabled = busy || more.length > 0; }
   }
   function progress(c) { if (part !== 'grow') return; const paid = c.done ? W.grown : null, free = c.free || paid && !paid.paid; if (paid && !free) c = { ...c, price: paid.paid, paid: paid.paid }; bar('ma-fill', c.paid / c.price); $('ma-note').textContent = free ? 'It costs her nothing.' : `${whole(c.paid)} of ${whole(c.price)} used.`; $('ma-back').textContent = free ? 'Reabsorb' : `Reabsorb for ${whole(Womb.refund(c.paid, W.rules))}`; }
   function prey() { const r = gene(Q.prey); Picker.face($('ma-prey'), r); $('ma-worth').textContent = `${kilo(Womb.read(r.text).mass)}. Growing one would cost ${whole(price(r).total)}.`; { const L = Womb.gives(Womb.read(r.text), W.rules); $('ma-gives').replaceChildren(blend(L), kinds(L)); } $('ma-feed').textContent = `Bring it to her for ${whole(Womb.prey(Womb.read(r.text), W.rules))}`; $('ma-feed').disabled = busy; }
@@ -112,13 +112,13 @@ const Mother = (() => {
     const r = gene(id); if (Womb.grow(W, id, price(r).needs, at.free(r))) { if (X) { try { sprout(r, 0); X.flash = .6; } catch { X.kid = null; } school(); } } settle();
   }
   // a life ends. Within the reach of her roots Mother absorbs her creature, and gets back a part of what went into it. Anywhere else it can only be abandoned: its body stays there, and nothing comes back
-  const atHome = () => !X || !X.one || Math.hypot(X.one.c.x - X.o[0], X.one.c.y - X.o[1]) < at.reach, funds = () => atHome() ? Womb.after(W) : W.store; // funds: what there is for the next body
+  const atHome = () => !X || !X.one || Math.hypot(X.one.c.x - X.o[0], X.one.c.y - X.o[1]) < at.reach, funds = () => atHome() ? Womb.after(W) : W.store, worth = () => { const n = Womb.yields(W); return n < .05 ? '' : n < .5 ? 'less than 1' : whole(n); }; // funds: what there is for the next body. worth: what her creature gives back now, or nothing
   function end() {
     const { name } = gene(W.grown.id), a = X && X.one; if (atHome()) { const g = Womb.absorb(W); drop(a, () => { note(g.gained < .5 ? `Mother absorbed ${name}.` : `Mother absorbed ${name} and got ${whole(g.gained)} back.${lost(g)}`); X.flash = .5; }); } else { Womb.abandon(W); drop(a); note(`${name} was abandoned.`); } settle();
   }
   const toMap = () => { if (part) show(null); Status.shut(); };
   function parting() { // the button on the page of her creature
-    const b = act('', () => { toMap(); end(); }), [t, more] = atHome() ? ['Absorb', Womb.yields(W) ? `Gives back ${whole(Womb.yields(W))} biomass` : 'Gives nothing back'] : ['Abandon', 'Its body stays here']; b.append(el('span', { textContent: t }), el('small', { textContent: more })); return b;
+    const b = act('', () => { toMap(); end(); }), [t, more] = atHome() ? ['Absorb', worth() ? `Gives back ${worth()} biomass` : 'Gives nothing back'] : ['Abandon', 'Its body stays here']; b.append(el('span', { textContent: t }), el('small', { textContent: more })); return b;
   }
   function undo() { // takes back the one that still grows
     const c = young(), a = X && X.kid, g = c && Womb.absorb(W); if (!g) return; toMap(); if (a) { X.kid = null; melt(a, true); } note(g.gained < .5 ? `She took ${gene(c.id).name} back.` : `She took ${whole(g.gained)} back from ${gene(c.id).name}.${lost(g)}`); settle();
@@ -133,7 +133,7 @@ const Mother = (() => {
   // ---- the stage. X.o is where she stands on it, X.turn the way she is turned. Her own is the map of the Senses item (prowl.js, roam.js) with her in its middle, and the one creature she has grown, which the player leads
   const BIG = 2.5 /* how large her body is on the map */, HOME = 1.8 /* the part of it that nobody walks through, to each side */, BED = 3 /* the loose earth around her */, BEAN = 3 / 24 /* the stage of growth (body.js) up to which a body is a smooth bean */, HATCH = .35 /* the part of the growing that happens in her chamber */, REACH = 8.5 /* as far as her roots reach. They are those of a biome (threads in flora.js), and where they end is seen, so nothing else marks it */, N = 24, map = () => Prowl.map, TURN = -1.02 + Math.PI / 2, FRONT = TURN + Math.PI; // she is turned towards the camera. FRONT: the way her chamber opens
   const style = L => [L.blend, L.flow, L.pose, L.xray > .01].join(), about = (way, d) => [Math.cos(way) * d, Math.sin(way) * d];
-  const scene = (o, turn, m) => ({ o, turn, mum: m, one: null, kid: null, fallen: [] /* the bodies of her creatures */, going: [], motes: [], dust: [], gift: 0, flash: 0, heat: .3, time: 0, mood: moods() }), apart = (x, c) => [c.x - x.o[0], c.y - x.o[1]]; // apart: where something is, as seen from her
+  const scene = (o, turn, m) => ({ o, turn, mum: m, one: null, kid: null, fallen: [] /* the bodies of her creatures */, going: [], motes: [], dust: [], gift: 0, flash: 0, light: 'food' /* what lights her up, see LIGHT */, heat: .3, time: 0, mood: moods() }), apart = (x, c) => [c.x - x.o[0], c.y - x.o[1]]; // apart: where something is, as seen from her
   const spot = (way, c) => about(way, HOME / Math.max(Math.abs(Math.cos(way)), Math.abs(Math.sin(way))) + .5 * c.size + .8), DOOR = FRONT - .55, FEAST = FRONT + .95; // places right beside her: where a bean comes to rest and grows up, and where prey comes down
   function actor(r) {
     const f = Womb.read(r.text), c = at.being(r, f), set = at.bodies(r); set.get(0); const a = Object.assign(map().actor(c, set, 0), { r, f, T: 1, out: 1, shut: 0, gone: -1, way: null, knows: false }); dress(a); return a;
@@ -165,7 +165,7 @@ const Mother = (() => {
   const sprig = (a, L, t, inside, k, turn, c, p, q = 0) => { const T = a.T, young = T < .999; put(a, a.rig.pose(t + a.c.seed, L.motion, null, young ? { T } : undefined), young ? 3840 : 12 * a.n, turn, k, c, p, 1, q); return { slot: loaded(a), bones: a.bones, within: inside, young: young ? Body.tender(L, T) : null, bean: young ? bean(a, k) : null }; };
   // the creature that is out on the map, or nobody
   const skill = a => a.r.moves ? a.r /* those of the biome know theirs already */ : Learning.get(a.r.text);
-  function out(a) { X.one = a; const k = a && !a.knows && skill(a); if (k) { a.knows = true; at.learned(a, k); } at.out(a); school(); }
+  function out(a, taken = false) { X.one = a; const k = a && !a.knows && skill(a); if (k) { a.knows = true; at.learned(a, k); } at.out(a, taken); school(); }
   function perish() { // her creature has died out on the land. Nothing comes back, and nobody is out until the player grows the next one
     const a = X.one; if (!a) return; Womb.abandon(W); leaves(a); free(a); settle();
   }
@@ -182,18 +182,19 @@ const Mother = (() => {
   function slain(r, c, food) {
     const a = actor(r), news = !gene(r.id); if (news) wild.push(native(r)); Object.assign(a.c, { x: c.x, y: c.y, dir: Roam.head(c), alt: 0 }); a.turn = heading(a); try { lay(a, .01 * a.f.length); } catch { return free(a); } a.t = a.limp.seconds; a.food = food; a.dry = .5; /* as pale as in the scene of its death, see battle.js */ X.fallen.push(a); return news ? a : null;
   }
-  function leaves(a) { if (a.c.meal && !a.c.meal.had) a.c.meal.food.left = 1; if (X.one === a) out(null); if (X.task && X.task.for === a) { X.task.stop(); X.task = null; } }
+  function leaves(a, taken) { if (a.c.meal && !a.c.meal.had) a.c.meal.food.left = 1; if (X.one === a) out(null, taken); if (X.task && X.task.for === a) { X.task.stop(); X.task = null; } }
   function drop(a, eat) { // it goes limp where it is. eat: Mother absorbs the body, and this is what happens then. Without it the body stays there
-    if (!a) return; leaves(a); a.turn = heading(a); a.eat = eat; if (eat && app.calm()) { eat(); return free(a); } if (!eat) { P.left.push({ id: a.r.id, at: [a.c.x, a.c.y, a.turn] }); if (P.left.length > LEFT) P.left.shift(); }
+    if (!a) return; leaves(a, !!eat); a.turn = heading(a); a.eat = eat; if (eat && app.calm()) { eat(); return free(a); } if (!eat) { P.left.push({ id: a.r.id, at: [a.c.x, a.c.y, a.turn] }); if (P.left.length > LEFT) P.left.shift(); }
     try { lay(a, a.c.alt / a.k + .01 * a.f.length, a.now); } catch { if (eat) eat(); return free(a); } a.rich = !!eat; if (app.calm()) a.t = a.limp.seconds; X.fallen.push(a); const L = X.fallen.filter(a => !a.rich && !a.sinks && !a.food); if (L.length > LEFT) L[0].sinks = true;
   }
   function melt(a, rich) { if (!a) return; leaves(a); if (app.calm()) free(a); else { a.gone = 0; a.rich = !!rich; X.going.push(a); } school(); } // it shrinks back the way it grew. rich: she gets something out of it
 
   // the grains of biomass: { a: from, b: to, t, life, up: how high they rise, r }
-  const glow = (() => { let c; return () => { if (c) return c; c = el('canvas', { width: 64, height: 64 }); const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(255,246,214,1)'); f.addColorStop(.22, 'rgba(255,205,110,.95)'); f.addColorStop(.5, 'rgba(246,150,40,.38)'); f.addColorStop(1, 'rgba(240,130,20,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; }; })();
+  const LIGHT = { food: ['255,246,214', '255,210,114', '255,176,64', '246,140,30'], gene: ['248,238,255', '204,150,255', '158,88,246', '118,44,226'] }; // the colour of a light says what it stands for: yellow is food and biomass, purple is genetic material. Each from the middle outwards
+  const glows = {}, glow = k => { if (glows[k]) return glows[k]; const c = glows[k] = el('canvas', { width: 64, height: 64 }), g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); [[0, 1], [.22, .95], [.5, .38], [1, 0]].forEach(([at, a], i) => f.addColorStop(at, `rgba(${LIGHT[k][i]},${a})`)); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; };
   const rnd = (a, b) => a + Math.random() * (b - a), near = (p, r) => p.map(v => v + rnd(-r, r)), foot = () => { const L = X.mum.tips; return world(X.mum, X.mum.rig.tip(...L[Math.floor(Math.random() * L.length)])); };
-  function shine(G, o, px, heat, flash) { const s = px * (1.7 + .9 * flash), k = Math.min(1, heat + .6 * flash), f = G.createRadialGradient(o[0], o[1], 0, o[0], o[1], s); f.addColorStop(0, `rgba(255,214,120,${(.5 * k).toFixed(3)})`); f.addColorStop(.5, `rgba(255,176,64,${(.3 * k).toFixed(3)})`); f.addColorStop(1, 'rgba(255,150,40,0)'); G.fillStyle = f; G.fillRect(o[0] - s, o[1] - s, 2 * s, 2 * s); } // the light in her chamber. px: how large the chamber is on the screen
-  const grain = (a, b, life, up, size = 1) => { if (!app.calm() && X.motes.length < 220) X.motes.push({ a, b, t: 0, life, up, r: size * rnd(.08, .17), w: rnd(0, TAU) }); };
+  function shine(G, o, px, heat, flash, k = 'food') { const s = px * (1.7 + .9 * flash), a = Math.min(1, heat + .6 * flash), f = G.createRadialGradient(o[0], o[1], 0, o[0], o[1], s); f.addColorStop(0, `rgba(${LIGHT[k][1]},${(.5 * a).toFixed(3)})`); f.addColorStop(.5, `rgba(${LIGHT[k][2]},${(.3 * a).toFixed(3)})`); f.addColorStop(1, `rgba(${LIGHT[k][3]},0)`); G.fillStyle = f; G.fillRect(o[0] - s, o[1] - s, 2 * s, 2 * s); } // the light in her chamber. px: how large the chamber is on the screen
+  const grain = (a, b, life, up, size = 1, k = 'food') => { if (!app.calm() && X.motes.length < 220) X.motes.push({ a, b, k, t: 0, life, up, r: size * rnd(.08, .17), w: rnd(0, TAU) }); };
 
   // her moods: where each of her movements is heading (bloom.js). They follow like springs, so her leaves swing a little past the mark when she throws them open
   const spring = (q, to, dt, hard = 60, slow = 9) => { if (app.calm()) { q.x = to; q.v = 0; return; } for (let n = Math.ceil(dt / .02), h = dt / n; n > 0; n--) { q.v += ((to - q.x) * hard - q.v * slow) * h; q.x += q.v * h; } };
@@ -282,9 +283,9 @@ const Mother = (() => {
   }
   // over the picture: the light in her chamber, dust, and the grains. pr: where a place is on the screen, cell: how large one is there, idle: how bright her chamber is while nothing grows in it
   function shimmer(G, dt, pr, cell, dark, idle) {
-    const x = X, m = x.mum, o = pr(m.heart), px = m.wide * cell, t = x.time; x.orb = [o[0], o[1], px]; x.heat = lerp(x.heat, x.glows || idle, 1 - Math.exp(-dt * 3)); if (x.heat + x.flash > .02) shine(G, o, px, x.heat, x.flash);
+    const x = X, m = x.mum, o = pr(m.heart), px = m.wide * cell, t = x.time; x.orb = [o[0], o[1], px]; x.heat = lerp(x.heat, x.glows || idle, 1 - Math.exp(-dt * 3)); if (x.heat + x.flash > .02) shine(G, o, px, x.heat, x.flash, x.light);
     for (const q of x.dust) { q.t += dt / .7; const z = pr(q.p), d = cell * (.1 + .3 * q.t); G.globalAlpha = .3 * Math.max(0, 1 - q.t); G.fillStyle = dark ? '#c9b8a4' : '#8f7863'; G.beginPath(); G.ellipse(z[0], z[1] - .1 * d, d, .6 * d, 0, 0, TAU); G.fill(); } G.globalAlpha = 1; x.dust = x.dust.filter(q => q.t < 1);
-    for (const q of x.motes) { q.t += dt; const u = q.t / q.life; if (u >= 1) continue; const y = u * u * (3 - 2 * u), p = q.a.map((v, i) => lerp(v, q.b[i], y)); p[2] += q.up * Math.sin(Math.PI * u); p[1] += .2 * Math.sin(q.w + u * 5) * Math.sin(Math.PI * u); const z = pr(p), d = Math.max(3, q.r * cell) * (1 + .3 * Math.sin(q.w + t * 6)); G.globalAlpha = Math.min(1, 6 * u, 5 * (1 - u)); G.drawImage(glow(), z[0] - 2 * d, z[1] - 2 * d, 4 * d, 4 * d); } G.globalAlpha = 1; x.motes = x.motes.filter(q => q.t < q.life);
+    for (const q of x.motes) { q.t += dt; const u = q.t / q.life; if (u >= 1) continue; const y = u * u * (3 - 2 * u), p = q.a.map((v, i) => lerp(v, q.b[i], y)); p[2] += q.up * Math.sin(Math.PI * u); p[1] += .2 * Math.sin(q.w + u * 5) * Math.sin(Math.PI * u); const z = pr(p), d = Math.max(3, q.r * cell) * (1 + .3 * Math.sin(q.w + t * 6)); G.globalAlpha = Math.min(1, 6 * u, 5 * (1 - u)); G.drawImage(glow(q.k), z[0] - 2 * d, z[1] - 2 * d, 4 * d, 4 * d); } G.globalAlpha = 1; x.motes = x.motes.filter(q => q.t < q.life);
   }
 
   function frame(dt) {
@@ -355,14 +356,14 @@ const Mother = (() => {
   function dwell(p) { turn++; Object.assign(OWN, { W, P }); at = p; W = Womb.start({ rules: { ...Womb.plain(), room: p.room }, store: p.store }); P = blank(); stock(p.wild); X = { ...scene(p.o, p.turn, mum(p.look)), heat: 0 }; return X; }
   function depart() { if (at === OWN) return; turn++; if (part) show(null); const x = X; if (x.task) x.task.stop(); X = kin = null; Q = {}; for (const a of [x.mum, x.face, x.kid, x.one, ...x.fallen, ...x.going]) free(a); at = OWN; ({ W, P } = OWN); }
 
-  return { BIG, native, dwell, raise, perish, slain, depart, tend, ripen, depict, shimmer, grain, stream, given, learnt, lines, whom,
+  return { BIG, LIGHT, native, dwell, raise, perish, slain, depart, tend, ripen, depict, shimmer, grain, stream, given, learnt, lines, whom,
     greet, halt() { if (!X) turn++; app.host(null); lift(); } /* her panel is closed, maybe before the map has opened */, state, get store() { return W; }, get scene() { return X; }, get host() { return E; }, get busy() { return busy; }, get part() { return part; }, get kin() { return kin; }, get picks() { return Q; }, status,
     init(a, kept) {
       app = a; load(kept); addEventListener('pagehide', () => { if (X) write(); }); for (const k in WHICH) $('ma-' + k).onclick = () => pick(k); for (const b of tools()) b.onclick = () => show(part === b.dataset.k ? null : b.dataset.k);
       $('ma-x').onclick = () => show(null); $('mu-go').onclick = open; $('mg-back').onclick = back; menu = Picker.make('mp', 'ma-main', 'the dialog', fill); $('ma-find').oninput = genome; $('ma-go').onclick = breed; $('ma-start').onclick = grow; $('ma-back').onclick = undo; $('ma-feed').onclick = feed; calm = sure($('ma-over'), () => 'Clear her store and her creature?', over); $('ma-plain').onclick = () => { for (const k of Womb.KEYS) Womb.change(W, k, Womb.plain()[k]); settle(); };
       turnTab = tabs(TABS.map(k => [k, $('mt-' + k), $('ma-' + k)]), tab);
       addEventListener('keydown', e => { if (e.key !== 'Escape' || !X || busy || !part || $('drop-ask').open) return; if (page === 'ma-main') show(null); else if (page === 'mp') menu.shut(); else back(); }); // the rest is in walk.js
-      Sheet.attach($('mother'), [...$('mother').querySelectorAll('.head,#ma-tabs,.picker>.sub')], { when: () => phone.matches, top: () => $(Status.on ? 'ms-x' : 'pw-leave').getBoundingClientRect().bottom + 8, body: () => page === 'mp' ? null : $(page === 'mg' ? 'mg-in' : 'ma-main') });
+      Sheet.attach($('mother'), [...$('mother').querySelectorAll('.head,#ma-tabs,.picker>.sub')], { when: () => phone.matches, top: () => $(Status.on ? 'ms-x' : 'pw-leave').getBoundingClientRect().bottom + 8 });
     }
   };
 })();

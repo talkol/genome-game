@@ -8,7 +8,7 @@ const Trek = (() => {
 
   // how the forest floor looks: the ink line and flat colours of the concept sheet, dim and green in the shade, gold in the sun
   const LOOK = () => ({ ...Looks.base, ink: .92, inkWidth: .5, creases: .5, inkColour: .5, wobble: .4, detailInk: .7, bands: 3, soft: .2, shadow: 1, ao: 0, rim: .16, rimCol: hex('#e9f5dc'), sss: .4, mute: .45, sat: .98, bright: 1.05, ground: 1, pebbles: 0, earth: 0, grass: 0, blades: 0, neon: 0, bg: 0, paper: .4, bloom: .3, vignette: .3, lightAngle: -72, lightHeight: 50, light: hex('#fffaf0'), shTint: hex('#6f7f8c'), inkCol: hex('#2b231f'), bgA: hex('#8f9c88'), bgB: hex('#8f9c88'), groundCol: hex('#6b5a48'), motion: app.calm() ? 0 : 1 });
-  const AIR = { sun: [1.52, 1.34, .98], shade: [.66, .78, .75], mist: [.50, .585, .54], glow: [.62, .36, .12] };
+  const AIR = { sun: [1.52, 1.34, .98], shade: [.66, .78, .75], mist: [.50, .585, .54], glow: [.62, .36, .12], gene: [.36, .17, .6] /* the light of genetic material, in a scene */ };
 
   // ---- the panel
   const tell = teller('#bm-msg');
@@ -42,13 +42,13 @@ const Trek = (() => {
     // who it is on this land. k: what it has learned, or nothing if it can't move
     const self = (r, k, f = Womb.read(r.text)) => { const { scent, leak } = senses(r); return { id: r.id, name: r.name, text: r.text, mass: f.mass, length: f.length, moves: k ? Roam.gaits(k) : [], quiet: k ? Roam.quiet(k) : null, eat: k ? k.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0] : null, fly: null, odds: 0, scent, zap: false, leak }; };
     function led(a, p) { // the player leads it from now on. p: where it is and which way it goes
-      const b = B, { tall } = a.c; Biome.lead(b.w, a.me || self(a.r), senses(a.r).senses, p, Mother.store.grown.belly); const c = a.c = b.w.me; c.tall = tall; a.k = c.size / c.length; a.eats = Roam.table(c.eat, a.body, a.k, c.size); c.mouth = a.eats.at; a.els = a.body.els; a.seen = 1; Object.assign(b, { me: a, r: a.r, page: null, dry: 0, order: {}, tapped: null }); everyone(b);
+      const b = B, { tall } = a.c; Biome.lead(b.w, a.me || self(a.r), senses(a.r).senses, p, Mother.store.grown.belly, Mother.store.grown.gut); const c = a.c = b.w.me; c.tall = tall; a.k = c.size / c.length; a.eats = Roam.table(c.eat, a.body, a.k, c.size); c.mouth = a.eats.at; a.els = a.body.els; a.seen = 1; Object.assign(b, { me: a, r: a.r, page: null, dry: 0, order: {}, tapped: null }); everyone(b);
     }
     return {
       first, wild: [first], store: M.store, room: M.room, o: [M.x, M.y], turn: .35 + Math.PI / 2, look: LOOK(), reach: M.circle,
       free: r => r.id === first.id || !!B && !!B.w.level.free, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
       learned(a, k) { a.me = k === a.r ? free : self(a.r, k, a.f); if (B.me === a) { const { x, y, dir } = a.c; led(a, [x, y, dir]); } },
-      out(a) { Promise.resolve().then(sync); if (a) return led(a, [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, order: {}, tapped: null }); everyone(B); Biome.nobody(B.w); },
+      out(a, taken) { Promise.resolve().then(sync); if (a) return led(a, [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, order: {}, tapped: null }); everyone(B); Biome.nobody(B.w, taken); },
       menu: a => Object.values(plan.foods).filter(f => Biome.able(a.c, f)).map(f => f.name), state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,
       shown(a, dt) { const to = B.mode === 'world' || a.rich /* Mother has it */ || a.t < 3.4 ? 1 : Biome.spied(B.w, a.c); return a.clear = dt && a.clear !== undefined ? a.clear + (to - a.clear) * (1 - Math.exp(-dt * 3)) : to; }
     };
@@ -102,8 +102,8 @@ const Trek = (() => {
   async function clash(b) { // side 0 of the battle is the player's creature, side 1 the animal
     b.clash = true; b.order = {}; const { w, me } = b, { by, on, free } = w.met, mine = by === w.me, o = mine ? on : by, R = [me.r, folk[o.who]], K = await Promise.all(R.map(r => lore(b, r.text))); if (B !== b || b.me !== me) return;
     if (K.includes(null)) { b.clash = false; Biome.settle(w); return; } // one of them could not learn anything, so nothing comes of it
-    const hits = w.level.damage, slain = Fight.foregone(Fight.odds(...K, 'land', undefined, hits)), map = Walk.host(); app.veil(420, map.paint);
-    Battle.enter({ R, known: K, hits, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); aftermath(b, o, end || { winner: null }); } });
+    const rules = () => ({ who: [Settings.fights, 'computer'], hits: w.level.damage }), slain = Fight.foregone(Fight.odds(...K, 'land', undefined, w.level.damage)), map = Walk.host(); app.veil(420, map.paint);
+    Battle.enter({ R, known: K, ...rules(), first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', settings: o => Settings.open(() => { tune(b); Battle.suit(rules()); }, { ...o, ui: map.ui, lost: map.lost }), done(end) { Battle.end(); map.back(); aftermath(b, o, end || { winner: null }); } });
   }
   async function aftermath(b, o, { winner: won, fled }) { // won: 0 the creature, 1 the animal, -1 neither of them, null: nobody has fallen. fled: 0 if the creature has got away
     const { w } = b, r = folk[o.who]; if (fled === 0) Biome.flee(w, o); else if (won === 0 || won === -1) {
@@ -165,7 +165,7 @@ const Trek = (() => {
     const f = new Float32Array(32); b.rip.forEach((r, i) => f.set([r.x, r.y, .1 + .75 * r.t, r.a * (1 - r.t / 2.6) ** 1.5], 4 * i)); return { f, n: b.rip.length };
   }
 
-  const ground = (b, rings, push, open, own) => { const { w } = b, [a, k] = fields(b), M = plan.mother, x = Mother.scene; return { half: w.land.half, know: w.half, a, b: k, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow: AIR.glow.map(v => v * (1 + .12 * x.mood.hit + 1.1 * Math.max(b.gift, x.flash) + .6 * (x.glows || 0) + .35 * Womb.sum(Mother.store.store) / plan.mother.room)), lamp: [M.x, M.y, 2.2, 6.4], mum: [M.x, M.y, M.circle, M.foot], rings, push, open, calm: app.calm(), ...(own && { sun: AIR.sun.map(v => v * (1 - own.dim)), shade: AIR.shade.map(v => v * (1 - own.dim)), lamp: own.lamp, glow: AIR.glow.map(v => v * own.glow) }) }; }; // the land for the renderer. own: another light, for a scene
+  const ground = (b, rings, push, open, own) => { const { w } = b, [a, k] = fields(b), M = plan.mother, x = Mother.scene; return { half: w.land.half, know: w.half, a, b: k, sun: AIR.sun, shade: AIR.shade, mist: AIR.mist, glow: AIR.glow.map(v => v * (1 + .12 * x.mood.hit + 1.1 * Math.max(b.gift, x.flash) + .6 * (x.glows || 0) + .35 * Womb.sum(Mother.store.store) / plan.mother.room)), lamp: [M.x, M.y, 2.2, 6.4], mum: [M.x, M.y, M.circle, M.foot], rings, push, open, calm: app.calm(), ...(own && { sun: AIR.sun.map(v => v * (1 - own.dim)), shade: AIR.shade.map(v => v * (1 - own.dim)), lamp: own.lamp, glow: AIR.glow.map((v, i) => lerp(v, AIR.gene[i], own.purple) * own.glow) }) }; }; // the land for the renderer. own: another light, for a scene
 
   function paint(dt, now) {
     const b = B, w = b.w, me = w.me, m = map(), f = 1 - Math.exp(-dt * 5), M = plan.mother, home = [M.x, M.y - .6], [who, much] = Mother.whom(); [who && who.x, who && who.y].forEach((v, i) => { b.at[i] += (lerp(home[i], v, much) - b.at[i]) * f; }); const at = [b.at[0], b.at[1], 0], ray = b.ray = m.sight(at), { W, H, back, far, sp, u, spot } = ray, L = m.land({ ...b.L, inkWidth: b.L.inkWidth / .62 }, true), senses = b.mode === 'senses'; b.open = clamp(b.open + (senses ? -dt : dt) / .5, 0, 1); if (!dt) b.open = senses ? 0 : 1;

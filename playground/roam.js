@@ -58,15 +58,18 @@ const Roam = (() => {
     for (const s of [-.35, 0, .35]) for (const z of [.2, .85]) { const q = [c.x + Math.cos(t) * s * c.size, c.y + Math.sin(t) * s * c.size, c.alt + z * tall(c)]; if (near.every(b => enters(E, q, [[b.x, b.x + b.n], [b.y, b.y + b.n], [0, b.n]]) === null)) n++; } return n / 6;
   }
 
-  // how a creature gets about: it walks if it can breathe on land, and otherwise swims. First the easiest way, which is its walk, then the fastest, if that is another one: its run. result: what Motor.learn returned
-  function gaits({ body, moves }) {
+  // the ways in which a creature gets about: on foot if it can breathe on land, and otherwise it swims. First the easiest, then the fastest, if that is another one. result: what Motor.learn returned
+  function ways({ body, moves }) {
     const fish = body.gills && !body.lungs, all = moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0), of = k => {
       const M = all.filter(m => m.params[k]); if (!M.length) return null; const fast = M.reduce((a, b) => b.params.speed > a.params.speed ? b : a), easy = M.filter(m => m.params.speed >= .08 * fast.params.speed).sort((a, b) => a.params.energy - b.params.energy || b.params.speed - a.params.speed)[0]; return fast.params.speed > 1.25 * easy.params.speed ? [easy, fast] : [easy];
     }; return ((fish ? ['water', 'land'] : ['land', 'water']).map(of).find(Boolean) || []).map(plain);
   }
+  // and with them its walk and its run. Whoever knows no easier way than its fastest walks with that one too, only slower. One that merely crawls, like a snail, has a single pace. CRAWL: as a share of the speed that goes with its length
+  const CRAWL = .03, SLOWER = .3;
+  function gaits(learned) { const L = ways(learned), [m] = L; return L.length !== 1 || m.speed < CRAWL * Math.sqrt(9.81 * learned.body.length) ? L : [{ ...m, speed: SLOWER * m.speed }, m]; }
   const plain = m => ({ name: m.name, speed: m.params.speed, loud: m.params.loud, shake: m.params.shake, clip: m.clip });
   // and how it goes when nobody should notice, if it knows a way that is quieter than its walk. It is slower as well
-  function quiet(learned) { const [walk] = gaits(learned); if (!walk) return null; const m = learned.moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0 && m.clip.place === walk.clip.place && m.params.speed < walk.speed && m.params.loud < walk.loud).sort((a, b) => a.params.loud - b.params.loud)[0]; return m ? plain(m) : null; }
+  function quiet(learned) { const [walk] = ways(learned); if (!walk) return null; const m = learned.moves.filter(m => m.kind === 'move' && m.clip.loop && !m.params.climb && !(m.params.sink > 0) && m.params.speed > 0 && m.clip.place === walk.clip.place && m.params.speed < walk.speed && m.params.loud < walk.loud).sort((a, b) => a.params.loud - b.params.loud)[0]; return m ? plain(m) : null; }
   // and how it flies, if it can: the way that gets it furthest. range: metres until it has to land, rest: seconds until it can do that again
   function wings({ moves }) { const m = moves.filter(m => m.kind === 'move' && m.params.range > 0).sort((a, b) => b.params.range - a.params.range)[0]; return m ? { ...plain(m), range: m.params.range, rest: m.params.rest } : null; }
 
@@ -123,13 +126,14 @@ const Roam = (() => {
   }
   function rise(c) { const m = c.meal; if (!m) return; if (!m.had) m.food.left = 1; c.meal = c.act = null; c.w = .3; c.clock = 0; c.dir = near(c.dir + m.off); } // it gets up, maybe before the end. What it has not swallowed stays there
 
-  // ---- carrying food to Mother, by the same rules on every map, whatever grows there. Every gut has room for one piece, and a second stomach for more. The pieces stay whole: they need not be digested, only carried. The fuller the belly, the slower the creature. Beside her, Mother takes one piece after another
+  // ---- carrying food to Mother, by the same rules on every map, whatever grows there. Every gut has room for one piece, and a second stomach for more. The pieces stay whole: they need not be digested, only carried. The fuller the belly, the slower the creature. Near her, Mother takes one piece after another
   // c.bag: the pieces in its belly, each as the four kinds of food it is made of (womb.js). c.sack: how many it holds, c.room: the same after what the level of difficulty makes of it (much), but never less than what is in it already. gap: how far the creature is from her body
   const sack = (kg, mass) => kg ? clamp(Math.round(20 * kg / mass), 2, 6) : 1, full = c => c.bag.length / c.room; // kg: how much its second stomach holds, 0 without one, as it says in motor.js
   function fits(c, much = c.much) { c.much = much; c.room = Math.max(Math.round(c.sack * much), c.bag.length); }
   function pack(c, kg, bag) { Object.assign(c, { sack: sack(kg, c.mass), bag, usual: c.quick, giving: 0 }); fits(c, 1); } // for whoever is led from now on
+  const TAKES = 4.3; // so many cells from her body Mother takes food from her creature: about three quarters of the way to where her roots end. A large one gives it from further away
   function haul(c, gap, dt) { // a moment of it. Returns the piece that she takes, if she takes one now
-    let took = null; if (c.bag.length && !c.flight && gap < Math.max(2.4, .7 * c.size + .8)) { if ((c.giving += dt) > .9) { c.giving = 0; took = c.bag.shift(); fits(c); } } else c.giving = 0; c.quick = c.usual * (1 - .22 * full(c)); return took;
+    let took = null; if (c.bag.length && !c.flight && gap < Math.max(TAKES, .7 * c.size + .8)) { if ((c.giving += dt) > .9) { c.giving = 0; took = c.bag.shift(); fits(c); } } else c.giving = 0; c.quick = c.usual * (1 - .22 * full(c)); return took;
   }
   function towards(w, c, goal) { // one of the others flies as far as it can on its way, and rests there
     const d = Math.hypot(goal[0] - c.x, goal[1] - c.y), k = Math.min(1, .95 * far(c) / d), p = reach(w, c, [c.x + (goal[0] - c.x) * k, c.y + (goal[1] - c.y) * k]); return crossing(w, c, p) && p;

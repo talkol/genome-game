@@ -25,11 +25,11 @@ const Biome = (() => {
       { who: 'snail', x: -7, y: 12.6, roam: 4 }, { who: 'snail', x: 11, y: 6, roam: 3 }, { who: 'snail', x: -7.4, y: -17.6, roam: 3.4 },
       { who: 'frog', x: 8, y: 9.4, look: -2.2 }, { who: 'frog', x: -18.6, y: 6.6, look: -.6 }
     ],
-    // what can be eaten here. Every biome has foods of its own. name: what the status calls it, gut: what it takes to digest it, one of them is enough, energy and water: what it gives to whoever eats it
+    // what can be eaten here. Every biome has foods of its own. name: what the status calls it, gut: what it takes to digest it, one of them is enough, energy and water: what it gives to whoever eats it, mix: what Mother gets from it if she absorbs the creature right after that, by kinds
     // load: it is of no use to a small creature, but Mother can grow bodies with it, so it is carried home (roam.js). As much of each of the four kinds as is in one piece, in points of biomass (womb.js)
     // back: seconds until there is more of it, and home: the same inside Mother's circle, where it is safe, so that living off her garden does not pay. r: its size in cells. shape: which one of flora.js, wide: the size of that one, tint: its colour, falls: it falls from the leaves above. Everything else grows out of the ground
     foods: {
-      berry: { ...OWN.foods.berry, name: 'berries', gut: ['sugar', 'plant'], r: .2, shape: 'fruit', wide: .27, tint: [.86, .17, .27], falls: true, scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
+      berry: { ...OWN.foods.berry, name: 'berries', gut: ['sugar', 'plant'], r: .2, shape: 'fruit', wide: .27, tint: [.86, .17, .27], falls: true, mix: [.05, .05, .1, .8], scent: { food: true, meat: false, hue: 48, strength: 1.3 } },
       mushroom: { ...OWN.foods.mushroom, name: 'mushrooms', gut: ['plant'], load: [.4, .05, .1, .45], r: .3, shape: 'edible', wide: .43, tint: [1, 1, 1], scent: { food: true, meat: false, hue: 66, strength: 1.3 } }
     },
     // and where. The first berry is where the worm is born, so eating is learned before anything else, and another one lies just outside the circle, where only its smell can be noticed
@@ -143,10 +143,10 @@ const Biome = (() => {
   function leak(dev) { let a = 0, s = 0; for (const e of dev.els) { const k = Math.max(1e-9, e.L * (e.w[1] + e.w[2])), sk = dev.skins[e.S.skin] || {}, hard = sk.cover && sk.cover !== 'bare' ? .4 : 1; a += k; s += k * hard * (sk.perm ?? .3); } return clamp(1.25 * s / (a || 1), .08, 1); }
 
   const being = (w, a) => { const d = Ro.drawn(a.length), size = Math.min(w.plan.most, w.scale * d); return Object.assign(Ro.being({ ...a, size, quick: size / d }, w.rnd), { leak: a.leak ?? 1 }); }; // a creature of roam.js, as large as it is drawn here
-  // the creature that is led from now on. It comes to life in front of Mother, or where p says: [x, y, the way it goes]. bag: what it carries (roam.js)
-  function lead(w, me, senses, p, bag = []) {
+  // the creature that is led from now on. It comes to life in front of Mother, or where p says: [x, y, the way it goes]. bag: what it carries (roam.js), gut: what it has eaten for itself and not used up yet, by kinds
+  function lead(w, me, senses, p, bag = [], gut = [0, 0, 0, 0]) {
     const nose = senses.chemo; w.senses = nose ? { ...senses, chemo: { ...nose, reach: nose.reach * w.plan.smell } } : senses; const c = w.me = Object.assign(being(w, me), { lead: true, dir: 0 }), e = c.eat; [c.x, c.y] = p ? closest(w.land, p, .4) : birth(w); c.dir = p ? p[2] : facing(w);
-    Ro.pack(c, e && e.belly, bag); level(w); c.uses = e ? Math.min(1, .3 + .03 * (e.sugar || 0)) : 0 /* how much of the sugar it gets out of a berry */; c.mouth = [.55 * c.size, 0]; c.mind = MINDS.feed; w.fasts = !w.food.some(f => f.energy && able(c, f)); fresh(w); return w;
+    Ro.pack(c, e && e.belly, bag); c.gut = gut; level(w); c.uses = e ? Math.min(1, .3 + .03 * (e.sugar || 0)) : 0 /* how much of the sugar it gets out of a berry */; c.mouth = [.55 * c.size, 0]; c.mind = MINDS.feed; w.fasts = !w.food.some(f => f.energy && able(c, f)); fresh(w); return w;
   }
   function start(plan, me, senses, group, rnd = Math.random, land = ground(plan)) { // me and group: as in roam.js. group: { who: creature }
     const K = plan.scale, M = plan.mother, w = { t: 0, rnd, senses, scale: K, half: plan.half, plan, land, rules: LAND, me: null, wild: [], puffs: [], sounds: [], jolts: [], blocks: [], full: new Uint8Array(4 * Ro.HALF * Ro.HALF), still: 1, water: 1, over: null, said: {}, know: 2 * plan.half * KNOW };
@@ -159,9 +159,9 @@ const Biome = (() => {
   const lost = (w, why) => { if (!w.over && w.level.needs) w.over = { why, t: w.t }; }; // the led creature has dried out or starved. Who falls in a fight is lost there (trek.js)
   const birth = w => { const M = w.plan.mother; return closest(w.land, [M.x + 1.7, M.y - M.foot - 2], .4); }; // where the free creature starts: in front of Mother
   const facing = w => Math.atan2(w.plan.food[0].y - w.me.y, w.plan.food[0].x - w.me.x) - .35; // it looks towards the first berry
-  const fresh = w => { w.water = 1; w.energy = w.fasts || !w.level.needs ? 1 : w.plan.young; w.me.meal = w.me.full = w.me.sent = null; Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry */ w.over = null; w.puffs = w.puffs.filter(p => !p.by.lead); }; // a life begins
-  // nobody is out: the last one has died, or has been absorbed or abandoned, and the next one is not grown yet. Mother still sees what is around her
-  const NONE = 'nobody', nobody = w => { w.over = { why: NONE, t: w.t }; w.senses = {}; w.me.bag = []; w.me.v = 0; w.me.goal = w.me.path = w.me.meal = w.me.act = null; w.puffs = w.puffs.filter(p => !p.by.lead); return w; }, empty = w => !!w.over && w.over.why === NONE;
+  const fresh = w => { w.water = 1; w.energy = w.fasts || !w.level.needs ? 1 : w.plan.young; w.me.meal = w.me.full = w.me.sent = null; if (!w.taken) Object.assign(w.food[0], { ripe: 1, left: 1 }); /* every new creature finds the first berry, unless Mother has just absorbed the last one, maybe with that berry in it: she would never run out of food */ w.over = null; w.puffs = w.puffs.filter(p => !p.by.lead); }; // a life begins
+  // nobody is out: the last one has died, or has been absorbed or abandoned, and the next one is not grown yet. Mother still sees what is around her. taken: whether she has absorbed it
+  const NONE = 'nobody', nobody = (w, taken = false) => { w.taken = taken; w.over = { why: NONE, t: w.t }; w.senses = {}; w.me.bag = []; w.me.gut = [0, 0, 0, 0]; w.me.v = 0; w.me.goal = w.me.path = w.me.meal = w.me.act = null; w.puffs = w.puffs.filter(p => !p.by.lead); return w; }, empty = w => !!w.over && w.over.why === NONE;
   const settled = o => { o.shown = o.alert = o.aware = o.felt = o.alt = 0; o.leap = null; o.air = false; o.act = null; [o.x, o.y] = o.home; o.goal = null; o.path = null; return o; }, calm = w => { w.met = null; w.wild.forEach(settled); }; // back home, as if nothing had been. calm: everyone is
 
   // ---- the led creature and an animal. Walking past one is not a fight. One begins when the player asks for it (strike), or when a hunter has caught the creature (leap). Both only leave word in w.met: { by: who began it, on: against whom, free: whether it came from behind and unnoticed }. The land stands still from then on, until settle says what has become of it. How that is found out is not the business of this file (trek.js)
@@ -193,7 +193,8 @@ const Biome = (() => {
   // eating. The led creature eats what its mouth touches, if it can use it. While it runs it stops for nothing but the food it was sent to. c.eat: how it learned to do that (motor.js), c.mouth: where the food lies then, ahead of its middle and to its left
   // It has to have room for it and a gut that can digest it. What is for Mother only has to be carried
   const able = (c, f) => !!c.eat && (!!f.load || f.gut.some(g => (c.eat[g] || 0) >= 30)), wants = (w, f) => f.ripe >= 1 && able(w.me, f) && (f.load ? w.me.bag.length < w.me.room : !w.level.needs /* or it would never eat a berry */ || w.energy < .9 || w.water < .6);
-  function swallowed(w, f) { if (f.load) w.me.bag.push(f.load); else { w.energy = Math.min(1, w.energy + (f.energy || 0) * w.me.uses); w.water = Math.min(1, w.water + (f.water || 0)); } f.ripe = 0; f.puff = 0; w.ate = { kind: f.kind, sack: !!f.load, t: w.t }; }
+  const HOLDS = 2; // so many points of biomass of its own food fit into its stomach. That food is used up together with the energy it has given
+  function swallowed(w, f) { const { bag, gut } = w.me; if (f.load) bag.push(f.load); else { if (f.mix) { f.mix.forEach((v, i) => { gut[i] += v; }); const all = gut.reduce((a, b) => a + b); if (all > HOLDS) gut.forEach((v, i) => { gut[i] = v * HOLDS / all; }); } w.energy = Math.min(1, w.energy + (f.energy || 0) * w.me.uses); w.water = Math.min(1, w.water + (f.water || 0)); } f.ripe = 0; f.puff = 0; w.ate = { kind: f.kind, sack: !!f.load, t: w.t }; }
   const MINDS = {
     feed(w, c, dt, order) {
       const m = c.meal; if (m) {
@@ -233,7 +234,7 @@ const Biome = (() => {
 
   function fare(w, c, dt) { // food grows and smells, the creature gets hungry, and Mother takes what it brings
     const M = w.plan.mother, home = far(c.x - M.x, c.y - M.y); for (const f of w.food.filter(f => spent(w, f))) { f.rots = f.ripe === 1; w.food.splice(w.food.indexOf(f), 1); } for (const f of w.food) { if (f.ripe < 1) { f.ripe = Math.min(1, f.ripe + dt / (f.back * w.level.regrow)); f.left = 1; continue; } if (far(f.x - c.x, f.y - c.y) < 15 && (f.puff -= dt) <= 0) { f.puff = 1.3 + .4 * w.rnd(); const a = w.rnd() * TAU, d = .5 * w.rnd(); w.puffs.push({ x: f.x + d * Math.cos(a), y: f.y + d * Math.sin(a), t: w.t, by: f, r: .7, life: 11, dx: .12 * (w.rnd() - .5), dy: .12 * (w.rnd() - .5), n: Math.floor(w.rnd() * 1e6) }); } }
-    if (w.over) return; if (!w.fasts /* a visitor that finds nothing to eat here does not starve either, as long as there is no hunting */) w.energy = Math.max(0, w.energy - w.level.needs * dt / w.plan.starve * (c.v < .1 ? .45 : c.gait ? 1.5 : 1)); if (w.energy === 0) lost(w, 'hungry');
+    if (w.over) return; if (!w.fasts /* a visitor that finds nothing to eat here does not starve either, as long as there is no hunting */) { const e = w.energy; w.energy = Math.max(0, e - w.level.needs * dt / w.plan.starve * (c.v < .1 ? .45 : c.gait ? 1.5 : 1)); if (e) c.gut.forEach((v, i) => { c.gut[i] = v * w.energy / e; }); } if (w.energy === 0) lost(w, 'hungry');
     const gift = Ro.haul(c, home - M.foot, dt); if (gift) { w.store++; w.gifts.push(gift); } if (w.energy < .15) c.quick *= .75; // hunger makes it weak
   }
   // how clearly the player sees food in the Senses view, 0 to 1. Mother does not remember it: it shows in her circle, where the mouth of the creature touches it, and where its eyes see it
