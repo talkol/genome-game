@@ -116,10 +116,15 @@ const Roam = (() => {
     if (!m) return; const turns = clamp(c.v / stride(c, m), m.clip.place === 'water' ? .7 : 0, 2.6); c.rate = turns * m.clip.seconds; c.clock += c.rate * dt; c.beat += turns * dt; // rounds of the clip, and its own time
   }
   // eating. How a creature goes about it is what it has learned (dine in motor.js), and c.meal is what goes on at the moment: { food: the piece, with left: how much there still is of it, t: seconds, off: how far it has turned its head for it, had: it has swallowed it }
+  // how far something round on the ground is from its body, which is a line from head to tail here. CLOSE: food as close as that lies beside it: whoever is blind finds it there, and a button leads its mouth to it (dish in walk.js)
+  const CLOSE = .9, gap = (c, { x, y, r = 0 }) => { const h = head(c), C = Math.cos(h), S = Math.sin(h), dx = x - c.x, dy = y - c.y, u = clamp(dx * C + dy * S, -.45 * c.size, .45 * c.size); return Math.hypot(dx - C * u, dy - S * u) - r; };
   const PLAIN = { seconds: 1.4, fx: { grab: .4, gone: .6, stay: 1, r: 0 } }; // for who has learned nothing
   // what it needs to know for that on a map. m: the move, or nothing, body: its body (body.js), drawn k times as large. at: where the food lies then, ahead of its middle and to its left, up: how high its mouth stays above the ground, as a swimmer's does
   function table(m, { center: o, ground }, k, size) { const clip = m ? m.clip : PLAIN, f = clip.fx.at; return { m: m && { clip }, clip, at: f ? [(o[0] - f[0]) * k, (o[1] - f[1]) * k] : [.5 * size, 0], up: f ? Math.max(0, f[2] - ground - clip.fx.r) * k : 0 }; }
   const stand = ([ahead, left], { x, y }, r, h) => { const d = ahead + .7 * r; return [x - Math.cos(h) * d + Math.sin(h) * left, y - Math.sin(h) * d - Math.cos(h) * left]; }; // where it has to be, facing h, so that food of the radius r lies at its mouth
+  function turn(c, by, dt) { // a moment of turning on the spot, by so much in the end: its body goes on walking for that. Says how far it has got
+    const now = clamp(near(by), -4.5 * dt, 4.5 * dt), m = move(c); c.dir = near(c.dir + now); c.v = 0; if (m) { c.w = Math.min(1, c.w + dt / .3); c.clock += .8 * m.clip.seconds * dt; } return now;
+  }
   function chew(c, clip, dt, swallow) { // a moment of a meal. swallow(): the last of it has gone down. Says whether it is over
     const m = c.meal, { fx } = clip, u = Math.min(1, (m.t += dt) / clip.seconds); c.v = 0; c.w = clamp(c.w + dt / .25, 0, 1); c.clock = .999 * u * clip.seconds; c.alt += ((c.low || 0) - c.alt) * (1 - Math.exp(-dt * 3));
     if (!m.had) { m.food.left = fx.eaten ? 1 - fx.eaten.filter(t => u >= t).length / fx.eaten.length : 1 - clamp((u - fx.grab) / (fx.gone - fx.grab), 0, 1); if (u >= fx.gone) { m.had = true; m.food.left = 0; swallow(); } } if (u >= 1) rise(c); return u >= 1;
@@ -168,6 +173,6 @@ const Roam = (() => {
     w.t += dt; w.still += clamp((w.me.air ? 0 : w.me.v < .08 ? 1 : w.me.gait ? .12 : sneaks(w.me) ? .8 : .5) - w.still, -dt / .25, dt / .9); /* how quiet its own feet are: walking halves how far it feels, going quietly takes a fifth of it, running leaves nearly nothing, and after a stop it takes a moment to come back. In the air there is nothing to feel */ const all = early ? w.wild : [w.me, ...w.wild]; tread(w, all, dt, order);
     for (const c of w.wild) { trail(w, c, dt); steps(w, c, dt, early); if (!early) notice(w, c, dt); } w.puffs = w.puffs.filter(p => w.t - p.t < p.life); for (const p of w.puffs) { const x = p.x + p.dx * dt, y = p.y + p.dy * dt; if (!w.full[cell(x, y)]) { p.x = x; p.y = y; } } w.sounds = w.sounds.filter(s => w.t - s.t < s.life); w.jolts = w.jolts.filter(j => w.t - j.t < j.life);
   }
-  return { HALF, LIFE, CUBES, sack, pack, fits, full, haul, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, table, stand, chew, rise, step, head, move, smell, drawn, pace };
+  return { HALF, LIFE, CUBES, sack, pack, fits, full, haul, start, field, being, tread, free, beside, enters, reach, shows, gaits, quiet, sneaks, wings, far, least, crossing, ahead, CLOSE, gap, table, stand, turn, chew, rise, step, head, move, smell, drawn, pace };
 })();
 if (typeof module !== 'undefined') module.exports = Roam;

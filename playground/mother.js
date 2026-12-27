@@ -212,8 +212,9 @@ const Mother = (() => {
   const room = ({ c }) => c.bag.length < c.room;
   function visit(p, run) { // a tap on food leads there, whatever it is. Eating is up to the creature
     const x = X, a = x.one, c = a.c, far = a.eats ? Math.max(0, a.eats.at[0]) : .5 * c.size, d = Math.hypot(p.x - c.x, p.y - c.y) || 1; if (a.pile === p) return null; if (!room(a)) note(FULL);
-    a.shy = null; return { go: Math.abs(d - far) < Math.max(.4, .25 * c.size) ? null : [p.x - (p.x - c.x) / d * far, p.y - (p.y - c.y) / d * far], run, to: p };
+    a.shy = null; return { go: d - far < Math.max(.4, .25 * c.size) ? null /* it lies beside it: it only has to turn (graze) */ : [p.x - (p.x - c.x) / d * far, p.y - (p.y - c.y) / d * far], run, to: p };
   }
+  const takes = p => { const a = X.one; return a.knows && !a.pile && p.age > .8 && room(a); }; // whether it could begin to eat from it now
   const meets = a => { const { c, eats: { at } } = a, h = Roam.head(c), m = Math.max(0, at[0]), x = c.x + Math.cos(h) * m, y = c.y + Math.sin(h) * m, { to, go } = X.order; return X.food.piles.find(p => p !== a.shy && p.age > .8 && (p === to && !go && c.v < .3 || p.bits.some(b => Math.hypot(b.x - x, b.y - y) < .3 + Food.SORTS[p.sort].r + .08 * c.size))); }; // the food at its mouth that it could eat
   function graze(dt) { // a.pile: what it eats from, a.told: the order it had when it came there, a.shy: the pile it was sent away from, a.fed: seconds that the apple still shows
     const x = X, a = x.one; Food.step(x.food, dt, a && a.c); if (!a) return; const { c } = a, o = x.order, e = a.eats; a.fed = Math.max(0, (a.fed || 0) - dt);
@@ -223,7 +224,7 @@ const Mother = (() => {
       const { r } = Food.SORTS[p.sort], done = () => { a.pile = null; if (o.to === p) x.order = {}; }; c.v = 0; a.fed = 1.6; if (c.meal) {
         const { food: b } = c.meal; if (Roam.chew(c, e.clip, dt, () => { p.bits.splice(p.bits.indexOf(b), 1); c.bag.push(Womb.piece(W.rules, Food.SORTS[p.sort].mix)); save(); })) { if (!room(a)) { note(FULL); done(); } else if (!p.bits.length) done(); }
       } else { // it turns to the nearest piece, comes to a halt with its mouth there, and eats
-        const b = nearest(a, p), h0 = Roam.head(c), turn = wrap(Math.atan2(b.y - c.y, b.x - c.x) - Math.atan2(e.at[1], Math.max(.01, e.at[0])) - h0), near = Math.hypot(b.x - c.x, b.y - c.y) < .3 * c.size, by = near ? 0 : clamp(turn, -5 * dt, 5 * dt) /* right over it: no need to turn */, h = h0 + by, to = Roam.stand(e.at, b, r, h).map((v, i) => v - [c.x, c.y][i]), l = Math.hypot(...to), go = Math.min(1, 7 * dt, (1.6 + .5 * c.size) * dt / (l || 1)); c.dir = wrap(c.dir + by); c.x += to[0] * go; c.y += to[1] * go; c.clock += (c.rate || 0) * dt; c.w = Math.max(0, c.w - dt / .35);
+        const b = nearest(a, p), h0 = Roam.head(c), turn = wrap(Math.atan2(b.y - c.y, b.x - c.x) - Math.atan2(e.at[1], Math.max(.01, e.at[0])) - h0), near = Math.hypot(b.x - c.x, b.y - c.y) < .1 * c.size, by = Roam.turn(c, near ? 0 : turn, dt) /* right over it: no need to */, h = h0 + by, to = Roam.stand(e.at, b, r, h).map((v, i) => v - [c.x, c.y][i]), l = Math.hypot(...to), go = Math.min(1, 7 * dt, (1.6 + .5 * c.size) * dt / (l || 1)); c.x += to[0] * go; c.y += to[1] * go;
         if ((near || Math.abs(turn) < .1) && l < .05 + .03 * c.size) { if (!p.known) { p.known = true; note(`Eating ${Food.SORTS[p.sort].name}, rich in ${all(Food.rich(p.sort))}.`); learnt('ate'); } c.meal = { food: b, t: 0, off: wrap(c.dir - h) }; c.dir = h; c.act = e.m; c.clock = 0; }
       }
     }
@@ -298,10 +299,10 @@ const Mother = (() => {
     const ray = x.ray = look(dt); depict(dt, now, L, cast, ray);
     // her creature, with as much detail as its size on the screen needs
     if (x.one) { const a = x.one, [px, py] = ray.spot([a.c.x, a.c.y, a.c.alt]), q = a.c.size * ray.u; map().pose(a, dt, L.motion, t); if (px > -q && px < ray.W + q && py > -q && py < ray.H + q) { cast.push({ slot: sized(a, q), bones: a.bones, ...chews(a) }); } }
-    x.cubes = map().picture(ray, L0, L, dark, x.w.blocks, x.one ? map().middle(x.one.c) : [], dt, cast, { goal: Walk.goal(dark), flora: wood() ? [...roots(), ...larder(ray)] : null, ring: x.one ? map().ring(x.one.c, dark, dt) : null, soil: [ray.at[0], ray.at[1], -.05, 3 * ray.far], bed: [0, 0, BED] }, 13);
+    x.cubes = map().picture(ray, L0, L, dark, x.w.blocks, x.one ? map().middle(x.one.c) : [], dt, cast, { goal: Walk.goal(dark), flora: wood() ? [...roots(), ...larder(ray)] : null, rings: [x.one && map().ring(x.one.c, dark, dt), Walk.ring(dark)], soil: [ray.at[0], ray.at[1], -.05, 3 * ray.far], bed: [0, 0, BED] }, 13);
 
     // over the picture: her light, the grains, and the apple that fills up while her creature eats
-    const [G] = app.layer(), a = x.one; shimmer(G, dt, ray.spot, ray.u, dark, .22); if (a) Walk.signs(G, dt, { food: { as: a.fed > 0 && 'food', full: () => a.girth ? a.girth.load : 0 } }); Walk.words();
+    const [G] = app.layer(), a = x.one; shimmer(G, dt, ray.spot, ray.u, dark, .22); if (a) Walk.signs(G, dt, { food: { as: a.fed > 0 && 'food', full: () => a.girth ? a.girth.load : 0 } }); Walk.act(); Walk.words();
   }
   // whom the view follows, here and in a biome, and how far from her it goes for that, 0 to 1: the creature that is out, whoever grows up beside her, or a body that has just fallen
   const whom = () => { const { one, kid: k, prey, fallen } = X, d = fallen.at(-1); return one && !prey ? [one.c, 1] : k ? k.out ? [k.c, .5] : [null, 0] : !prey && d && (d.rich || d.t < 3.4) ? [d.c, 1] : [null, 0]; };
@@ -345,7 +346,7 @@ const Mother = (() => {
   async function open() {
     const my = ++turn; show(null); let folk; try { folk = await Trek.folk(); } catch (e) { $('mu-msg').textContent = e.message; return; } $('mu-msg').textContent = ''; if (my !== turn) return; while (!app.ready()) { await app.wait(); if (my !== turn) return; } if (X) return; begin(folk); app.veil();
     const x = X = { ...scene([0, 0], TURN, mum()), w: Object.assign(Roam.field(HOME), { scale: FIRST.scale }), prey: null, cubes: [], food: Food.scatter(FRONT), style: style(app.base()) }; for (const c of x.w.blocks) c.fade = 1;
-    Walk.begin({ b: x, frame, paint: frame, restore, leave, lines, status, visit, view: map().VIEW, near: .5, far: 2.4, mum: x.o, more: ['tools'], me: () => X.one && X.one.c, foods: () => X.food.piles, busy: () => busy || !!part || $('drop-ask').open, shut: () => !!part && phone.matches && (show(null), true) /* a tap beside the dialog closes it */ });
+    Walk.begin({ b: x, frame, paint: frame, restore, leave, lines, status, visit, view: map().VIEW, near: .5, far: 2.4, mum: x.o, more: ['tools'], me: () => X.one && X.one.c, foods: () => X.food.piles, takes, busy: () => busy || !!part || $('drop-ask').open, shut: () => !!part && phone.matches && (show(null), true) /* a tap beside the dialog closes it */ });
     if (W.child) try { sprout(gene(W.child.id), W.child.paid / Math.max(1, W.child.price)); } catch { W.child = null; } if (W.grown) try { const a = actor(gene(W.grown.id)), at = W.grown.at, e = Roam.HALF - .5; [a.c.x, a.c.y] = at ? Roam.reach(x.w, a.c, at.slice(0, 2).map(v => clamp(v, -e, e))) : spot(DOOR, a.c); if (at) a.c.dir = at[2]; out(a); } catch { W.grown = null; } /* where it was when the player left */ school(); sync();
     for (const q of P.left) { await app.wait(); if (X !== x) return; const r = gene(q.id); if (r) try { const a = actor(r); [a.c.x, a.c.y, a.turn] = q.at; lay(a, .01 * a.f.length); a.t = 99; x.fallen.push(a); } catch { } }
   }

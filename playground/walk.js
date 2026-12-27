@@ -15,10 +15,10 @@ const Walk = (() => {
   // lines(): the words while nothing has happened: [who it is about, what it says, what kind of words these are]
   // acts(): what the creature can do where it stands: { k: which of ACTS, go(): it does it }, the first also by the space bar. beasts(): the animals that a tap can mean
   // near, far: how much the view can be zoomed. And if there is any of it: more: the other buttons it has, of mode, set, map and tools. settings(): what the gear does. mum: where Mother stands. ui: its own light. space(): what the space bar does
-  // foods(): the food that can be tapped. visit(food, run): the order that leads there. busy(): something else takes the keys, and no page opens. shut(): whether a tap has only closed something
+  // foods(): the food that can be tapped, takes(food): whether the creature could eat that now. visit(food, run): the order that leads there, if the map wants more than to: the food. busy(): something else takes the keys, and no page opens. shut(): whether a tap has only closed something
   const MORE = ['mode', 'set', 'map', 'tools'];
   function begin(m) {
-    M = m; Object.assign(m.b, { order: {}, keys: new Set(), mark: -9, moved: null, tapped: null, note: null, said: null, kind: '', hushed: false, offers: '', zoom: lens(m.near, m.far) }); was = $('stage').dataset.ui; enter();
+    M = m; Object.assign(m.b, { order: {}, keys: new Set(), mark: -9, moved: null, tapped: null, note: null, said: null, kind: '', hushed: false, offers: '', dish: null, zoom: lens(m.near, m.far) }); was = $('stage').dataset.ui; enter();
     for (const k of MORE) $('pw-' + k).hidden = !(m.more || []).includes(k); $('pw-kinds').hidden = $('pw-say').hidden = $('pw-acts').hidden = true; $('pw').hidden = $('pw-me').hidden = false; addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', drop); focus();
   }
   function enter() { app.enter({ frame: M.frame, restore: M.restore, view: M.view, tap, zoom: k => M.b.zoom.by(k) }); if (M.ui) $('stage').dataset.ui = M.ui; $('stage').dataset.mode = 'map'; }
@@ -53,7 +53,7 @@ const Walk = (() => {
   function tap(x, y, t) { // once: go there. Twice: hurry. It sets off at the first tap already, and the second only makes it faster. Who can fly does so if the place is inside its ring (crossing in roam.js). Twice on the led creature or on Mother: the status. Once on the creature does nothing, since it stands there already, and once on Mother leads to her side. While a creature grows, once anywhere ends the growing
     if (!M || !M.b.ray || M.shut && M.shut()) return; const { b } = M, c = M.me(), l = b.tapped, { who, food, beast } = hit(x, y), twice = !!l && t - l.t < TWICE && Math.hypot(x - l.x, y - l.y) < 40; if (twice && l.who) { b.order = l.was; b.tapped = null; return status(l.who); } if (twice && l.ended) return; /* it was meant for what the first tap has ended */ const now = b.tapped = { x, y, t, who, was: b.order };
     if (!c) { const end = () => { if (M && M.b.tapped === now) now.ended = enough(); }; if (who) setTimeout(end, TWICE); /* on Mother it may be the first of two */ else end(); return; }
-    if (who === 'one' || !goes(c)) return; focus(); const run = twice && runs(c); if (beast) return send({ go: [beast.x, beast.y], run, beast, strike: twice }); if (food) { const o = M.visit ? M.visit(food, run) : { go: Roam.reach(b.w, c, [food.x, food.y]), run }; if (o) send(o); return; }
+    if (who === 'one' || !goes(c)) return; focus(); const run = twice && runs(c); if (beast) return send({ go: [beast.x, beast.y], run, beast, strike: twice }); if (food) return dine(food, run);
     const e = b.w.half - .5, a = who && Math.atan2(c.y - M.mum[1], c.x - M.mum[0]), p = who ? [M.mum[0] + SIDE * Math.cos(a), M.mum[1] + SIDE * Math.sin(a)] : ground(x, y); send({ go: Roam.reach(b.w, c, p.map(v => clamp(v, -e, e))), run });
   }
   // the mark on the land where the order leads, for the renderer. It is one ring for walking, two for running and a ring of dots for going quietly
@@ -73,8 +73,15 @@ const Walk = (() => {
   function status(who = M.me() ? 'one' : 'mum') { if (M.busy && M.busy()) return; drop(); M.status(who); }
 
   // ---- what it can do where it stands. The round buttons come and go with what it stands beside. d: the picture, about 48 wide
-  const ACTS = { attack: ['Attack', '<path d="M17 5C18.500 17 15 30 5 41 18 34 24.500 20 22.500 6.500 21 5 19 4.500 17 5zM29 4C30.500 18 27 33 16 45.500 30 37 37 21 34.500 5.500 33 4 31 3.500 29 4zM40.500 9C41.500 20 38.500 31 29.500 41 41 34 47 21.500 45.500 10.500 44 9 42 8.500 40.500 9z"/>'] }; // the marks of three claws
-  const offers = () => M.acts ? M.acts() : [];
+  const ACTS = { // attack: the marks of three claws, eat: an apple with a bite taken out of it, like the one over its back (signs)
+    attack: ['Attack', '<path d="M17 5C18.500 17 15 30 5 41 18 34 24.500 20 22.500 6.500 21 5 19 4.500 17 5zM29 4C30.500 18 27 33 16 45.500 30 37 37 21 34.500 5.500 33 4 31 3.500 29 4zM40.500 9C41.500 20 38.500 31 29.500 41 41 34 47 21.500 45.500 10.500 44 9 42 8.500 40.500 9z"/>'],
+    eat: ['Eat', '<path d="M24 15C34 9.500 40 20 38.700 28.500 37.300 38.500 30 43 24 43 18.500 43 12.500 39.500 10.200 32.500A6.200 6.200 0 0 0 14.500 24.500 6.200 6.200 0 0 0 13.500 14.400C16.500 12.300 20.300 13 24 15z"/><path d="M22.600 13.500C22.600 9 25 5 30 3.500L31.200 6C27.500 7.500 25.700 10 25.600 13.600z"/>']
+  };
+  // Food that lies beside it is one of these things. By itself it only eats what its mouth meets, and that is not easy to hit. The button leads its mouth there. Nothing while it eats, or is on its way there already
+  function dish() { const { b } = M, c = M.me(), { order: o } = b; let best = null, least = Roam.CLOSE; if (goes(c) && M.takes && !c.meal && !c.flight && !c.hop) for (const f of M.foods()) { const d = Roam.gap(c, f) - (f === b.dish ? .1 : 0) /* so that the button does not come and go at the edge */; if (d < least && !(o.to === f && o.go) && M.takes(f)) { least = d; best = f; } } return b.dish = best; }
+  const dine = (food, run) => { const { b } = M, o = M.visit ? M.visit(food, run) : { go: Roam.reach(b.w, M.me(), [food.x, food.y]), run, to: food }; if (o) send(o); };
+  const ring = dark => { const f = dish(); return f && { at: [f.x, f.y, f.r + .3, .9], col: dark ? [1, .76, .28] : [.78, .45, 0] }; }; // around that food, for the renderer. dark: the land there is
+  const offers = () => { const f = dish(); return [...(M.acts ? M.acts() : []), ...(f ? [{ k: 'eat', go: () => dine(f, false) }] : [])]; };
   function act() { // with every picture
     const { b } = M, L = offers(), now = L.map(a => a.k).join(); if (b.offers === now) return; b.offers = now; const box = $('pw-acts'); box.hidden = !L.length; box.replaceChildren(...L.map(({ k }) => { const [t, d] = ACTS[k], e = el('button', { innerHTML: `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`, onclick() { const a = offers().find(a => a.k === k); if (a) a.go(); } }); e.dataset.k = k; e.setAttribute('aria-label', t); return e; }));
   }
@@ -110,7 +117,7 @@ const Walk = (() => {
   }
 
   return {
-    begin, enter, end, host, focus, steer, send, goal, say, words, act, how, belly, signs, lifted, get on() { return !!M; }, get knows() { return knows(); },
+    begin, enter, end, host, focus, steer, send, goal, ring, say, words, act, how, belly, signs, lifted, get on() { return !!M; }, get knows() { return knows(); },
     init(a) { app = a; $('pw-leave').onclick = () => M.leave(); $('pw-me').onclick = () => status(); $('pw-set').onclick = () => { if (M.busy && M.busy()) return; drop(); M.settings(); }; $('pw-hush').onclick = hush; }
   };
 })();

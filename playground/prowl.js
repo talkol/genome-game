@@ -130,7 +130,7 @@ const Prowl = (() => {
       const c = a.c, me = a === b.me, away = Math.hypot(c.x - at[0], c.y - at[1]) - c.size > far, e = !me && c.sensed.eye, seen = on('eye') && e; a.near = !!(seen && (e.clear || a.near && e.px > Senses.CLEAR * .88)); const shown = me || !senses || a.near; a.glow = shown ? Math.max(0, a.glow - dt / .35) : 1; if (away && !me) continue; const [x, y] = spot([c.x, c.y, c.alt]), m = 1.3 * c.size * u; if (!me && (x < -m || x > W + m || y < -m || y > H + m)) continue; // out of sight: not even posed
       if (shown || seen) pose(a, dt, L.motion); b.view.push(a); if (shown) cast.push({ slot: slot(a, c.size * u * app.dots()), bones: a.bones });
     }
-    b.cubes = picture(ray, L0, L, dark, w.blocks, middle(w.me), dt, cast, { clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null, ring: ring(w.me, dark, dt), goal: Walk.goal(dark) });
+    b.cubes = picture(ray, L0, L, dark, w.blocks, middle(w.me), dt, cast, { clouds: on('chemo') ? smells(spot, u, W, H, dark) : null, waves: on('vibro') ? swells(b.solo === 'vibro') : null, rings: [ring(w.me, dark, dt)], goal: Walk.goal(dark) });
     const [g] = app.layer(); cues({ g, W, H, P: spot, u, dark, on, senses, dt, sp }); minimap(dark); Walk.words();
   }
   // the small map: the whole land with everyone on it, only to find the way, so it is the same in both views. It does not turn with the view: it lies as close to the first view as a square can (TURN). An arrow shows where the led creature is and which way its head points

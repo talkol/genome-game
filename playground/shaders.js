@@ -280,7 +280,7 @@ in vec2 uv;out vec4 o;
 uniform sampler2D uA0,uA1,uA2,uB0,uB1,uB2,uAO;uniform sampler2DShadow uShadow;
 uniform mat4 uInvV,uLVP;uniform vec3 uL,uEye;uniform vec2 uTan,uRes;
 uniform float uFlat,uR,uCam,uEdge,uClear,uBands,uSoft,uShadowAmt,uAoAmt,uRim,uSss,uGloss,uMute,uSat,uBright,uGround,uGz,uDeferTone,uTime,uYaw,uPitch,uMarksGround,uEarth,uViolet,uWide,uLines,uGrass,uNeon,uBlades,uHatch,uTintAmt,uDpx,uNight,uXray;
-uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing;uniform vec3 uGoalCol,uRingCol,uBed;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
+uniform vec2 uGo,uSun,uFeet;uniform int uWaves;uniform vec4 uWave[6];uniform float uFeel;uniform vec4 uGoal,uRing[2];uniform vec3 uGoalCol,uRingCol[2],uBed;uniform float uGrid;uniform vec3 uGridCol;uniform vec3 uShTint,uLight,uRimCol,uBgA,uBgB,uGroundCol,uTint,uCtr,uNeonA,uNeonB,uInkCol;uniform int uBg;
 vec3 toLab(vec3 c){c=pow(c,vec3(2.2));vec3 l=vec3(dot(c,vec3(.4122,.5363,.0515)),dot(c,vec3(.2119,.6807,.1074)),dot(c,vec3(.0883,.2817,.6300)));l=pow(max(l,0.),vec3(1./3.));return vec3(dot(l,vec3(.2105,.7936,-.0041)),dot(l,vec3(1.978,-2.4286,.4506)),dot(l,vec3(.0259,.7828,-.8087)));}
 vec3 toRgb(vec3 l){vec3 c=vec3(l.x+.3963*l.y+.2158*l.z,l.x-.1056*l.y-.0639*l.z,l.x-.0895*l.y-1.2915*l.z);c=c*c*c;return pow(max(vec3(dot(c,vec3(4.0767,-3.3077,.2310)),dot(c,vec3(-1.2685,2.6098,-.3413)),dot(c,vec3(-.0042,-.7034,1.7076))),0.),vec3(1./2.2));}
 vec3 grade(vec3 c){vec3 l=toLab(c);float ch=length(l.yz),lim=mix(ch,.115*(1.-exp(-ch/.085))+.012*step(.001,ch),uMute);l.yz*=ch>1e-4?lim/ch:1.;l.yz*=uSat;l.x=mix(l.x,.34+l.x*.58,uMute*.75);l.yz+=vec2(.004,.012)*uMute;c=toRgb(l);float g=dot(c,vec3(.3,.59,.11));return mix(c,uTint*(.35+g*.9),uTintAmt)*uBright;}
@@ -485,8 +485,8 @@ void main(){
       vec2 e=G.xy-uBed.xy;float q=length(e),k=vn(vec3(e*1.5,2.)),z=vn(vec3(e*5.5,7.)),r=uBed.z*(.74+.38*k)+.22*(z-.5),in1=smoothstep(r+.1,r-.1,q),crumb=smoothstep(.66,.74,vn(vec3(e*4.2,11.)))*smoothstep(r+.95,r,q)*(1.-in1);
       c=mix(c,bare*mix(vec3(.80,.74,.70),vec3(.66,.59,.56),smoothstep(.42,.62,z)*.75+.25*smoothstep(r,.3*r,q)),max(in1,crumb*.8));}
 #endif
-    if(uRing.w>0.){ // how far the led creature can fly now, a line on the land around it, and the land inside a little lighter or darker. uRing: where, how far, how clear
-      float q=length(G.xy-uRing.xy)-uRing.z,f=length(vec2(dFdx(q),dFdy(q)))+1e-5;c=mix(c,uRingCol,uRing.w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
+    for(int i=0;i<2;i++)if(uRing[i].w>0.){ // how far the led creature can fly now, or what a button is about: a line on the land around it, and the land inside a little lighter or darker. uRing: where, how far, how clear
+      float q=length(G.xy-uRing[i].xy)-uRing[i].z,f=length(vec2(dFdx(q),dFdy(q)))+1e-5;c=mix(c,uRingCol[i],uRing[i].w*max(.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,abs(q)/f),.07*smoothstep(.6,-.6,q/f)));}
     if(uGoal.z>0.){ // the place that is walked to, a mark on the land that whoever comes steps over: a dot in a ring, in two for a run, or in a ring of dots for going quietly. uGoal: where, how large the rings are, and 1 for a run, -1 for quiet
       float q=length(G.xy-uGoal.xy),f=length(vec2(dFdx(q),dFdy(q)))+1e-5,r=abs(q-.34*uGoal.z);if(uGoal.w>.5)r=min(r,abs(q-.52*uGoal.z));if(uGoal.w<-.5){float a=atan(G.y-uGoal.y,G.x-uGoal.x)*1.90986;r=max(0.,length(vec2(q-.34*uGoal.z,(fract(a)-.5)*.5236*q))-uDpx*.5*f);}c=mix(c,uGoalCol,.62*smoothstep(uDpx*.9+.6,uDpx*.9-.4,min(r,max(q-.05,0.))/f));}
     // vibrations: the part of each wave that reaches the feet of the led creature, as light and shadow on the land. uWave: the way it comes from times how strong, how far its crest still has to go, its width. uFeel: how long a piece of it shows

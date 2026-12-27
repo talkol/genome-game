@@ -15,8 +15,8 @@ const Food = (() => {
 
   // ---- where it lies: in small piles outside the reach of Mother's roots. One of every sort is close to there, and two more of each further out. What has been eaten comes back after a while, somewhere else
   const EACH = 3, NEAR = 9.6, FAR = 25, APART = 3.6, BACK = 25; // piles of every sort, how far from her the first ones are and the last ones, how far from each other, and the seconds until there is a new one
-  function pile(sort, x, y, rnd) { // its pieces lie around the middle, not in a row
-    const s = SORTS[sort], turn = rnd() * TAU, bits = Array.from({ length: s.n }, (_, i) => { const a = turn + i / s.n * TAU + .5 * (rnd() - .5), d = s.wide * (.62 + .2 * rnd()); return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: rnd() * TAU, size: s.size * (.88 + .24 * rnd()), tint: s.tints[Math.floor(rnd() * s.tints.length)], seed: rnd(), left: 1 /* of it, while something eats it */ }; }); return { sort, x, y, bits, age: 0 };
+  function pile(sort, x, y, rnd) { // its pieces lie around the middle, not in a row. r: how far they reach
+    const s = SORTS[sort], turn = rnd() * TAU, bits = Array.from({ length: s.n }, (_, i) => { const a = turn + i / s.n * TAU + .5 * (rnd() - .5), d = s.wide * (.62 + .2 * rnd()); return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: rnd() * TAU, size: s.size * (.88 + .24 * rnd()), tint: s.tints[Math.floor(rnd() * s.tints.length)], seed: rnd(), left: 1 /* of it, while something eats it */ }; }); return { sort, x, y, r: s.wide + s.r, bits, age: 0 };
   }
   function scatter(front = 0, rnd = Math.random) { // front: the way the first one lies, where the player sees it
     const f = { piles: [], due: [], rnd }, L = [...KEYS]; for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
