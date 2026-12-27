@@ -104,10 +104,10 @@ const Trek = (() => {
     b.clash = true; b.order = {}; const { w, me } = b, { by, on, free } = w.met, mine = by === w.me, o = mine ? on : by, R = [me.r, folk[o.who]], K = await Promise.all(R.map(r => lore(b, r.text))); if (B !== b || b.me !== me) return;
     if (K.includes(null)) { b.clash = false; Biome.settle(w); return; } // one of them could not learn anything, so nothing comes of it
     const p = Fight.odds(...K, 'land'), slain = p < SURE ? 0 : p > 1 - SURE ? 1 : null, map = Walk.host(); app.veil(420, map.paint);
-    Battle.enter({ R, known: K, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); b.clash = false; aftermath(b, o, end ? end.winner : null); } });
+    Battle.enter({ R, known: K, who: ['player', 'computer'], first: free ? mine ? 0 : 1 : null, slain, place: scenery(b, o), ui: 'dark', done(end) { Battle.end(); map.back(); b.clash = false; aftermath(b, o, end || { winner: null }); } });
   }
-  function aftermath(b, o, won) { // won: 0 the creature, 1 the animal, -1 neither of them
-    const { w } = b, r = folk[o.who]; if (won === 0 || won === -1) { const f = Biome.settle(w, o, Womb.gives(Womb.read(r.text), Mother.store.rules)); everyone(b); Mother.slain(r, o, f); if (won === 0) Walk.send({ go: [f.x, f.y], run: false }); /* it goes there and eats, if there is room in its belly */ } else Biome.settle(w); if (won === 1 || won === -1) lost(b);
+  function aftermath(b, o, { winner: won, fled }) { // won: 0 the creature, 1 the animal, -1 neither of them, null: nobody has fallen. fled: 0 if the creature has got away
+    const { w } = b, r = folk[o.who]; if (fled === 0) Biome.flee(w, o); else if (won === 0 || won === -1) { const f = Biome.settle(w, o, Womb.gives(Womb.read(r.text), Mother.store.rules)); everyone(b); Mother.slain(r, o, f); if (won === 0) Walk.send({ go: [f.x, f.y], run: false }); /* it goes there and eats, if there is room in its belly */ } else Biome.settle(w); if (won === 1 || won === -1) lost(b);
   }
   // the place where they have met, seen from close by and from lower down, by a camera as flat as that of the map. A battle has a space of its own, in which both are true to size and face each other along x (arena.js). Here that is laid over the land
   function scenery(b, o) {

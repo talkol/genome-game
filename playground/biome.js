@@ -177,6 +177,11 @@ const Biome = (() => {
     w.met = null; for (const o of w.wild) { o.aware = o.alert = 0; o.rest = Math.max(o.rest || 0, 3); } if (!dead) return null; const M = w.plan.mother, [hx, hy] = dead.home; w.wild = w.wild.filter(o => o !== dead); w.gone.push({ o: dead, at: w.t + BACK_IN * (far(hx - M.x, hy - M.y) < M.circle ? SAFE : 1) });
     const f = { kind: 'body', name: dead.name, who: dead.who, load, gut: [], x: dead.x, y: dead.y, i: 0, r: .22 * dead.size, ripe: 1, left: 1, puff: 0, back: 1, until: w.t + LIES, scent: { food: true, meat: true, hue: 8, strength: 1.3 } }; w.food.push(f); return f;
   }
+  const FREE = 3.5; // the creature has got away from an animal: it is so far from it now, with its back to it, and nobody comes after it. A hunter needs a while before it leaps again
+  function flee(w, o) {
+    settle(w); o.rest = Math.max(o.rest, 8); const c = w.me, L = w.land, r = wide(c), here = [c.x, c.y], a = Math.atan2(c.y - o.y, c.x - o.x), P = []; for (const d of [FREE, .6 * FREE]) for (const t of [0, .5, -.5, 1, -1, 1.5, -1.5]) P.push([o.x + Math.cos(a + t) * d, o.y + Math.sin(a + t) * d]);
+    const p = P.find(p => at(L, L.wall, ...p) >= r && at(L, L.water, ...p) < 0 && L.area[node(L, ...p)] === L.main && clear(L, here, p, r)); if (p) [c.x, c.y] = p; c.dir = near(Math.atan2(c.y - o.y, c.x - o.x) + c.dir - Ro.head(c)); c.goal = c.path = null; c.v = 0;
+  }
   const spent = (w, f) => f.until !== undefined && (f.ripe < 1 || w.t > f.until && !(w.me.meal && w.me.meal.food === f)); // a body that has been eaten, or has lain there for too long
   function anew(w) { for (const g of w.gone.filter(g => w.t > g.at && far(g.o.home[0] - w.me.x, g.o.home[1] - w.me.y) > 9)) { w.gone.splice(w.gone.indexOf(g), 1); w.wild.push(settled(g.o)); } }
 
@@ -248,6 +253,6 @@ const Biome = (() => {
   function bodies(a, b) { let best = 1e9; const A = Ro.head(a), B = Ro.head(b); for (const s of [-.4, -.2, 0, .2, .4]) for (const t of [-.4, -.2, 0, .2, .4]) best = Math.min(best, far(a.x + Math.cos(A) * s * a.size - b.x - Math.cos(B) * t * b.size, a.y + Math.sin(A) * s * a.size - b.y - Math.sin(B) * t * b.size)); return best - .1 * (a.size + b.size); }
   const how = w => w.water > .5 ? 0 : 1 - w.water * 2, thin = w => clamp(1 - w.energy / .5, 0, 1); // how dry its skin looks, and how thin it has become, 0 to 1
 
-  return { ALL, LEVELS, level, able, FOREST, FOOD: FOREST.foods /* the film on the title screen asks for them like this */, FINE, KNOW, ground, start, being, lead, nobody, empty, birth, calm, step, beside, sneaked, strike, settle, seen, sight, at, lit, deep, leak, how, thin, wants, spied, way, clear, closest, wide, bodies, rim, LAND };
+  return { ALL, LEVELS, level, able, FOREST, FOOD: FOREST.foods /* the film on the title screen asks for them like this */, FINE, KNOW, ground, start, being, lead, nobody, empty, birth, calm, step, beside, sneaked, strike, settle, flee, seen, sight, at, lit, deep, leak, how, thin, wants, spied, way, clear, closest, wide, bodies, rim, LAND };
 })();
 if (typeof module !== 'undefined') module.exports = Biome;
