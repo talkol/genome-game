@@ -16,11 +16,11 @@ const Title = {}; // what the intro (intro.js) uses of the picture. It stays emp
   const soon = () => { dark(true); $('soon').hidden = false; $('home').focus({ preventScroll: true }); };
   const home = () => { dark(false); $('soon').hidden = true; away(false); if (Title.again) Title.again(); choose(0); $('play').focus({ preventScroll: true }); };
   $('play').onclick = () => { away(true); Intro.play(soon); };
-  $('skip').onclick = () => Intro.stop(); $('home').onclick = home;
+  $('home').onclick = home;
   $('to-credits').onclick = () => credits(true); $('back').onclick = () => credits(false);
   addEventListener('keydown', e => {
     if (!$('soon').hidden) { if (e.key === 'Escape') home(); return; }
-    if (Intro.on) { if (e.key === 'Escape') Intro.stop(); return; }
+    if (Intro.on) return; // it is the one scene in the game that cannot be skipped, besides the film of a breeding
     if (!$('credits').hidden) { if (e.key === 'Escape') credits(false); return; }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step) { e.preventDefault(); choose(at + step); items[at].focus({ preventScroll: true }); }

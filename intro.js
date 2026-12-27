@@ -156,7 +156,7 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   // The files of the playground that the film needs: here, and in the two workers (land and mother). stamp.js in playground/tools reads these lists too, and says so if the film would no longer find what it needs
   const NEED = {
     page: ['kit', 'genome', 'body', 'looks', 'shaders', 'renderer', 'roam', 'senses', 'flora', 'biome', 'bloom', 'trek'], land: ['kit', 'roam', 'senses', 'flora', 'biome'], mother: ['kit', 'genome', 'body', 'bloom'],
-    never: ['genetics', 'dna', 'change', 'picker', 'breeding', 'motor', 'player', 'powers', 'sheet', 'learning', 'fight', 'limp', 'arena', 'battle', 'detail', 'walk', 'prowl', 'womb', 'status', 'food', 'mother', 'settings', 'app']
+    never: ['genetics', 'dna', 'change', 'picker', 'breeding', 'motor', 'player', 'powers', 'sheet', 'learning', 'fight', 'limp', 'arena', 'battle', 'gain', 'detail', 'walk', 'prowl', 'womb', 'status', 'food', 'mother', 'settings', 'app']
   }; // What stands in none of them is new in the playground. It is loaded as well, because the others may rest on it by now
   const BIG = 2.5 /* how large Mother is on a map: BIG in mother.js */, SPARE = ['shade', 'plain', 'ao', 'paint', 'tube', 'tubeShadow', 'box', 'boxShadow', 'copy'] /* programs that a forest never uses. They are only made if somebody asks for them after all */;
   const place = new URL('playground/', document.baseURI).href; let list = null, getting = null, F = null;
@@ -380,9 +380,9 @@ void main(){if(uLine>0.){o=vec4(.165,.118,.172,1);return;}float d=dot(normalize(
   const begun = () => { getting ||= prepare(); getting.catch(e => { console.error(e); getting = null; if (on) stop(); }); };
   function play(done) {
     if (on) return; if (!Title.gl || Title.still.matches || Title.gl.isContextLost()) { on = { done }; return void (on.timer = setTimeout(stop, Title.gl && Title.still.matches ? 0 : 600)); } // no picture, or no movement wanted: only the end
-    on = { done, T: 0, air: 0 }; last = wait = 0; gaps = []; pace = Title.beat(); Title.early = null; try { tools(); } catch (e) { console.error(e); return stop(); } $('skip').hidden = false; Title.guest = frame; begun();
+    on = { done, T: 0, air: 0 }; last = wait = 0; gaps = []; pace = Title.beat(); Title.early = null; try { tools(); } catch (e) { console.error(e); return stop(); } Title.guest = frame; begun();
   }
-  function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('view').style.visibility = ''; $('land').hidden = true; $('skip').hidden = true; if (F) F.rest(); if (Title.meter) Title.meter.end(); b.done(); }
+  function stop() { const b = on; if (!b) return; clearTimeout(b.timer); on = null; Title.guest = () => { }; $('view').style.visibility = ''; $('land').hidden = true; if (F) F.rest(); if (Title.meter) Title.meter.end(); b.done(); }
 
   if (!(navigator.connection && navigator.connection.saveData)) addEventListener('load', () => setTimeout(() => { if (Title.gl && !Title.still.matches && !getting) begun(); }, 1800)); // once the letters have come up
   return { AT, play, stop, get on() { return !!on; }, get ready() { return !!F; }, get fine() { return F && F.fine; }, get trial() { return F && F.trial; }, async steps() { const all = {}; if (F && !on) { for (const [k, T] of [['fall', AT.out + .6], ['growing', AT.grown]]) { const s = await F.steps(T); if (!s) return null; all[k] = s; } if (!on) F.rest(); } return all; }, get T() { return on ? on.T : -1; }, hold(T) { if (T === undefined) on.T = on.air = on.held; on.held = T; } }; // for the tests: shows one moment, or goes on from there
