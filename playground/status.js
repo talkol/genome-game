@@ -18,13 +18,13 @@ const Status = (() => {
 
   // ---- the page. o: name, rows, acts: buttons under them, for what this body can do besides going somewhere, s: the body (sitter in prowl.js), if there is one, view: where the camera starts, draw(s, place, dt): how it is drawn, if it does more than stand there, paint(): the map as it is now, back(): the map again, lost(): the graphics were lost, ui: light or dark, if the map has a light of its own, item: more about how the body is drawn (cast in renderer.js), under(): whether something lies over the page and takes the keys, tap: what a tap on the picture does
   function open(o) {
-    P = { ...o, cam: { ...app.cam } }; $('ms-name').textContent = o.name; $('ms-rows').replaceChildren(...rows(o.rows)); $('ms-acts').replaceChildren(...(o.acts || [])); $('ms-acts').hidden = !o.acts; $('ms-ways').hidden = true; $('ms').toggleAttribute('data-plain', !o.s);
+    P = o; $('ms-name').textContent = o.name; $('ms-rows').replaceChildren(...rows(o.rows)); $('ms-acts').replaceChildren(...(o.acts || [])); $('ms-acts').hidden = !o.acts; $('ms-ways').hidden = true; $('ms').toggleAttribute('data-plain', !o.s);
     app.veil(420, o.paint); if (o.ui) $('stage').dataset.ui = o.ui; app.enter({ frame: sit, restore() { if (P.s) P.s.slot = null; o.lost(); }, view: o.view || { yaw: -.5, pitch: .17 }, tap: o.tap }); $('ms').hidden = false; $('stage').dataset.mode = 'status'; sit(0); addEventListener('keydown', quit, true); $('ms-x').focus({ preventScroll: true });
   }
   // of a creature that is led. r: its record, c: it on the map (roam.js), set: its bodies, rows: more about it than its health, energy and water. On most maps only flying takes energy, and nothing makes thirsty
   function creature({ r, c, set, rows: more, energy = c.fly ? c.fuel : 1, water = 1, ...o }) { open({ ...o, c, name: r.name, rows: [...numbers(r, energy, water), ...(more || [bag(Roam.sack(Womb.read(r.text).belly, c.mass))])], s: map().sitter(set.get(0)) }); }
   function end() { const p = P; if (!p) return; P = null; Change.hush(); removeEventListener('keydown', quit, true); if (p.s && p.s.slot) app.renderer.drop(p.s.slot); $('ms').hidden = true; } // the map is left as well
-  function shut() { const p = P; if (!p) return; app.veil(420, () => sit(0)); end(); p.back(); Object.assign(app.cam, p.cam); $('view').focus({ preventScroll: true }); } // back to the map, as it was
+  function shut() { const p = P; if (!p) return; app.veil(420, () => sit(0)); end(); p.back(); } // back to the map, as it was
   const quit = e => { if (e.key !== 'Escape' || P.under && P.under()) return; e.preventDefault(); e.stopImmediatePropagation(); shut(); };
 
   function sit(dt) {

@@ -16,7 +16,7 @@ const Arena = (() => {
     const { rig, els } = body, skin = skinOf(body), strikes = result.moves.filter(m => m.kind === 'attack'), size = strikes.length ? strikes[0].clip.size : result.body.length;
     return { rec, result, body, rig, els, n: rig.count, side, size, skin, swims: strikes.some(m => m.clip.place === 'water'), loose: Player.loose(rig), bones: new Float32Array(3840), world: null, face: side ? 0 : Math.PI, at: [0, 0], alt: 0, track: null, shove: null, fall: null, limp: null, wet: false, gape: 0, lips: undefined, state: null, w: 0, silk: null, tied: false, tie: 0, daze: 0, lift: null };
   }
-  function clear(a) { a.track = a.shove = a.fall = a.limp = a.state = a.lift = null; a.w = a.gape = a.tie = a.daze = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
+  function clear(a) { a.track = a.shove = a.fall = a.limp = a.fling = a.state = a.lift = null; a.w = a.gape = a.tie = a.daze = 0; a.tied = false; a.at = [0, 0]; a.alt = 0; a.face = a.side ? 0 : Math.PI; }
 
   // puts a body into the pose it has T seconds into the shot. time and idle: the clock and the strength of its idle movement, dt: seconds since the last frame, null for a look ahead
   function pose(a, T, time = 0, idle = 0, dt = null) {
@@ -26,7 +26,7 @@ const Arena = (() => {
   }
   function limp(a) { // the fall of a dead body, see limp.js
     if (a.limp && a.limp.from === a.fall) return a.limp; const gap = 1 / 40, at = T => Float32Array.from(act(a, T).bones), before = at(a.fall - gap), now = at(a.fall), v = a.shove && a.fall > a.shove.t0 ? a.shove.far / a.size : 0;
-    return a.limp = Object.assign(Limp.fall({ els: a.els, before, now, gap, skin: a.skin, size: a.size, wet: a.wet, push: clamp(5 * v, -.9, .9) }), { from: a.fall });
+    return a.limp = Object.assign(Limp.fall({ els: a.els, before, now, gap, skin: a.skin, size: a.size, wet: a.wet, push: clamp(5 * v, -.9, .9), fling: a.fling }), { from: a.fall });
   }
   function act(a, T, time = 0, idle = 0, dt = null) {
     const { rig, body, track: k } = a; let play = null, go = [0, 0, 0]; a.w = a.gape = 0; a.state = null; let X = null;
@@ -72,7 +72,7 @@ const Arena = (() => {
   }
   // when each of them starts, so that the blow falls H seconds into the attack
   function begin(A, B, H, d, { slip, held, ready }, out) {
-    const lead = .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } A.track.t0 = t0; B.track = d ? { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 } : null; return { t0, b0, hit: t0 + H }; // a dodge that comes too late does not get far
+    const lead = out.slays ? .9 : .55; let t0 = lead, b0 = null; if (d) { const early = held ? ready : ready + .05; if (slip && out.landed) b0 = t0 + H + .04; else { b0 = t0 + H - early; if (b0 < lead - .1) { t0 += lead - .1 - b0; b0 = lead - .1; } } } A.track.t0 = t0; B.track = d ? { clip: d, t0: b0, part: slip && out.landed ? out.down === B.side ? .12 : .35 : 0 } : null; return { t0, b0, hit: t0 + H }; // a dodge that comes too late does not get far
   }
   // ---- an attack from a distance: a blast at the mind, or a grip that lifts the other and throws it down. Nobody has to touch anybody: there is only a gap to keep between them
   function afar(A, B, out, arena) {
@@ -129,7 +129,7 @@ const Arena = (() => {
     else if (out.damage) { const q = Math.min(1, out.part / FULL), m = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .08, 1.6); B.shove = { t0: hit, far: dir * B.size * (.02 + .16 * q) * Math.min(1.3, m), spin: (A.side ? 1 : 1) * .16 * q * Math.min(1, m) }; }
     if (c.swoop) A.track.pass = { at: H, from: Player.at(c, H, A.n).go[0], back: ratio > 1.8, side: ratio > 1.8 ? 0 : (A.side ? -1 : 1) * -.6 * (span(skin, 1)[1] - span(skin, 1)[0]) - (A.side ? -1 : 1) * .5 * (span(Q, 1)[1] - span(Q, 1)[0]) }; // a swoop flies on past the other, or turns back from something large
     if (out.back) A.shove = { t0: hit + .06, far: -dir * A.size * .08, spin: .1 };
-    const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + .16; if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + (wet ? 3 : 2.3) : 0);
+    const dead = i => out.down === i; if (dead(B.side)) B.fall = hit + (out.slays ? .06 : .16); if (out.slays && !wet) { if (B.shove) B.shove.far *= .3; const k = clamp(Math.pow(A.result.body.mass / B.result.body.mass, .3), .6, 1.15); B.fling = { at: hitAt, r: .34, v: [dir * .12 * k, (hitAt[1] < 0 ? -1 : 1) * .8 * k, 1.35 * k] }; } if (dead(A.side)) A.fall = hit + .3; const end = Math.max(t0 + len + .5, d ? b0 + dl * .9 : 0, hit + 1.15, B.fall !== null || A.fall !== null ? hit + (wet ? 3 : out.slays ? 3 : 2.3) : 0);
     for (const a of [A, B]) if (a.track) { a.loose = Player.loose(a.rig).use(a.track.clip); }
     // what the camera has to hold: the attacker on its way, then both. Of something far bigger only what is near the hit
     const see = (a, T) => points(pose(a, T)), lim = A.size * (ratio <= 3 ? 1.4 * ratio + .5 : Math.max(1.8, 3.6 - .5 * (ratio - 3))), by = P => P.filter(p => Math.hypot(...p.map((v, i) => v - hitAt[i])) < lim), first = [...see(A, t0), ...see(A, t0 + .3 * H), ...by(see(B, t0))], then = [...(c.dash || c.swoop ? [] : see(A, t0 + .5 * H)), ...see(A, t0 + .85 * H), ...see(A, hit), ...[.18, .34, .5, .75].flatMap(t => see(A, Math.min(end, hit + t))), ...(c.swoop ? see(A, end - .4) : []), ...by(see(B, hit)), ...by(see(B, Math.min(end, hit + .5))), ...(B.fall !== null ? by(see(B, end)) : []), ...(A.fall !== null ? see(A, end) : [])];
@@ -137,7 +137,7 @@ const Arena = (() => {
     const giant = clamp(Math.log2(ratio) / 3 - .4, 0, 1), within = (P, q, r) => P.filter(p => Math.hypot(...p.map((v, i) => v - q[i])) < r * A.size), coil = kind === 'coil', part = (T, r) => { const P = see(A, T), q = spot(A, fx.from, fx.end ?? 1), far = P.map(p => Math.hypot(...p.map((v, i) => v - q[i]))), most = [...far].sort((x, y) => x - y)[Math.floor(.6 * (far.length - 1))]; r = coil ? 1e9 : Math.max(r * A.size, most); return P.filter((p, i) => far[i] <= r); }, struck = T => within(see(B, T), hitAt, coil ? 2 : .26 + 1.1 * giant), wind = u => part(t0 + u * H, .9);
     const fell = B.fall !== null || A.fall !== null, blow = [...part(hit - .08, .38), ...part(hit, .38), ...struck(hit), hitAt], after = [...blow, ...part(hit + .45, .38), ...struck(hit + .45)], wide = thin(then), soon = !out.landed || fell, back = hit + (fell ? .3 : .04);
     // the third of each view: both bodies at that moment, for the camera to lean towards the other one
-    const sides = T => [thin(see(A, T)), thin(see(B, T))], there = [thin([...see(A, hit - .12), ...see(A, hit)]), thin(see(B, hit))], track = [[.1, thin(first)], [t0 + .2 * H, thin([...wind(.1), ...wind(.3)]), sides(t0 + .2 * H)], [t0 + .65 * H, thin([...wind(.5), ...wind(.7)]), sides(t0 + .65 * H)], [hit - Math.min(.02, .05 * H), thin(blow), there], ...(soon ? [[back, thin(blow), there], [back + .45, wide]] : [[hit + .12, thin(blow), there], [hit + .5, thin(after), sides(hit + .45)]])], still = soon ? wide : thin([...see(A, hit), ...struck(hit)]);
+    const sides = T => [thin(see(A, T)), thin(see(B, T))], there = [thin([...see(A, hit - .12), ...see(A, hit)]), thin(see(B, hit))], track = [[.1, thin(first)], [t0 + .2 * H, thin([...wind(.1), ...wind(.3)]), sides(t0 + .2 * H)], [t0 + .65 * H, thin([...wind(.5), ...wind(.7)]), sides(t0 + .65 * H)], [hit - Math.min(.02, .05 * H), thin(blow), there], ...(out.slays ? [[back, thin(blow), there], [back + .45, wide], [hit + 1.4, wide], [end - .2, thin([...see(B, end), ...see(A, end).filter(p => Math.hypot(p[0] - hitAt[0], p[1] - hitAt[1]) < .8 * B.size)])]] /* in the end it looks at the one that is dead */ : soon ? [[back, thin(blow), there], [back + .45, wide]] : [[hit + .12, thin(blow), there], [hit + .5, thin(after), sides(hit + .45)]])], still = soon ? wide : thin([...see(A, hit), ...struck(hit)]);
     pose(A, 0); pose(B, 0); return { t0, hit, end, dir, at: hitAt, track, close: 2.8 - 1.3 * giant, still, then, base: middle(then), scale: reach(then), pitch: kind === 'coil' ? .5 : 0, yaw: -dir * (.26 + .4 * clamp(Math.log2(ratio) / 4, 0, 1)), ratio, short, kind, aimed, slip: !!slip };
   }
 
