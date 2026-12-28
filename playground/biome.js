@@ -117,7 +117,9 @@ const Biome = (() => {
   function tint(dev, { hue, wide }) { // how much of a body has a colour, 0 to 1, from its skins. hue, wide: in degrees, the middle of that colour and how far to each side it goes. Pale and grey skins have none
     let a = 0, s = 0; for (const e of dev.els) { const k = Math.max(1e-9, e.L * (e.w[1] + e.w[2])), t = dev.skins[e.S.skin]; a += k; if (t && t.sat > .25 && t.lum > .2 && t.lum < .85 && Math.abs(((t.hue - hue) % 360 + 540) % 360 - 180) <= wide) s += k; } return s / (a || 1);
   }
-  // spared: it has the colour that the hunters here take no notice of (plan.spares)
+  // whether it has the colour that the hunters of a place take no notice of. spares: that colour (plan.spares), or nothing where they see everyone
+  const spared = (dev, spares) => !!spares && tint(dev, spares) > .5;
+
   const being = (w, a) => { const d = Ro.drawn(a.length), size = a.large || Math.min(w.plan.most, w.scale * d), { spring: s } = a; return Object.assign(Ro.being({ ...a, size, quick: size / d, spring: s && w.plan.leaps ? { ...s, cells: s.distance * w.plan.leaps } : null }, w.rnd), { leak: a.leak ?? 1, spared: !!a.spared }); }; // a creature of roam.js, as large as it is drawn here. large: how large that is, for one of the place that is a giant
   // the creature that is led from now on. It comes to life in front of Mother, or where p says: [x, y, the way it goes]. bag: what it carries (roam.js), gut: what it has eaten for itself and not used up yet, by kinds
   function lead(w, me, senses, p, bag = [], gut = [0, 0, 0, 0]) {
@@ -249,6 +251,6 @@ const Biome = (() => {
   function bodies(a, b) { let best = 1e9; const A = Ro.head(a), B = Ro.head(b); for (const s of [-.4, -.2, 0, .2, .4]) for (const t of [-.4, -.2, 0, .2, .4]) best = Math.min(best, far(a.x + Math.cos(A) * s * a.size - b.x - Math.cos(B) * t * b.size, a.y + Math.sin(A) * s * a.size - b.y - Math.sin(B) * t * b.size)); return best - .1 * (a.size + b.size); }
   const how = w => w.water > .5 ? 0 : 1 - w.water * 2, thin = w => clamp(1 - w.energy / .5, 0, 1); // how dry its skin looks, and how thin it has become, 0 to 1
 
-  return { ALL, LEVELS, level, able, FOREST, FOOD: FOREST.foods /* the film on the title screen asks for them like this */, FINE, KNOW, ground, start, root, round, own, tint, being, lead, nobody, empty, birth, calm, step, beside, sneaked, strike, settle, flee, seen, sight, at, lit, deep, leak, how, thin, takes, wants, spied, way, clear, closest, wide, bodies, rim, LAND };
+  return { ALL, LEVELS, level, able, FOREST, FOOD: FOREST.foods /* the film on the title screen asks for them like this */, FINE, KNOW, ground, start, root, round, own, spared, being, lead, nobody, empty, birth, calm, step, beside, sneaked, strike, settle, flee, seen, sight, at, lit, deep, leak, how, thin, takes, wants, spied, way, clear, closest, wide, bodies, rim, LAND };
 })();
 if (typeof module !== 'undefined') module.exports = Biome;

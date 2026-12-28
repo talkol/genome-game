@@ -43,7 +43,7 @@ const Trek = (() => {
   // guest: a creature from the library of the playground that visits. It is the free one then
   function home(F, guest) {
     const M = plan.mother, { brings } = plan, known = k => ({ ...Mother.native(F[k]), blurb: '' }), wild = guest ? [guest] : brings ? brings.who.map(known) : [known(plan.free)], bred = brings && !guest ? Object.entries(brings.bred).map(([k, b]) => ({ ...known(k), ...b, line: F[b.line].name, level: 'high', how: `Generation ${b.gen}.` })) : [], mind = new Map();
-    const senses = r => { if (!mind.has(r.text)) { const dev = Genome.develop(Genome.parse(r.text)); mind.set(r.text, { senses: Senses.read(dev), scent: Senses.scent(dev), leak: Biome.leak(dev), spared: !!plan.spares && Biome.tint(dev, plan.spares) > .5 }); } return mind.get(r.text); };
+    const senses = r => { if (!mind.has(r.text)) { const dev = Genome.develop(Genome.parse(r.text)); mind.set(r.text, { senses: Senses.read(dev), scent: Senses.scent(dev), leak: Biome.leak(dev), spared: Biome.spared(dev, plan.spares) }); } return mind.get(r.text); };
     // who it is on this land. k: what it has learned, or nothing if it can't move
     const self = (r, k, f = Womb.read(r.text)) => { const { scent, leak, spared } = senses(r); if (k === r) return { ...r, spared }; /* one of the biome, which always knew */ return { id: r.id, name: r.name, text: r.text, mass: f.mass, length: f.length, moves: k ? Roam.gaits(k) : [], quiet: k ? Roam.quiet(k) : null, eat: k ? k.moves.filter(v => v.kind === 'eat').map(v => ({ ...v.params, name: v.name, clip: v.clip }))[0] : null, fly: null, spring: k ? Roam.springs(k) : null, odds: 0, scent, zap: false, leak, spared }; };
     function led(a, p) { // the player leads it from now on. p: where it is and which way it goes
@@ -51,7 +51,7 @@ const Trek = (() => {
     }
     return {
       wild, bred, leads: bred.find(r => r.id === leads()) || wild[0], asleep: !!plan.plant, store: M.store, room: M.room, o: [M.x, M.y], turn: .35 + Math.PI / 2, look: LOOK(plan), get reach() { return B && !B.w.planted ? 0 : M.circle; },
-      free: r => r.id === wild[0].id || !!B && !!B.w.level.free, get redo() { return B ? B.w.level.redo : 0; }, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
+      free: r => r.id === wild[0].id || !!B && !!B.w.level.free, get again() { return { redo: B ? B.w.level.redo : 0, spares: plan.spares }; }, bodies: r => bodies(r.text), being: (r, f) => Biome.being(B.w, { id: r.id, name: r.name, mass: f.mass, length: f.length, moves: [], odds: 0, zap: false }), door: () => Biome.birth(B.w),
       learned(a, k) { a.me = self(a.r, k, a.f); if (B.me === a) { const { x, y, dir } = a.c; led(a, [x, y, dir]); } },
       out(a, taken) { Promise.resolve().then(sync); if (a) return led(a, [a.c.x, a.c.y, a.c.dir]); Object.assign(B, { me: null, order: {}, tapped: null }); everyone(B); Biome.nobody(B.w, taken); },
       menu: a => Object.values(plan.foods).filter(f => Biome.able(a.c, f)).map(f => f.name), state: () => ({ energy: B.w.energy, water: B.w.water, item: { dry: B.dry } }), page: a => B.page ||= map().bodies(a.r, app.base()) /* in the drawing style of the viewer, as on the other maps */,

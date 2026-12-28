@@ -7,12 +7,12 @@ const Mother = (() => {
   let app, W = null /* her store and what she grows, see womb.js */, P = blank() /* what else is stored with it */, Q = {} /* the genomes that are chosen: base, donor, grow, prey, and born, the last offspring */, X = null /* the scene on the stage */, turn = 0, busy = false;
 
   // ---- the place she stands in. OWN is her own map, and a biome brings another one (dwell). What differs between them is in here:
-  // free(r): whether a body costs nothing. redo: how many percent of the embryos with nothing useful are bred again (litter.js). reach: how far her roots reach. bodies(r), being(r, f): the body of a creature and itself on the map
+  // free(r): whether a body costs nothing. again: { redo, spares }, how many percent of the embryos with nothing useful are bred again, and a colour that is useful there (litter.js). reach: how far her roots reach. bodies(r), being(r, f): the body of a creature and itself on the map
   // learned(a, r): it knows how to move. r: what it has learned (learning.js), or its own record if it is one of the biome and always knew, or null if it can't. door(c): where a new one grows up, if that is not beside her
   // out(a, taken): a creature is out on the map now, or nobody is, because Mother has taken the last one in or for another reason. menu(a): the names of what it eats there. state(a): more for its status page. page(a): its body there
   // shown(a, dt): how clearly the player sees a body that lies there. asleep: she is not there yet. Her scene and her library are, and she is planted later (wake)
   const OWN = {
-    free: () => false, redo: 0, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
+    free: () => false, again: {}, get reach() { return REACH; }, bodies: r => map().bodies(r, app.base()), being(r, f) { const d = Roam.drawn(f.length), size = Math.min(FIRST.most, FIRST.scale * d); return Roam.being({ id: r.id, name: r.name, mass: f.mass, length: f.length, size, quick: size / d /* as in the biome, so everyone is as large beside her as there */, moves: [], odds: .12, zap: false }, Math.random); },
     learned(a, r) { a.c.mind = () => !!a.pile; /* it stays where it eats */ const eats = m => Roam.table(m, a.body, a.k, a.c.size); if (r === a.r) { a.c.moves = r.moves; a.eats = eats(r.eat); return; } if (r) { a.c.moves = Roam.gaits(r); a.c.fly = Roam.wings(r); a.c.quiet = Roam.quiet(r); } a.eats = eats(r && r.moves.find(m => m.kind === 'eat')); },
     out(a) { X.w.wild = a ? [a.c] : []; X.order = {}; if (!a) return; a.c.lead = true; Roam.pack(a.c, a.f.belly, W.grown.belly); }, menu: () => Food.KEYS.map(k => Food.SORTS[k].name), state: () => ({}), page: a => a.set,
     shown: () => 1
@@ -105,7 +105,7 @@ const Mother = (() => {
   async function breed() { // a new genome for the library. It costs nothing but the film of how it came about, which has the stage to itself and plays to its end
     if (busy) return; busy = true; tell('Growing an embryo'); sync(); const x = X; await app.wait(); if (X !== x) { busy = false; return; } /* she was left meanwhile, and nothing is mixed up with the next place */
     try {
-      const k = await Breeding.mate(kin, gene(Q.base), gene(Q.donor), P.level, k => { Q.born = Q.grow = k.id; }, () => X === x, at.redo); if (k && X) { app.cut(); X.flash = 1; } busy = false; tell(''); settle(); if (part === 'genome' && page === 'ma-main') Breeding.see('ma-main', 'ma-go', 'ma-born');
+      const k = await Breeding.mate(kin, gene(Q.base), gene(Q.donor), P.level, k => { Q.born = Q.grow = k.id; }, () => X === x, at.again); if (k && X) { app.cut(); X.flash = 1; } busy = false; tell(''); settle(); if (part === 'genome' && page === 'ma-main') Breeding.see('ma-main', 'ma-go', 'ma-born');
     } catch (e) { busy = false; tell(e.message, true); sync(); }
   }
   async function grow() { // a body from the chosen template. The dialog and the page make room for the map, where it can be seen growing
