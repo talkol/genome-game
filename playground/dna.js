@@ -57,7 +57,7 @@ const Dna = (() => {
     // the hours of the film, in seconds
     const T = { loose: d ? [1.1, 2.9] : [.9, 2.6], split: d ? [2.6, 3.2] : [2.3, 2.9], fade: d ? [2.8, 3.3] : [2.5, 3], join: d ? [2.9, 3.7] : [2.6, 3.3], fill: d ? 3.4 : 3.05, spread: clamp(n * .014, .45, .8), fly: .7 }; T.full = T.fill + T.spread + T.fly; T.last = T.full - .2; T.land = T.last + .85 + .07 * Math.min(6, Math.max(0, fresh.length - 1)); if (before) T.land = Math.max(T.land, T.last + 1.15); T.wind = [T.land + .1, T.land + 1.5]; T.end = T.wind[1] + 1.4;
     for (const x of L) { const g = chance(x.i + n * 7); x.g = [g(), g(), g(), g()]; }
-    fresh.forEach((x, k) => { x.t = T.last + .07 * Math.min(6, k); x.dur = .85; }); for (const x of L) if (x.kept || x.lost) { x.t = T.fill + T.spread * x.i / n + .08 * x.g[0]; x.dur = T.fly; }
+    fresh.forEach((x, k) => { x.t = T.last + .07 * Math.min(6, k); x.dur = .85; }); for (const x of L) if (x.kept || x.lost) { x.t = T.fill + T.spread * x.i / n + .08 * x.g[0]; x.dur = T.fly; if (x.lost) x.t = Math.min(x.t, T.last - T.fly); /* it has arrived before it leaves */ }
     const focus = fresh.length ? fresh.reduce((a, x) => a + x.i, 0) / fresh.length : (N - 1) / 2, spanF = fresh.length ? Math.max(...fresh.map(x => Math.abs(x.i - focus))) : n;
 
     function frame(t, D, tilt = 0) { // D: how far each parent stands from the middle. tilt: how far the offspring's helix leans in the end
