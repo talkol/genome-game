@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found - Genome Land</title>
 <script>
-// the game used to be under /claude/: old links go to the same page without it
-{ const p = location.pathname.replace(/^\/claude(\/|$)/, '/'); if (p !== location.pathname) location.replace(p + location.search + location.hash); }
+// the game used to be under /claude/: old links go to the same page without it. from= says where the player came from, because that page itself only sees this one (playlog.js)
+{ const p = location.pathname.replace(/^\/claude(\/|$)/, '/'); if (p !== location.pathname) { let from = ''; try { from = new URL(document.referrer).hostname.replace(/^www\./, ''); } catch {} location.replace(p + location.search + (/[?&]from=/.test(location.search) ? '' : (location.search ? '&' : '?') + 'from=' + from) + location.hash); } }
 </script>
 <link rel="stylesheet" href="/site.css">
 </head>

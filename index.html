@@ -34,6 +34,7 @@ svg:last-child{transform:scaleX(-1) translateX(6px)}
 #credits h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .arrow{width:52px;padding:0;justify-content:center;color:var(--orange)}.arrow svg{width:34px;height:34px;opacity:1;transform:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}@media(hover:hover){.arrow:hover{color:var(--cream)}}
 dl{display:flex;justify-content:center;gap:12px 44px;margin:0 0 12px}dt{color:var(--dim);font-size:15px;line-height:1.3}dd{margin:2px 0 0;font:600 21px/1.25 "Shippori Mincho",Georgia,serif;text-wrap:balance}
+#privacy{max-width:520px;margin:0 auto 8px;color:var(--dim);font-size:14px;line-height:1.4;text-wrap:balance}@media(max-height:520px){#privacy{max-width:200px;margin:0;font-size:13px;text-align:left}}
 /* the intro after Play: the menu fades, and at the end the picture is cut to black */
 #deck{transition:opacity .6s}.away #deck{opacity:0}
 body.dark{background:#000}#soon{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:16px;text-align:center}
@@ -67,6 +68,7 @@ body.dark{background:#000}#soon{position:fixed;inset:0;background:#000;display:f
       <div><dt>Special thanks</dt><dd>Julie Kol and Leo Kol</dd></div>
       <div><dt>Inspired by the wonderful show</dt><dd>Scavengers Reign</dd></div>
     </dl>
+    <p id="privacy">Privacy: we count how many people play and what. No cookies, and nothing that says who you are is kept.</p>
     <button id="back" class="arrow" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></button>
   </section>
   </div>
@@ -75,9 +77,10 @@ body.dark{background:#000}#soon{position:fixed;inset:0;background:#000;display:f
   <h2 id="soon-t">Coming soon</h2>
   <button id="home" class="arrow" aria-label="Back to the main menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4.5M11 5l-7 7 7 7"/></svg></button>
 </section>
-<script src="planet.js?v=04af4f0377"></script>
-<script src="letters.js?v=04af4f0377"></script>
-<script src="intro.js?v=04af4f0377"></script>
-<script src="title.js?v=04af4f0377"></script>
+<script src="playlog.js?v=6cbc138abc" data-game="genome"></script>
+<script src="planet.js?v=6cbc138abc"></script>
+<script src="letters.js?v=6cbc138abc"></script>
+<script src="intro.js?v=6cbc138abc"></script>
+<script src="title.js?v=6cbc138abc"></script>
 </body>
 </html>

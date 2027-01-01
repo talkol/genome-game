@@ -14,8 +14,8 @@ const Title = {}; // what the intro (intro.js) uses of the picture. It stays emp
   // Play: the menu fades out, the intro runs, and then the picture is cut to black, because there is no game yet
   const away = on => { document.body.classList.toggle('away', on); $('deck').inert = on; }, dark = on => { document.body.classList.toggle('dark', on); document.querySelector('meta[name=theme-color]').content = on ? '#000000' : '#1c1629'; };
   const soon = () => { dark(true); $('soon').hidden = false; $('home').focus({ preventScroll: true }); };
-  const home = () => { dark(false); $('soon').hidden = true; away(false); if (Title.again) Title.again(); choose(0); $('play').focus({ preventScroll: true }); };
-  $('play').onclick = () => { away(true); Intro.play(soon); };
+  const home = () => { if (window.playlog) playlog.mode(); dark(false); $('soon').hidden = true; away(false); if (Title.again) Title.again(); choose(0); $('play').focus({ preventScroll: true }); };
+  $('play').onclick = () => { if (window.playlog) playlog.mode('Intro'); /* Tal's own counter, which a browser may block */ away(true); Intro.play(soon); };
   $('home').onclick = home;
   $('to-credits').onclick = () => credits(true); $('back').onclick = () => credits(false);
   addEventListener('keydown', e => {

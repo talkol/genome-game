@@ -30,13 +30,14 @@ const Battle = (() => {
   }
   function suit({ who, hits }) { const b = B; if (!b) return; b.who = who; b.hits = b.st.side[1].hits = hits; cards(); }
   function restore() { const R = app.renderer; for (const a of B.actors) { a.slot = R.slot(); R.load(a.slot, a.body); } }
-  function end() { if (!B) return; const b = B; B = null; for (const a of b.actors) app.renderer.drop(a.slot); $('bt').hidden = true; delete $('stage').dataset.mode; dock(null); Sheet.reset($('bt-dock')); $('bt-end').hidden = true; } // the stage is free again
+  function end() { if (!B) return; if (window.playlog) playlog.leave(); const b = B; B = null; for (const a of b.actors) app.renderer.drop(a.slot); $('bt').hidden = true; delete $('stage').dataset.mode; dock(null); Sheet.reset($('bt-dock')); $('bt-end').hidden = true; } // the stage is free again
   function leave() { const b = B; if (!b || !b.quit) return; end(); b.quit(); }
 
   // ---- the course of a battle
   async function play(b) {
     const alive = () => B === b, rnd = Math.random, st = b.st = Fight.start(b.known[0], b.known[1], b.where, b.hits); b.plan = [{}, {}]; b.tweens = []; b.waits = []; b.words = []; b.round = null; $('bt-words').textContent = ''; b.open = false; b.dark = 1; $('bt-end').hidden = true; b.show = st.side.map(f => ({ health: f.health, energy: f.energy, ...f.glands })); b.marks = [{}, {}]; cards(); await stand();
     if (b.slain !== null) { const i = 1 - b.slain, out = Fight.slay(st, i); if (out) await strike(b, i, out); if (alive()) finish(b); return; } // no battle at all
+    if (window.playlog && b.who.includes('player')) playlog.start('Battle'); // a battle that somebody plays, for the counter
     const a = b.first !== null && Fight.strongest(st, b.first); if (a) { await strike(b, b.first, Fight.ambush(st, b.first, a, rnd)); if (!alive()) return; const end = Fight.over(st); if (end) return over(end); await calmly(); } else { say(`${b.name[0]} meets ${b.name[1]}`); await fade(0, .8); } if (!alive()) return; round(); await pass(TOLL + .1);
     while (alive()) {
       b.plan = [{}, {}]; b.open = false; const picks = []; say('');
@@ -81,6 +82,7 @@ const Battle = (() => {
     if (out.back) tween(i, 'health', st.side[i].health, .45); cry(i, [out.back && [`–${out.back}`, 'n'], ...left(i)], { hurt: !!out.back }); marks(); await until(b.shot.end);
   }
   async function over(end) {
+    if (window.playlog) playlog.end();
     const b = B, w = end.winner, h = w === null || w < 0 ? null : b.st.side[w].health; say(''); b.phase = 'end'; if (b.done) { await fade(1, .45); if (B === b) b.done(end); return; }
      $('bt-end').hidden = false; $('bt-won').textContent = w === null ? `${b.name[end.fled]} gets away` : w < 0 ? 'Nobody is left standing' : `${b.name[w]} wins`; $('bt-how').textContent = `After ${b.st.turn} round${b.st.turn > 1 ? 's' : ''}${h === null ? '' : `, with ${Math.round(h)} of ${b.st.side[w].full.health} health left`}.`; $('bt-again').focus({ preventScroll: true });
   }
